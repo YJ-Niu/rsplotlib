@@ -12,8 +12,8 @@ def ssaver(name):
 
 
 rf.stylely()
-MSL100_raw = rf.Network('MSL100.s2p')
-MSL200_raw = rf.Network('MSL200.s2p')
+MSL100_raw = rf.Network('./test/test_rf/skrf/data/MSL100.s2p')
+MSL200_raw = rf.Network('./test/test_rf/skrf/data/MSL200.s2p')
 
 # Keep only the data from 1MHz to 5GHz
 MSL100 = MSL100_raw['1-5000mhz']
@@ -23,4 +23,4 @@ plt.figure()
 plt.title('Measured data')
 MSL100.plot_s_db()
 MSL200.plot_s_db()
-ssaver('./test/test1/test1.png')
+# ssaver('./test/test_rf/test_data/test1.png')

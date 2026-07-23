@@ -1162,7 +1162,7 @@ ax1.set_ylim(-60, 0)
 balun.plot_s_db(ax=ax2, m=1, n=0, lw=2)  # S21
 ax2.set_ylim(-4, 0)
 
-fig.suptitle("Ideal 50-Ohm balun", pad=0)
+fig.suptitle("Ideal 50-Ohm balun")
 ssaver('./test/test_rf/test58.png')
 
 freq1 = rf.Frequency(start=0.01, stop=2, unit=('GHz'), npoints=2001)
