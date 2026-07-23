@@ -2,18 +2,11 @@ from __future__ import annotations
 
 import math
 from typing import Literal, NamedTuple, cast
-
-import rsnumpy as np
-
-if np.__version__[0] == "2":
-    from rsnumpy.lib.array_utils import normalize_axis_tuple
-else:
-    from rsnumpy.core.numeric import normalize_axis_tuple  # type: ignore[no-redef]
+from rsnumpy._core.numeric import normalize_axis_tuple  # type: ignore[no-redef]
 
 from .._internal import get_xp
 from ._aliases import isdtype, matmul, matrix_transpose, tensordot, vecdot
 from ._typing import Array, DType, JustFloat, JustInt, Namespace
-
 
 # These are in the main rsnumpy namespace but not in rsnumpy.linalg
 def cross(
