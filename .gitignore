@@ -14,7 +14,7 @@ build/
 .venv/
 venv/
 uv.lock
-
+.atomcode/
 # IDE
 .vscode/
 .idea/
