@@ -265,13 +265,13 @@ pub fn ylim(py: Python, bottom: Option<f64>, top: Option<f64>) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, s=100.0, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None))]
+#[pyo3(signature = (x, y, s=None, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn scatter<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
     y: Bound<'a, PyAny>,
-    s: f64,
+    s: Option<f64>,
     c: Option<String>,
     marker: &'a str,
     label: Option<String>,

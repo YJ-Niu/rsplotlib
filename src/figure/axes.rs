@@ -1308,14 +1308,14 @@ impl Axes {
         Py::new(py, line)
     }
 
-    #[pyo3(signature = (x, y, s=100.0, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None))]
+    #[pyo3(signature = (x, y, s=None, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn scatter(
         &mut self,
         _py: Python<'_>,
         x: Bound<'_, PyAny>,
         y: Bound<'_, PyAny>,
-        s: f64,
+        s: Option<f64>,
         c: Option<String>,
         marker: &str,
         label: Option<String>,
@@ -1325,6 +1325,9 @@ impl Axes {
     ) -> PyResult<()> {
         let x_vec = py_to_vec_f64(&x)?;
         let y_vec = py_to_vec_f64(&y)?;
+        // matplotlib 兼容：s=None → lines.markersize(6.0) ** 2 = 36.0
+        // (matplotlib-main _axes.py:5396-5398；此前为 100.0，2026-12-05 依决策 D2 修正)
+        let s = s.unwrap_or(36.0);
         let idx = self.element_count;
         self.element_count += 1;
         let c_val = c.clone().unwrap_or_default();
@@ -2479,7 +2482,7 @@ impl Axes {
             x,
             y,
             text: text_str,
-            fontsize: fontsize.unwrap_or(12.0) * 1.1,
+            fontsize: fontsize.unwrap_or(10.0), // mpl font.size 默认 10.0（此前 12×1.1=13.2，2026-12-05 依决策 D3 修正）
             color: col,
             font_family,
             ha: ha.unwrap_or_else(|| "left".to_string()),
@@ -3401,9 +3404,25 @@ impl Axes {
         self.minor_grid_y_visible = false;
     }
 
-    /// 设置纵横比：'auto'（默认，填满子图框）、'equal'（X/Y 轴单位长度相同）或数值比例。
-    pub fn set_aspect(&mut self, aspect: &str) {
-        self.aspect = parse_aspect(aspect);
+    /// 设置纵横比：'auto'（默认，填满子图框）、'equal'（X/Y 轴单位长度相同）、
+    /// 数值比例（>0，如 2.0）或数值字符串。matplotlib 兼容：接受 str/float/int。
+    pub fn set_aspect(&mut self, aspect: &Bound<'_, PyAny>) -> PyResult<()> {
+        if let Ok(text) = aspect.extract::<String>() {
+            self.aspect = parse_aspect(&text);
+            return Ok(());
+        }
+        let value = aspect.extract::<f64>().map_err(|_| {
+            pyo3::exceptions::PyTypeError::new_err(
+                "aspect must be 'auto'/'equal', a numeric string, or a positive number",
+            )
+        })?;
+        if value <= 0.0 || !value.is_finite() {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "aspect must be greater than 0",
+            ));
+        }
+        self.aspect = Some(value);
+        Ok(())
     }
 
     pub fn set_xaxis_major_locator(&mut self, locator: Py<PyAny>) {

@@ -10,8 +10,9 @@ use crate::utils::font_stack;
 use crate::utils::pyfuncs::{BASE_HSPACE, BASE_WSPACE, track_edges};
 // colors not needed directly in this module
 
-/// 默认图形尺寸（英寸），与 matplotlib 默认一致 (12.0, 9.0)
-pub const DEFAULT_FIGSIZE: (f64, f64) = (12.0, 9.0);
+/// 默认图形尺寸（英寸），与 matplotlib 默认一致：figure.figsize = 6.4 × 4.8
+/// (matplotlib-main rcsetup.py "figure.figsize"；此前误写为 12×9 且注释声称与 mpl 一致，2026-12-05 依决策 D1 修正)
+pub const DEFAULT_FIGSIZE: (f64, f64) = (6.4, 4.8);
 /// 默认 DPI
 pub const DEFAULT_DPI: f64 = 100.0;
 

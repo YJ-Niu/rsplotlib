@@ -1777,7 +1777,8 @@ where
                     let size = (s_list
                         .as_ref()
                         .and_then(|s| s.get(i).cloned())
-                        .unwrap_or(100.0)
+                        // matplotlib 兼容默认：未指定 s → lines.markersize ** 2 = 36.0（D2，2026-12-05）
+                        .unwrap_or(36.0)
                         .sqrt()
                         * marker_scale
                         / 2.0)

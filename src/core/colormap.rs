@@ -485,6 +485,77 @@ fn hsv_color(t: f64) -> RGBColor {
     RGBColor((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
 }
 
+// ========== 分类（ListedColormap 式）色表 — D5，2026-12-05 ==========
+// 数据移植自 matplotlib-main lib/matplotlib/_cm.py（ColorBrewer / Vega / Okabe-Ito 调色板）。
+// 索引约定与 mpl ListedColormap 一致：t ∈ [0,1] → idx = min((t * N) as usize, N-1)。
+
+const TAB10: [&str; 10] = [
+    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f",
+    "#bcbd22", "#17becf",
+];
+const TAB20: [&str; 20] = [
+    "#1f77b4", "#aec7e8", "#ff7f0e", "#ffbb78", "#2ca02c", "#98df8a", "#d62728", "#ff9896",
+    "#9467bd", "#c5b0d5", "#8c564b", "#c49c94", "#e377c2", "#f7b6d2", "#7f7f7f", "#c7c7c7",
+    "#bcbd22", "#dbdb8d", "#17becf", "#9edae5",
+];
+const TAB20B: [&str; 20] = [
+    "#393b79", "#5254a3", "#6b6ecf", "#9c9ede", "#637939", "#8ca252", "#b5cf6b", "#cedb9c",
+    "#8c6d31", "#bd9e39", "#e7ba52", "#e7cb94", "#843c39", "#ad494a", "#d6616b", "#e7969c",
+    "#7b4173", "#a55194", "#ce6dbd", "#de9ed6",
+];
+const TAB20C: [&str; 20] = [
+    "#3182bd", "#6baed6", "#9ecae1", "#c6dbef", "#e6550d", "#fd8d3c", "#fdae6b", "#fdd0a2",
+    "#31a354", "#74c476", "#a1d99b", "#c7e9c0", "#756bb1", "#9e9ac8", "#bcbddc", "#dadaeb",
+    "#636363", "#969696", "#bdbdbd", "#d9d9d9",
+];
+const SET1: [&str; 9] = [
+    "#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00", "#ffff33", "#a65628", "#f781bf",
+    "#999999",
+];
+const SET2: [&str; 8] = [
+    "#66c2a5", "#fc8d62", "#8da0cb", "#e78ac3", "#a6d854", "#ffd92f", "#e5c494", "#b3b3b3",
+];
+const SET3: [&str; 12] = [
+    "#8dd3c7", "#ffffb3", "#bebada", "#fb8072", "#80b1d3", "#fdb462", "#b3de69", "#fccde5",
+    "#d9d9d9", "#bc80bd", "#ccebc5", "#ffed6f",
+];
+const PAIRED: [&str; 12] = [
+    "#a6cee3", "#1f78b4", "#b2df8a", "#33a02c", "#fb9a99", "#e31a1c", "#fdbf6f", "#ff7f00",
+    "#cab2d6", "#6a3d9a", "#ffff99", "#b15928",
+];
+const PASTEL1: [&str; 9] = [
+    "#fbb4ae", "#b3cde3", "#ccebc5", "#decbe4", "#fed9a6", "#ffffcc", "#e5d8bd", "#fddaec",
+    "#f2f2f2",
+];
+const PASTEL2: [&str; 8] = [
+    "#b3e2cd", "#fdcdac", "#cbd5e8", "#f4cae4", "#e6f5c9", "#fff2ae", "#f1e2cc", "#cccccc",
+];
+const DARK2: [&str; 8] = [
+    "#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d", "#666666",
+];
+const ACCENT: [&str; 8] = [
+    "#7fc97f", "#beaed4", "#fdc086", "#ffff99", "#386cb0", "#f0027f", "#bf5b17", "#666666",
+];
+const OKABE_ITO: [&str; 8] = [
+    "#000000", "#e69f00", "#56b4e9", "#009e73", "#f0e442", "#0072b2", "#d55e00", "#cc79a7",
+];
+
+fn hex_to_rgb(hex: &str) -> RGBColor {
+    let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);
+    RGBColor(
+        ((v >> 16) & 0xFF) as u8,
+        ((v >> 8) & 0xFF) as u8,
+        (v & 0xFF) as u8,
+    )
+}
+
+/// 分类色表按 t 取色：mpl ListedColormap 语义，t∈[0,1] 映射到色带索引。
+fn listed_color(colors: &[&str], t: f64) -> RGBColor {
+    let n = colors.len();
+    let idx = ((t.clamp(0.0, 1.0) * n as f64) as usize).min(n - 1);
+    hex_to_rgb(colors[idx])
+}
+
 /// 按名称将归一化值 t (0.0-1.0) 映射为颜色，未知名称回退到 viridis。
 /// 供 imshow、scatter (数值 c + cmap) 等统一使用。
 ///
@@ -554,6 +625,21 @@ pub fn colormap_color(name: &str, t: f64) -> RGBColor {
         "cubehelix" => cubehelix_color(t),
         "gist_earth" => gist_earth_color(t),
         "nipy_spectral" => nipy_spectral_color(t),
+        // 分类调色板（D5，2026-12-05）：与 matplotlib 注册名一致；_r 反转变体由上方
+        // strip_suffix("_r") 逻辑自动支持
+        "tab10" => listed_color(&TAB10, t),
+        "tab20" => listed_color(&TAB20, t),
+        "tab20b" => listed_color(&TAB20B, t),
+        "tab20c" => listed_color(&TAB20C, t),
+        "Set1" => listed_color(&SET1, t),
+        "Set2" => listed_color(&SET2, t),
+        "Set3" => listed_color(&SET3, t),
+        "Paired" => listed_color(&PAIRED, t),
+        "Pastel1" => listed_color(&PASTEL1, t),
+        "Pastel2" => listed_color(&PASTEL2, t),
+        "Dark2" => listed_color(&DARK2, t),
+        "Accent" => listed_color(&ACCENT, t),
+        "okabe_ito" => listed_color(&OKABE_ITO, t),
         _ => viridis_color(t),
     }
 }

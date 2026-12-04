@@ -355,7 +355,8 @@ def _normalize_scatter(x, y, s, c, marker, label, alpha, edgecolor, linewidth, k
 
     use_multi = s_is_seq or (c_list is not None)
     if not use_multi:
-        s_val = 100.0 if s is None else float(s)
+        # matplotlib 兼容默认：s=None → lines.markersize ** 2 = 36.0 (_axes.py:5396-5398)
+        s_val = 36.0 if s is None else float(s)
         return (False,
                 (x, y, s_val, c_single, marker, label, alpha, edgecolor, linewidth),
                 mappable)
@@ -1147,7 +1148,7 @@ def scatter(x, y, s=None, c=None, marker=None, cmap=None, norm=None,
     """绘制散点图，兼容 matplotlib.pyplot.scatter 的参数签名。
 
     用法:
-        plt.scatter(x, y)                              # 默认大小 100、默认蓝色
+        plt.scatter(x, y)                              # 默认大小 36（mpl lines.markersize²）、默认蓝色
         plt.scatter(x, y, s=50, c='red')               # 统一大小和颜色
         plt.scatter(x, y, s=[10, 20, 30], c=['r','g','b'])   # 逐点大小/颜色
         plt.scatter(x, y, c=values, cmap='viridis')    # 数值经 colormap 映射
@@ -1156,7 +1157,7 @@ def scatter(x, y, s=None, c=None, marker=None, cmap=None, norm=None,
 
     Args:
         x, y: 长度相同的数据点坐标 (list / tuple / array)
-        s: 点大小, 默认 100; 可为标量或与点数等长的数组
+        s: 点大小, 默认 36 (matplotlib lines.markersize ** 2); 可为标量或与点数等长的数组
         c: 颜色; 默认蓝色; 可为颜色字符串、颜色字符串数组、数值数组
            (配合 cmap) 或 RGB(A) 二维行数组
         marker: 标记形状, 默认 'o'
