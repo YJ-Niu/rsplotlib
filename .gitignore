@@ -14,7 +14,7 @@ build/
 .venv/
 venv/
 uv.lock
-
+.atomcode/
 # IDE
 .vscode/
 .idea/
@@ -31,7 +31,11 @@ Thumbs.db
 debug.md
 user_rules.md
 debug_*.py
+debug/
 out/
+test/
+test_output/
+.trae/
 test_plot/
 test_rf_1/
 test_data/
