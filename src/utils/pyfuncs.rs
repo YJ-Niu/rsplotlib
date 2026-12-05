@@ -1484,7 +1484,12 @@ pub fn yscale(py: Python<'_>, scale: &str) -> PyResult<()> {
 }
 
 #[pyfunction]
-pub fn margins(_py: Python<'_>, _x_margin: Option<f64>, _y_margin: Option<f64>) -> PyResult<()> {
+#[pyo3(signature = (x_margin=None, y_margin=None))]
+pub fn margins(py: Python<'_>, x_margin: Option<f64>, y_margin: Option<f64>) -> PyResult<()> {
+    // P0-13（2026-12-05）：原为 no-op 空壳——现写入当前 Axes 的边距字段，
+    // 下次自动计算范围时生效（显式 set_xlim/set_ylim 优先）。
+    let ax = get_current_axes(py)?;
+    ax.borrow_mut(py).margins(x_margin, y_margin);
     Ok(())
 }
 

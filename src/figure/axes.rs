@@ -826,6 +826,9 @@ pub struct Axes {
     pub is_twin_y: bool,
     pub twin_axes: Vec<Py<Axes>>,
     pub facecolor: String,
+    /// 自动缩放边距（数据范围占比；P0-13，2026-12-05——原为 compute_bounds 硬编码 0.05/0.10）
+    pub xmargin: f64,
+    pub ymargin: f64,
     pub spine_top: bool,
     pub spine_bottom: bool,
     pub spine_left: bool,
@@ -951,6 +954,8 @@ impl Clone for Axes {
             is_twin_y: self.is_twin_y,
             twin_axes: Vec::new(),
             facecolor: self.facecolor.clone(),
+            xmargin: self.xmargin,
+            ymargin: self.ymargin,
             spine_top: self.spine_top,
             spine_bottom: self.spine_bottom,
             spine_left: self.spine_left,
@@ -1141,6 +1146,10 @@ impl Axes {
             is_twin_y: false,
             twin_axes: Vec::new(),
             facecolor: "#FEFEFE".to_string(),
+            // P0-13 默认值 = 原 compute_bounds 硬编码值（视觉零变化）；
+            // mpl 双轴默认均 0.05，y 轴差异见审计报告追踪项。
+            xmargin: 0.05,
+            ymargin: 0.1,
             spine_top: true,
             spine_bottom: true,
             spine_left: true,
@@ -2360,6 +2369,25 @@ impl Axes {
         }
     }
 
+    /// 设置自动缩放边距（mpl Axes.margins 兼容，P0-13——2026-12-05，原为 no-op 空壳）。
+    ///
+    /// 边距为数据范围占比；负值向内收缩（zoom in）。默认 x=0.05、y=0.10
+    /// （rsplotlib 既有默认；mpl 双轴均 0.05，y 轴差异见审计报告追踪项）。
+    /// 显式 set_xlim/set_ylim 优先，不受边距影响。NaN/Inf 忽略。
+    #[pyo3(signature = (x=None, y=None))]
+    pub fn margins(&mut self, x: Option<f64>, y: Option<f64>) {
+        if let Some(v) = x
+            && v.is_finite()
+        {
+            self.xmargin = v;
+        }
+        if let Some(v) = y
+            && v.is_finite()
+        {
+            self.ymargin = v;
+        }
+    }
+
     /// 获取投影类型（matplotlib 兼容）
     pub fn get_projection(&self) -> PyResult<String> {
         Ok(self.projection.clone())
@@ -3560,6 +3588,8 @@ impl Axes {
                     self.ylim,
                     xlog,
                     ylog,
+                    self.xmargin,
+                    self.ymargin,
                 );
             // 应用轴反转
             if self.x_axis_inverted {

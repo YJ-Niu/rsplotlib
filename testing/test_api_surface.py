@@ -164,6 +164,7 @@ def test_axes_key_methods():
         "get_title",
         "get_xlim",
         "get_ylim",
+        "margins",
         "set_aspect",
         "pcolormesh",
         "contourf",
