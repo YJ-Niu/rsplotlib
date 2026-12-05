@@ -101,7 +101,12 @@ fn _make_fig_ax(py: Python<'_>, ax: Axes) -> PyResult<(Py<Figure>, Py<Axes>)> {
             let mut fig = Figure::new();
             fig.axes_list.clear();
             fig.axes_positions.clear();
+            // #21：惰性创建同样入册（make_fig_ax! 族函数 / gca 惰性创建的图
+            // 必须对 get_fignums 可见）
+            let number = crate::figure::figure::next_figure_number();
+            fig.number = number;
             let fig_py = Py::new(py, fig)?;
+            crate::figure::figure::register_figure(py, number, &fig_py);
             set_current_figure(fig_py.clone_ref(py));
             fig_py
         }
@@ -949,11 +954,71 @@ pub fn cla(py: Python) -> PyResult<()> {
 }
 
 #[pyfunction]
-pub fn close(_py: Python) -> PyResult<()> {
-    if let Ok(mut current) = crate::figure::figure::CURRENT_FIGURE.lock() {
-        *current = None;
+#[pyo3(signature = (fig=None))]
+pub fn close(py: Python<'_>, fig: Option<Bound<'_, PyAny>>) -> PyResult<()> {
+    // mpl close 兼容语义（#21，2026-12-05；此前忽略参数恒关当前图）：
+    // None = 当前图；'all' = 全部；Figure 对象 = 按身份；编号 = 按编号。
+    // 关闭当前图时清空 CURRENT_FIGURE；关闭不在册的图（直接 Figure() 构造 /
+    // 已关闭）静默兼容——清理脚本场景不报错。
+    // 注：mpl 关闭当前图后下次绘图自动重建；rsplotlib 后续模块函数经
+    // _make_fig_ax 惰性创建（同样自动、编号续增）——行为近似。
+    let Some(f) = fig else {
+        if let Ok(mut current) = crate::figure::figure::CURRENT_FIGURE.lock() {
+            *current = None;
+        }
+        return Ok(());
+    };
+    if let Ok(s) = f.extract::<&str>() {
+        if s.eq_ignore_ascii_case("all") {
+            crate::figure::figure::clear_figure_registry();
+            if let Ok(mut current) = crate::figure::figure::CURRENT_FIGURE.lock() {
+                *current = None;
+            }
+            return Ok(());
+        }
+        return Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "close: 不支持的字符串参数 {:?}（仅支持 'all'）",
+            s
+        )));
     }
-    Ok(())
+    if let Ok(fig_obj) = f.cast::<Figure>() {
+        let target_ptr = fig_obj.as_ptr();
+        crate::figure::figure::remove_figure(py, fig_obj);
+        if let Ok(mut current) = crate::figure::figure::CURRENT_FIGURE.lock() {
+            let is_current = current
+                .as_ref()
+                .map(|c| c.bind(py).as_ptr() == target_ptr)
+                .unwrap_or(false);
+            if is_current {
+                *current = None;
+            }
+        }
+        return Ok(());
+    }
+    if let Ok(n) = f.extract::<u32>() {
+        if let Some(removed) = crate::figure::figure::remove_figure_by_number(n) {
+            let target_ptr = removed.bind(py).as_ptr();
+            if let Ok(mut current) = crate::figure::figure::CURRENT_FIGURE.lock() {
+                let is_current = current
+                    .as_ref()
+                    .map(|c| c.bind(py).as_ptr() == target_ptr)
+                    .unwrap_or(false);
+                if is_current {
+                    *current = None;
+                }
+            }
+        }
+        return Ok(());
+    }
+    Err(pyo3::exceptions::PyTypeError::new_err(
+        "close: 参数必须为 None / 'all' / Figure / 编号",
+    ))
+}
+
+#[pyfunction]
+pub fn get_fignums() -> Vec<u32> {
+    // mpl get_fignums 兼容：全部打开的图编号（升序；#21，2026-12-05）
+    crate::figure::figure::registry_fignums()
 }
 
 #[pyfunction]
@@ -1207,7 +1272,11 @@ pub fn subplots<'a>(
     fig.height_ratios = height_ratios.clone();
     fig.axes_list.clear();
     fig.axes_positions.clear();
+    // #21：subplots 创建路径入册（get_fignums 的主路径）
+    let number = crate::figure::figure::next_figure_number();
+    fig.number = number;
     let fig_py = Py::new(py, fig)?;
+    crate::figure::figure::register_figure(py, number, &fig_py);
     set_current_figure(fig_py.clone_ref(py));
 
     if total == 1 {
@@ -1324,13 +1393,21 @@ pub fn show(py: Python) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (figsize=None, dpi=None, layout=None))]
+#[pyo3(signature = (num=None, figsize=None, dpi=None, layout=None))]
 pub fn figure(
     py: Python,
+    num: Option<u32>,
     figsize: Option<(f64, f64)>,
     dpi: Option<f64>,
     layout: Option<&str>,
 ) -> PyResult<Py<Figure>> {
+    // mpl figure(num) 语义：编号已打开 → 激活并返回该图；不存在/None → 创建并入册（#21）
+    if let Some(n) = num
+        && let Some(existing) = crate::figure::figure::find_registered_figure(py, n)
+    {
+        set_current_figure(existing.clone_ref(py));
+        return Ok(existing);
+    }
     let dpi_val = dpi.unwrap_or(DEFAULT_DPI);
     let (width, height) = if let Some((w, h)) = figsize {
         ((w * dpi_val).round() as u32, (h * dpi_val).round() as u32)
@@ -1344,7 +1421,10 @@ pub fn figure(
     fig.height = height.max(100);
     fig.dpi = dpi_val;
     fig.constrained_layout = layout.is_some_and(|l| l == "constrained" || l == "tight");
+    let number = num.unwrap_or_else(crate::figure::figure::next_figure_number);
+    fig.number = number;
     let fig_py = Py::new(py, fig)?;
+    crate::figure::figure::register_figure(py, number, &fig_py);
     set_current_figure(fig_py.clone_ref(py));
     Ok(fig_py)
 }
@@ -1484,13 +1564,19 @@ pub fn yscale(py: Python<'_>, scale: &str) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (x_margin=None, y_margin=None))]
-pub fn margins(py: Python<'_>, x_margin: Option<f64>, y_margin: Option<f64>) -> PyResult<()> {
-    // P0-13（2026-12-05）：原为 no-op 空壳——现写入当前 Axes 的边距字段，
-    // 下次自动计算范围时生效（显式 set_xlim/set_ylim 优先）。
+#[pyo3(signature = (*margins, x=None, y=None, tight=None))]
+pub fn margins(
+    py: Python<'_>,
+    margins: Vec<f64>,
+    x: Option<f64>,
+    y: Option<f64>,
+    tight: Option<bool>,
+) -> PyResult<Option<(f64, f64)>> {
+    // #18（2026-12-05）：mpl 完整兼容语义——mpl.pyplot.margins 同样是从
+    // Axes.margins 自动生成转发；逻辑（getter 模式 / 单位置参双轴 / > -0.5
+    // 校验 / 位置+关键字混用 TypeError）统一在 Axes::margins，模块级仅路由。
     let ax = get_current_axes(py)?;
-    ax.borrow_mut(py).margins(x_margin, y_margin);
-    Ok(())
+    ax.borrow_mut(py).margins(margins, x, y, tight)
 }
 
 #[pyfunction]

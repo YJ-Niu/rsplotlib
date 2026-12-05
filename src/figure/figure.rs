@@ -42,6 +42,78 @@ pub fn get_current_figure(py: Python<'_>) -> PyResult<Bound<'_, Figure>> {
     }
 }
 
+/// figure 注册表（#21，2026-12-05，mpl figure 编号语义）：编号 → Figure 引用。
+/// 单一事实来源：所有创建路径（figure() / subplots() / _make_fig_ax 惰性创建）
+/// 都登记于此；get_fignums() 枚举、close(fig/'all'/编号) 移除。
+/// 直接 rsplotlib.Figure() 构造的图不入册（mpl 亦不支持该用法，number 恒 0）。
+pub(crate) static FIGURE_REGISTRY: Mutex<Vec<(u32, Py<Figure>)>> = Mutex::new(Vec::new());
+
+/// 图号自增计数器（单调递增、不复用已关编号——与 mpl 一致）。
+static NEXT_FIG_NUM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+/// 分配下一个自动编号。
+pub fn next_figure_number() -> u32 {
+    NEXT_FIG_NUM.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// 登记 figure；编号冲突 = 覆盖登记（支持关闭后同号重建）。
+pub fn register_figure(py: Python<'_>, number: u32, fig: &Py<Figure>) {
+    if let Ok(mut reg) = FIGURE_REGISTRY.lock() {
+        reg.retain(|(n, _)| *n != number);
+        reg.push((number, fig.clone_ref(py)));
+    }
+}
+
+/// 全部打开的图编号（升序）。
+pub fn registry_fignums() -> Vec<u32> {
+    FIGURE_REGISTRY
+        .lock()
+        .map(|reg| {
+            let mut nums: Vec<u32> = reg.iter().map(|(n, _)| *n).collect();
+            nums.sort_unstable();
+            nums
+        })
+        .unwrap_or_default()
+}
+
+/// 按编号查找已登记的 figure。
+pub fn find_registered_figure(py: Python<'_>, number: u32) -> Option<Py<Figure>> {
+    FIGURE_REGISTRY.lock().ok().and_then(|reg| {
+        reg.iter()
+            .find(|(n, _)| *n == number)
+            .map(|(_, f)| f.clone_ref(py))
+    })
+}
+
+/// 按对象身份移除（返回是否在册）。
+pub fn remove_figure(py: Python<'_>, target: &Bound<'_, Figure>) -> bool {
+    let target_ptr = target.as_ptr();
+    FIGURE_REGISTRY
+        .lock()
+        .map(|mut reg| {
+            let before = reg.len();
+            reg.retain(|(_, f)| f.bind(py).as_ptr() != target_ptr);
+            reg.len() != before
+        })
+        .unwrap_or(false)
+}
+
+/// 按编号移除并返回被移除的引用（None = 不在册）。
+pub fn remove_figure_by_number(number: u32) -> Option<Py<Figure>> {
+    FIGURE_REGISTRY.lock().ok().and_then(|mut reg| {
+        reg.iter()
+            .position(|(n, _)| *n == number)
+            .map(|idx| reg.remove(idx).1)
+    })
+}
+
+/// 清空整个注册表（close('all') 用）。
+pub fn clear_figure_registry() {
+    if let Ok(mut reg) = FIGURE_REGISTRY.lock() {
+        reg.clear();
+    }
+}
+
 #[pyclass]
 pub struct Figure {
     pub axes_list: Vec<Py<Axes>>,
@@ -56,6 +128,11 @@ pub struct Figure {
     /// 当前选中的子图下标（plt.subplot 选中后，plt.* 路由到此 axes）
     pub current_axes_index: usize,
     pub facecolor: String,
+    /// 图形编号（mpl Figure.number 兼容，#21——2026-12-05）。0 = 未入册
+    /// （直接 rsplotlib.Figure() 构造的图）。
+    /// #[pyo3(get)] 暴露为 Python 属性——mpl 的 fig.number 是属性访问而非方法调用
+    #[pyo3(get)]
+    pub number: u32,
     pub subplot_left: f64,
     pub subplot_right: f64,
     pub subplot_bottom: f64,
@@ -100,6 +177,7 @@ impl Figure {
             width: w,
             height: h,
             dpi: DEFAULT_DPI,
+            number: 0, // #21：0 = 未入册（直接 rsplotlib.Figure() 构造）
             axes_positions: Vec::new(),
             current_axes_index: 0,
             facecolor: "white".to_string(),
