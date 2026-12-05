@@ -11,3 +11,4 @@ pub mod axes_title;
 pub mod axis;
 #[allow(clippy::module_inception)]
 pub mod figure;
+pub mod scale;

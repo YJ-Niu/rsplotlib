@@ -5,6 +5,8 @@
 """
 
 import math
+import warnings
+
 from . import rsplotlib as _rsplotlib
 from .figure._defaults import DEFAULT_FIGSIZE
 # ============ 样式接口 ============
@@ -160,13 +162,18 @@ def _reduce_to_float(v):
 
 def _to_seq(obj):
     """一维数值参数的透传辅助：纯数值缓冲数组原样返回，交由 Rust 层零拷贝读取
-    原始缓冲区（避免 .tolist() 生成大量 Python 对象）；其余对象（含 datetime64/
-    字符串数组、Python list/tuple、标量）走 _to_list 保持原行为。
+    原始缓冲区（避免 .tolist() 生成大量 Python 对象）；普通 list/tuple 同样
+    原样透传——Rust 端 py_to_vec_f64 逐元素读取（C 级），跳过 _to_list 的
+    逐元素 _round_float 全遍历（2026-12-05 性能优化，见 benchmarks/BASELINE.md；
+    int 序列本就以原样到达 Rust，行为不变）。
+    其余对象（含 datetime64/字符串数组、标量）走 _to_list 保持原行为。
 
     仅用于纯数值、直接下沉给 Rust 的坐标/长度参数，不用于需在 Python 侧
     做类别检测或逐元素判断的参数。
     """
     if _is_numeric_buffer(obj):
+        return obj
+    if isinstance(obj, (list, tuple)):
         return obj
     return _to_list(obj)
 
@@ -276,7 +283,7 @@ def _resolve_scatter_colors(c_vals, cmap, vmin, vmax):
     if isinstance(first, str):       # 颜色字符串序列
         return [str(v) for v in c_vals], None, None
     vals = [float(v) for v in c_vals]  # 数值 -> 交由 Rust 直接 colormap 上色
-    name = cmap if isinstance(cmap, str) else 'viridis'
+    name = _cmap_name(cmap)
     lo = min(vals) if vmin is None else float(vmin)
     hi = max(vals) if vmax is None else float(vmax)
     return vals, name, (name, lo, hi)
@@ -309,6 +316,10 @@ def _normalize_scatter(x, y, s, c, marker, label, alpha, edgecolor, linewidth, k
     if c is None:
         c = kwargs.pop('color', None)
     cmap = kwargs.pop('cmap', None)
+    if cmap is None:
+        # P0-7：mpl Colorizer 以 image.cmap 解析 cmap=None（colorizer.py:855
+        # _val_or_rc）——模块级与 OO 两条 scatter 路径都汇于此
+        cmap = rcParams['image.cmap']
     vmin = kwargs.pop('vmin', None)
     vmax = kwargs.pop('vmax', None)
     # norm / colorizer / plotnonfinite / data 等参数当前接受但不生效
@@ -332,7 +343,7 @@ def _normalize_scatter(x, y, s, c, marker, label, alpha, edgecolor, linewidth, k
             try:
                 lo = _reduce_to_float(c.min()) if vmin is None else float(vmin)
                 hi = _reduce_to_float(c.max()) if vmax is None else float(vmax)
-                cmap_name = cmap if isinstance(cmap, str) else 'viridis'
+                cmap_name = _cmap_name(cmap)
                 c_list = c
                 mappable = (cmap_name, lo, hi)
                 fast_done = True
@@ -341,21 +352,45 @@ def _normalize_scatter(x, y, s, c, marker, label, alpha, edgecolor, linewidth, k
                 c_list = None
                 mappable = None
         if not fast_done:
-            c_vals = _to_list(c)
-            # 单个 RGB(A)（长度 3/4 的纯数值序列，且与点数不同）视为统一单色
-            is_flat_numeric = all(
-                not isinstance(v, str) and not _is_scatter_sequence(v) for v in c_vals
-            )
-            if is_flat_numeric and len(c_vals) in (3, 4) and len(c_vals) != n:
-                c_single = _rgba_to_hex(c_vals)
-            else:
-                c_list, cmap_name, mappable = _resolve_scatter_colors(c_vals, cmap, vmin, vmax)
+            # 2026-12-05 性能优化（benchmarks/BASELINE.md 头号候选）：纯数值
+            # list/tuple 快分支——跳过 _to_list 逐元素 _round_float、
+            # is_flat_numeric 逐元素检查与 _resolve_scatter_colors 多遍扫描，
+            # 单遍 float 转换；混合内容回退慢路径，行为不变。
+            if (
+                isinstance(c, (list, tuple))
+                and len(c) > 0
+                and isinstance(c[0], (int, float))
+                and not isinstance(c[0], bool)
+                and not (len(c) in (3, 4) and len(c) != n)
+            ):
+                try:
+                    vals = [float(v) for v in c]
+                except (TypeError, ValueError):
+                    vals = None
+                if vals is not None:
+                    cmap_name = _cmap_name(cmap)
+                    lo = min(vals) if vmin is None else float(vmin)
+                    hi = max(vals) if vmax is None else float(vmax)
+                    c_list = vals
+                    mappable = (cmap_name, lo, hi)
+                    fast_done = True
+            if not fast_done:
+                c_vals = _to_list(c)
+                # 单个 RGB(A)（长度 3/4 的纯数值序列，且与点数不同）视为统一单色
+                is_flat_numeric = all(
+                    not isinstance(v, str) and not _is_scatter_sequence(v) for v in c_vals
+                )
+                if is_flat_numeric and len(c_vals) in (3, 4) and len(c_vals) != n:
+                    c_single = _rgba_to_hex(c_vals)
+                else:
+                    c_list, cmap_name, mappable = _resolve_scatter_colors(c_vals, cmap, vmin, vmax)
     elif isinstance(c, str):
         c_single = c
 
     use_multi = s_is_seq or (c_list is not None)
     if not use_multi:
-        s_val = 100.0 if s is None else float(s)
+        # matplotlib 兼容默认：s=None → lines.markersize ** 2 = 36.0 (_axes.py:5396-5398)
+        s_val = 36.0 if s is None else float(s)
         return (False,
                 (x, y, s_val, c_single, marker, label, alpha, edgecolor, linewidth),
                 mappable)
@@ -1109,6 +1144,7 @@ def plot(*args, **kwargs):
         mec / markeredgecolor: 标记边框色
         solid_capstyle: 端点 ('butt', 'round', 'projecting')
         label: 图例标签
+        alpha: 透明度 (0.0 - 1.0；P0-10 落地——位图渲染完整支持，SVG 输出忽略)
 
     Returns:
         (Figure, Axes) 元组
@@ -1147,7 +1183,7 @@ def scatter(x, y, s=None, c=None, marker=None, cmap=None, norm=None,
     """绘制散点图，兼容 matplotlib.pyplot.scatter 的参数签名。
 
     用法:
-        plt.scatter(x, y)                              # 默认大小 100、默认蓝色
+        plt.scatter(x, y)                              # 默认大小 36（mpl lines.markersize²）、默认蓝色
         plt.scatter(x, y, s=50, c='red')               # 统一大小和颜色
         plt.scatter(x, y, s=[10, 20, 30], c=['r','g','b'])   # 逐点大小/颜色
         plt.scatter(x, y, c=values, cmap='viridis')    # 数值经 colormap 映射
@@ -1156,11 +1192,12 @@ def scatter(x, y, s=None, c=None, marker=None, cmap=None, norm=None,
 
     Args:
         x, y: 长度相同的数据点坐标 (list / tuple / array)
-        s: 点大小, 默认 100; 可为标量或与点数等长的数组
+        s: 点大小, 默认 36 (matplotlib lines.markersize ** 2); 可为标量或与点数等长的数组
         c: 颜色; 默认蓝色; 可为颜色字符串、颜色字符串数组、数值数组
            (配合 cmap) 或 RGB(A) 二维行数组
         marker: 标记形状, 默认 'o'
-        cmap: 当 c 为数值数组时使用的 colormap 名称 (如 'viridis')
+        cmap: 当 c 为数值数组时使用的 colormap 名称 (缺省 rcParams['image.cmap']，
+           初值 'viridis'；P0-7)
         vmin, vmax: colormap 归一化范围
         alpha: 透明度 (0.0 - 1.0)
         linewidths: 标记边缘线宽 (points); 后端取统一线宽, 序列取首个元素
@@ -1265,6 +1302,78 @@ def barh(y, width, height=0.8, color=None, label=None):
     return result
 
 
+_HIST_BIN_STRATEGIES = ('auto', 'sturges', 'fd', 'scott')
+
+
+def _hist_string_bins(strategy, values, range_=None):
+    """numpy.histogram_bin_edges 对齐的箱边界计算（纯 Python 子集，#19，2026-12-05）。
+
+    mpl 的 hist 字符串 bins 委托 numpy.histogram_bin_edges；rsplotlib 无 numpy
+    依赖，本函数以对齐公式实现四个常用策略：
+    - 'sturges': k = ceil(log2(n)) + 1
+    - 'scott':   width = 3.49·σ·n^(-1/3)（σ 为总体标准差），k = ceil(range/width)
+    - 'fd':      width = 2·IQR·n^(-1/3)（百分位用 numpy linear 插值），k = ceil(range/width)
+    - 'auto':    k = max(sturges, fd)
+    其余 numpy 策略（doane/rice/sqrt/stone）未实现时抛 ValueError——不静默错误分箱。
+    常量数据（range<=0）返回以该值为中心的单 bin；退化宽度回退 sturges。
+    """
+    import math
+
+    if strategy not in _HIST_BIN_STRATEGIES:
+        raise ValueError(
+            f"bins 策略 {strategy!r} 暂未实现（支持 auto/sturges/fd/scott；"
+            "numpy 的 doane/rice/sqrt/stone 见审计报告追踪项）"
+        )
+    vals = sorted(v for v in values
+                  if isinstance(v, (int, float)) and not isinstance(v, bool)
+                  and math.isfinite(v))
+    n = len(vals)
+    if n == 0:
+        raise ValueError("无法从空数据确定分箱数")
+
+    def _pct(q):
+        # numpy 'linear' 百分位插值
+        pos = q * (n - 1)
+        lo = int(math.floor(pos))
+        hi = int(math.ceil(pos))
+        if lo == hi:
+            return float(vals[lo])
+        frac = pos - lo
+        return float(vals[lo]) * (1.0 - frac) + float(vals[hi]) * frac
+
+    def _sturges():
+        return int(math.ceil(math.log2(n))) + 1
+
+    def _count_from_width(width, span):
+        if not (width > 0.0):
+            return None
+        return int(math.ceil(span / width))
+
+    if range_ is not None:
+        lo, hi = float(range_[0]), float(range_[1])
+    else:
+        lo, hi = float(vals[0]), float(vals[-1])
+    rng = hi - lo
+    if rng <= 0.0:
+        # 常量数据/退化范围：以该值为中心的单 bin（防御性兜底）
+        return [lo - 0.5, hi + 0.5]
+
+    if strategy == 'sturges':
+        k = _sturges()
+    elif strategy == 'scott':
+        mean = math.fsum(vals) / n
+        std = math.sqrt(math.fsum((v - mean) ** 2 for v in vals) / n)
+        k = _count_from_width(3.49 * std * n ** (-1.0 / 3.0), rng) or _sturges()
+    elif strategy == 'fd':
+        iqr = _pct(0.75) - _pct(0.25)
+        k = _count_from_width(2.0 * iqr * n ** (-1.0 / 3.0), rng) or _sturges()
+    else:  # 'auto' = max(sturges, fd)（numpy 'auto' 语义）
+        iqr = _pct(0.75) - _pct(0.25)
+        k = max(_sturges(), _count_from_width(2.0 * iqr * n ** (-1.0 / 3.0), rng) or 0)
+    k = max(1, int(k))
+    return [lo + rng * i / k for i in range(k + 1)]
+
+
 def hist(x, bins=None, range=None, density=False, weights=None,
          cumulative=False, bottom=None, histtype='bar', align='mid',
          orientation='vertical', rwidth=None, log=False, color=None,
@@ -1279,7 +1388,8 @@ def hist(x, bins=None, range=None, density=False, weights=None,
 
     Args:
         x: 数据 (一维数组, 或多组数据组成的列表)
-        bins: 分箱数量 (默认 10) 或箱边界列表
+        bins: 分箱数量 (默认 10)、箱边界列表、或策略字符串
+             ('auto'/'sturges'/'fd'/'scott'，numpy.histogram_bin_edges 对齐子集)
         range: 值域范围 (lo, hi)，None 表示使用数据的最小/最大值
         density: 是否归一化为概率密度 (默认 False)
         weights: 每个数据点的权重
@@ -1327,7 +1437,15 @@ def hist(x, bins=None, range=None, density=False, weights=None,
     else:
         weights_arg = None
 
-    # bins: 整数箱数 或 箱边界列表
+    # bins: 字符串策略（'auto'/'sturges'/'fd'/'scott'）→ 先算箱边界（numpy
+    # histogram_bin_edges 对齐纯 Python 实现，#19，2026-12-05）；整数箱数或
+    # 边界列表直传（此前字符串走 int(bins) 必崩）
+    if isinstance(bins, str):
+        if hasattr(x_list, 'tolist'):
+            vals = x_list.tolist()
+        else:
+            vals = [v for sub in x_list for v in sub]
+        bins = _hist_string_bins(bins, vals, range)
     if isinstance(bins, (list, tuple)):
         bins_arg = [float(b) for b in bins]
     elif hasattr(bins, 'tolist'):
@@ -1541,7 +1659,8 @@ def imshow(x, cmap=None, norm=None, aspect=None, interpolation=None,
         x: 图像数据。2D 数组 (行->y 轴, 列->x 轴) 经 cmap 上色；
            3D 数组 (H, W, 3/4) 视为 RGB(A) 彩色图，直接按像素颜色绘制
            (浮点取值 [0,1]，整数取值 [0,255])。
-        cmap: 颜色映射名称 (默认 'viridis')，仅对 2D 数据生效
+        cmap: 颜色映射名称 (默认 rcParams['image.cmap']，初值 'viridis'；P0-7)，
+           仅对 2D 数据生效
         aspect: 宽高比。'equal'(默认) 使 X/Y 轴单位长度相同 (图像单元为正方形)；
            'auto' 让图像填满子图框；也可传数值比例
         alpha: 图像整体透明度 (0.0-1.0)
@@ -1558,7 +1677,7 @@ def imshow(x, cmap=None, norm=None, aspect=None, interpolation=None,
     # 调用 .tolist() 生成数百万 Python 浮点对象的开销。
     if not hasattr(x, '__array_interface__'):
         x = _to_list_recursive(x)
-    cmap = 'viridis' if cmap is None else cmap
+    cmap = rcParams['image.cmap'] if cmap is None else cmap  # P0-7：image.cmap（style.use/直设 rcParams 均生效）
     aspect = 'equal' if aspect is None else aspect
     vmin, vmax = _norm_vminmax(norm, vmin, vmax)
     ax = _get_axes()
@@ -1578,9 +1697,10 @@ def imsave(fname, arr, **kwargs):
     Args:
         fname: 保存的文件名, 相对或绝对路径。格式由 `format` 或文件扩展名决定,
             支持 PNG / JPEG。
-        arr: 图像的数组数据。2D 数组经 cmap 上色 (缺省 'viridis'); 3D 数组
-            (H, W, 3/4) 视为 RGB(A), 直接按像素颜色写出 (浮点取 [0,1], 整数取 [0,255])。
-        cmap: 2D 数据的颜色映射名称 (默认 'viridis')。
+        arr: 图像的数组数据。2D 数组经 cmap 上色 (缺省 rcParams['image.cmap']);
+           3D 数组 (H, W, 3/4) 视为 RGB(A), 直接按像素颜色写出 (浮点取 [0,1],
+           整数取 [0,255])。
+        cmap: 2D 数据的颜色映射名称 (缺省 rcParams['image.cmap']，P0-7)。
         vmin, vmax: 2D 数据的颜色映射值域 (缺省取数据 min/max)。
         origin: 'upper' (默认, 首行在顶部) 或 'lower' (首行在底部)。
         format: 显式指定图片格式 ('png' / 'jpeg')，缺省按扩展名推断。
@@ -1589,7 +1709,7 @@ def imsave(fname, arr, **kwargs):
     # 同 imshow：numpy 风格数组直接下沉给 Rust，避免 .tolist() 开销。
     if not hasattr(arr, '__array_interface__'):
         arr = _to_list_recursive(arr)
-    cmap = kwargs.pop('cmap', None) or 'viridis'
+    cmap = kwargs.pop('cmap', None) or rcParams['image.cmap']  # P0-7：image.cmap
     vmin = kwargs.pop('vmin', None)
     vmax = kwargs.pop('vmax', None)
     origin = kwargs.pop('origin', None)
@@ -1628,25 +1748,83 @@ def imread(fname, format=None):
     return arr
 
 
-def semilogx(x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None, **kwargs):
-    """绘制 x 轴对数刻度图。"""
-    x = _to_seq(x)
-    y = _to_seq(y)
-    return _rsplotlib.semilogx(x, y, label, color, linestyle, marker, linewidth)
+# semilogx/semilogy/loglog 的 scale kwargs 处理（mpl axes/_axes.py 的
+# Axes.semilogx/semilogy/loglog 原文语义：这些函数是 plot 的薄包装——弹出
+# base/subs/nonpositive 及轴后缀变体转发给 set_xscale/set_yscale('log')，
+# 其余参数原样直通 plot，返回 list[Line2D]）。rsplotlib 的 log 尺度支持
+# base（scale.rs Log{base}，对齐 mpl LogTransform(base)：base 参与数据
+# 变换）；subs/nonpositive 及轴后缀变体（basex/subsx/nonposx 等）尚未
+# 实现 → 显式 TypeError（项目原则：不支持的参数不静默丢弃）。
+_SEMILOG_X_SCALE_KWARGS = ('base', 'subs', 'nonpositive', 'basex', 'subsx', 'nonposx')
+_SEMILOG_Y_SCALE_KWARGS = ('base', 'subs', 'nonpositive', 'basey', 'subsy', 'nonposy')
 
 
-def semilogy(x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None, **kwargs):
-    """绘制 y 轴对数刻度图。"""
-    x = _to_seq(x)
-    y = _to_seq(y)
-    return _rsplotlib.semilogy(x, y, label, color, linestyle, marker, linewidth)
+def _pop_semilog_scale_kwargs(func_name, kwargs, names):
+    """从 kwargs 弹出 scale kwargs（mpl semilogx 族：这些参数属于
+    set_xscale/set_yscale 而非 plot）。返回 {'base': ...}（未提供为空
+    dict）；不支持的（subs/nonpositive 及轴后缀变体）显式 TypeError。"""
+    scale_kwargs = {}
+    unsupported = []
+    for k in names:
+        if k not in kwargs:
+            continue
+        v = kwargs.pop(k)
+        if k == 'base':
+            scale_kwargs['base'] = v
+        else:
+            unsupported.append(k)
+    if unsupported:
+        raise TypeError(
+            f"{func_name}() got unsupported keyword arguments {unsupported!r}: "
+            f"rsplotlib log scale currently supports only 'base' "
+            f"(subs/nonpositive not implemented yet)")
+    return scale_kwargs
 
 
-def loglog(x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None, **kwargs):
-    """绘制双对数刻度图。"""
-    x = _to_seq(x)
-    y = _to_seq(y)
-    return _rsplotlib.loglog(x, y, label, color, linestyle, marker, linewidth)
+def semilogx(*args, **kwargs):
+    """绘制 x 轴对数刻度图。
+
+    等价于 plt.xscale('log') 后 plt.plot(*args, **kwargs)（mpl
+    Axes.semilogx 语义：scale kwargs 转发 xscale，其余 plot 参数——
+    fmt 字符串/alpha/markersize/多线等——原样直通）。
+
+    Args:
+        *args: plot 位置参数 ([x], y, [fmt], [x2], y2, [fmt2], ...)
+        **kwargs: plot 关键字参数；其中 base（对数底数，默认 10，须
+            >0 且 ≠1）转发 xscale('log')；subs/nonpositive 尚未支持
+            （显式 TypeError）。
+
+    Returns:
+        与 plt.plot 一致。
+    """
+    scale_kwargs = _pop_semilog_scale_kwargs('semilogx', kwargs, _SEMILOG_X_SCALE_KWARGS)
+    xscale('log', **scale_kwargs)
+    return plot(*args, **kwargs)
+
+
+def semilogy(*args, **kwargs):
+    """绘制 y 轴对数刻度图。
+
+    等价于 plt.yscale('log') 后 plt.plot(*args, **kwargs)（mpl
+    Axes.semilogy 语义；参数说明同 semilogx，base 转发 yscale('log')）。
+    """
+    scale_kwargs = _pop_semilog_scale_kwargs('semilogy', kwargs, _SEMILOG_Y_SCALE_KWARGS)
+    yscale('log', **scale_kwargs)
+    return plot(*args, **kwargs)
+
+
+def loglog(*args, **kwargs):
+    """绘制双对数刻度图。
+
+    等价于 plt.xscale('log') + plt.yscale('log') 后 plt.plot(*args,
+    **kwargs)（mpl Axes.loglog 语义：base 等 scale kwargs 同时转发两
+    轴，其余参数原样直通 plot）。
+    """
+    scale_kwargs = _pop_semilog_scale_kwargs(
+        'loglog', kwargs, _SEMILOG_X_SCALE_KWARGS + _SEMILOG_Y_SCALE_KWARGS)
+    xscale('log', **scale_kwargs)
+    yscale('log', **scale_kwargs)
+    return plot(*args, **kwargs)
 
 
 # ==================== 辅助元素 ====================
@@ -1660,7 +1838,7 @@ def text(x, y, s, fontdict=None, **kwargs):
         fontdict: 字体属性字典 (可选)
         ha: 水平对齐方式 ('left' 左对齐, 'center' 居中, 'right' 右对齐)，默认 'left'
         va: 垂直对齐方式 ('top' 顶部, 'center' 居中, 'bottom' 底部)，默认 'center'
-        fontsize: 字体大小，默认 12
+        fontsize: 字体大小，默认 10（与 mpl font.size / Rust 侧一致）
         color: 文本颜色，默认 'black'
         rotation: 旋转角度，默认 0
         **kwargs: 支持 family, dx, dy, bbox 等参数
@@ -1673,8 +1851,12 @@ def text(x, y, s, fontdict=None, **kwargs):
         >>> plt.text(0.5, 0.5, "Hello", va='bottom')  # 垂直底部对齐
         >>> plt.text(0.5, 0.5, "Hello", ha='center', va='center', fontsize=14, color='red')  # 组合设置
     """
-    fontsize = kwargs.get('fontsize', fontdict.get('fontsize', 12) if fontdict else 12)
-    color = kwargs.get('color', fontdict.get('color', 'black') if fontdict else 'black')
+    fontsize = kwargs.get('fontsize', fontdict.get('fontsize') if fontdict else None)
+    # P0-7：color None 透传——Rust 侧解析（text.color override > 'black'）；
+    # 优先级不变：kwargs > fontdict > Rust 默认解析
+    color = kwargs.get('color')
+    if color is None and fontdict:
+        color = fontdict.get('color')
     c = kwargs.get('c', None)
     family = kwargs.get('family', None)
     ha = kwargs.get('ha', kwargs.get('horizontalalignment', 'left'))
@@ -1769,22 +1951,30 @@ def axvspan(xmin=None, xmax=None, **kwargs):
     return _rsplotlib.axvspan(xmin, xmax, kwargs.get('color'), kwargs.get('alpha', 0.3), kwargs.get('label'))
 
 
-def axline(xy1, xy2, **kwargs):
-    """通过两点绘制任意斜率的直线 (延长到整个绘图区域)。
+def axline(xy1, xy2=None, *, slope=None, **kwargs):
+    """绘制无限长直线（mpl Axes.axline 语义）。
 
-    用法:
-        plt.axline((0, 0), (1, 1), color='red')
+    两种定义方式（mpl "Exactly one of 'xy2' and 'slope' must be given"——
+    两者必居其一，都缺/都传均 TypeError）：
+        plt.axline((0, 0), (1, 1), color='red')   # 两点形式
+        plt.axline((0, 0), slope=1, color='red')  # 一点 + 斜率形式
+
+    直线无限长（图表空间延伸后裁剪到绘图区域；两点形式在对数/非线性
+    尺度下同样"on the screen"为直线——变换后图表空间延伸，与 mpl
+    "regardless of the x and y scales" 一致）。slope 仅线性尺度可用
+    （非线性 → TypeError，mpl 一致：slope 在非线性尺度下无明确意义）；
+    datalim 仅贡献用户给定点（slope 形式只贡献 xy1）。
 
     Args:
-        xy1: 起点坐标 (x1, y1)
-        xy2: 终点坐标 (x2, y2)
-        color: 线颜色
-        linestyle: 线型
-        linewidth: 线宽
-        **kwargs: 其他关键字参数
+        xy1: 直线经过的点 (x1, y1)
+        xy2: 第二点（与 slope 互斥）
+        slope: 斜率（仅关键字；与 xy2 互斥；仅线性尺度）
+        **kwargs: color/linestyle/linewidth
     """
     return _rsplotlib.axline(
-        tuple(xy1), tuple(xy2),
+        tuple(xy1),
+        None if xy2 is None else tuple(xy2),
+        slope,
         kwargs.get('color'), kwargs.get('linestyle'),
         kwargs.get('linewidth'),
     )
@@ -1824,42 +2014,87 @@ def annotate(text, xy, xytext=None, fontsize=None, color='black', arrowprops=Non
     return fig, ax
 
 
-def hlines(y, xmin=None, xmax=None, **kwargs):
-    """在指定 y 位置绘制多条水平线段。
+def _segment_endpoint(obj):
+    """hlines/vlines 线段端点参数透传：数组型转 list（与 y 路径一致），
+    标量原样（Rust 侧 parse_seg_endpoints 解析标量/序列 + 广播校验）。"""
+    if isinstance(obj, (list, tuple)) or hasattr(obj, 'tolist'):
+        return _to_list(obj)
+    return obj
 
-    由 Rust 层批量实现, 避免 Python 级 for 循环。
+
+def _hlines_style_kwargs(kwargs):
+    """提取 hlines/vlines 样式 kwargs：mpl 规范名为复数 colors/linestyles
+    （同时兼容本库历史单数 color/linestyle；两者并存时 mpl 规范名优先，
+    与 _map_aliases 显式名优先模式一致）。其余 kwargs 维持既有吸收行为
+    （label 等 LineCollection 属性尚未接线）。"""
+    if 'colors' in kwargs:
+        color = kwargs.pop('colors')
+        kwargs.pop('color', None)
+    else:
+        color = kwargs.pop('color', None)
+    if 'linestyles' in kwargs:
+        linestyle = kwargs.pop('linestyles')
+        kwargs.pop('linestyle', None)
+    else:
+        linestyle = kwargs.pop('linestyle', None)
+    linewidth = kwargs.pop('linewidth', None)
+    return color, linestyle, linewidth
+
+
+def hlines(y, xmin=None, xmax=None, **kwargs):
+    """在指定 y 位置绘制多条水平线段（mpl Axes.hlines 语义）。
+
+    每个 y 绘制一条从 xmin 到 xmax 的线段（数据坐标）；支持标量或序列
+    （序列长度须为 len(y) 或 1 以广播，否则 ValueError——numpy 广播
+    语义）。未指定时按 mpl 经典默认 xmin=0、xmax=1。线段端点参与
+    autoscale（mpl LineCollection datalim 语义）。axhline/axvline 仍为
+    全幅参考线（其 axes-fraction 参数 xmin/xmax/ymin/ymax 尚未接线）。
 
     Args:
         y: 单个 y 值 或 多个 y 值的列表
-        color: 线颜色
-        linestyle: 线型
-        linewidth: 线宽
-        **kwargs: 其他关键字参数
+        xmin: 线段起始 x（默认 0）
+        xmax: 线段结束 x（默认 1）
+        **kwargs: color/colors、linestyle/linestyles、linewidth
+
+    Returns:
+        与其它 pyplot 绘图函数一致（Figure；mpl 返回 LineCollection——
+        偏差记录于 docs/API_GAP_ANALYSIS.md）。
     """
+    color, linestyle, linewidth = _hlines_style_kwargs(kwargs)
     y_arr = _to_list(y) if isinstance(y, (list, tuple)) or hasattr(y, 'tolist') else [y]
+    xmin_arr = _segment_endpoint(xmin)
+    xmax_arr = _segment_endpoint(xmax)
     ax = _get_axes()
     if ax is not None and hasattr(ax, 'hlines'):
-        ax.hlines(y_arr, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'))
+        ax.hlines(y_arr, xmin_arr, xmax_arr, color, linestyle, linewidth)
         return _get_figure()
-    return _rsplotlib.hlines(y_arr, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'))
+    return _rsplotlib.hlines(y_arr, xmin_arr, xmax_arr, color, linestyle, linewidth)
 
 
 def vlines(x, ymin=None, ymax=None, **kwargs):
-    """在指定 x 位置绘制多条垂直线段 (Rust 层批量实现)。
+    """在指定 x 位置绘制多条垂直线段（mpl Axes.vlines 语义）。
+
+    每个 x 绘制一条从 ymin 到 ymax 的线段（数据坐标）；支持标量或序列
+    （广播规则同 hlines）。未指定时按 mpl 经典默认 ymin=0、ymax=1。
 
     Args:
         x: 单个 x 值 或 多个 x 值的列表
-        color: 线颜色
-        linestyle: 线型
-        linewidth: 线宽
-        **kwargs: 其他关键字参数
+        ymin: 线段起始 y（默认 0）
+        ymax: 线段结束 y（默认 1）
+        **kwargs: color/colors、linestyle/linestyles、linewidth
+
+    Returns:
+        与 hlines 一致（Figure；mpl 返回 LineCollection）。
     """
+    color, linestyle, linewidth = _hlines_style_kwargs(kwargs)
     x_arr = _to_list(x) if isinstance(x, (list, tuple)) or hasattr(x, 'tolist') else [x]
+    ymin_arr = _segment_endpoint(ymin)
+    ymax_arr = _segment_endpoint(ymax)
     ax = _get_axes()
     if ax is not None and hasattr(ax, 'vlines'):
-        ax.vlines(x_arr, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'))
+        ax.vlines(x_arr, ymin_arr, ymax_arr, color, linestyle, linewidth)
         return _get_figure()
-    return _rsplotlib.vlines(x_arr, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'))
+    return _rsplotlib.vlines(x_arr, ymin_arr, ymax_arr, color, linestyle, linewidth)
 
 
 # ==================== 配置函数 ====================
@@ -1999,10 +2234,15 @@ _LOC_MAP = {
 }
 
 
-def legend(loc='best', **kwargs):
+def legend(*args, **kwargs):
     """显示图例 (需要 plot 时设置 label 参数)。
 
     Args:
+        *args: matplotlib 兼容位置形式——legend(handles, labels)、legend(handles)、
+               legend(labels) 或 legend(loc)
+        handles: 显式图例句柄（如 plot 返回的对象）；与 labels 联用时构建显式
+                 图例条目，替代自动收集
+        labels: 图例文本列表
         loc: 图例位置 ('best', 'upper right', 'upper left', 'lower left',
               'lower right', 'upper center', 'lower center',
               'center left', 'center right', 'center')，也支持整数 0-10
@@ -2033,8 +2273,35 @@ def legend(loc='best', **kwargs):
         >>> plt.legend(labelcolor='white', facecolor='black')  # 暗色主题
         >>> plt.legend(ncol=2, columnspacing=1.5)  # 两列，缩小列间距
     """
+    handles = kwargs.pop('handles', None)
+    labels = kwargs.pop('labels', None)
+    loc = kwargs.pop('loc', 'best')
+    # matplotlib 兼容位置形式（与 Axes.legend 补丁层同一套判定逻辑）
+    if len(args) == 2:
+        handles, labels = args[0], args[1]
+    elif len(args) == 1:
+        arg0 = args[0]
+        if isinstance(arg0, (str, int)):
+            loc = arg0
+        else:
+            try:
+                seq = list(arg0)
+            except TypeError:
+                seq = [arg0]
+            if seq and all(hasattr(item, 'get_color') for item in seq):
+                handles = arg0
+            else:
+                labels = arg0
+    if handles is not None and labels is None:
+        # mpl 兼容：仅给 handles 时使用默认标签
+        try:
+            labels = [f"handle_{i}" for i in range(len(handles))]
+        except TypeError:
+            labels = None
     if isinstance(loc, int):
         loc = _LOC_MAP.get(loc, 'best')
+    if not isinstance(loc, str):
+        loc = 'best'
     facecolor, framealpha, edgecolor, fontsize = _legend_frame_kwargs(kwargs)
     ncol = kwargs.get('ncol')
     frameon = kwargs.get('frameon')
@@ -2047,6 +2314,41 @@ def legend(loc='best', **kwargs):
     handlelength = kwargs.get('handlelength')
     handletextpad = kwargs.get('handletextpad')
     columnspacing = kwargs.get('columnspacing')
+    if handles is not None and labels is not None:
+        # 显式 handles+labels：上提 Axes.legend 补丁层逻辑到模块级（quick win 2，2026-12-05）
+        ax = _get_axes()
+        if ax is None:
+            raise RuntimeError("No axes on this figure — call plot/subplots first")
+        entries = []
+        for h, lbl in zip(handles, _to_list(labels)):
+            getc = getattr(h, 'get_color', None)
+            color = getc() if getc is not None else None
+            getls = getattr(h, 'get_linestyle', None)
+            ls = getls() if getls is not None else None
+            getlw = getattr(h, 'get_linewidth', None)
+            lw = getlw() if getlw is not None else None
+            getm = getattr(h, 'get_marker', None)
+            marker = getm() if getm is not None else None
+            color = color if isinstance(color, str) else 'C0'
+            ls = ls if (isinstance(ls, str) and ls.strip()) else '-'
+            lw = 1.5 if lw is None else float(lw)
+            if not (isinstance(marker, str) and marker.strip() not in ('', 'none')):
+                marker = None
+            entries.append((_render_mathtext(str(lbl)), color, ls, marker, lw, 1.0))
+        if ncol is not None:
+            warnings.warn(
+                "legend: handles+labels 显式路径暂不支持 ncol，已忽略",
+                stacklevel=2,
+            )
+        # 关键字传参匹配 Rust set_legend_entries 签名（16 参、无 ncol；
+        # 此前按位置传 17 参越界必 TypeError，2026-12-05 修复）
+        return ax.set_legend_entries(
+            entries, loc=loc, facecolor=facecolor, framealpha=framealpha,
+            edgecolor=edgecolor, fontsize=fontsize, frameon=frameon, shadow=shadow,
+            title=title, title_fontsize=title_fontsize, labelcolor=labelcolor,
+            borderpad=borderpad, labelspacing=labelspacing,
+            handlelength=handlelength, handletextpad=handletextpad,
+            columnspacing=columnspacing)
     return _rsplotlib.legend(loc, facecolor, framealpha, edgecolor, fontsize, ncol,
                              frameon, shadow, title, title_fontsize, labelcolor,
                              borderpad, labelspacing, handlelength, handletextpad,
@@ -2173,18 +2475,37 @@ def tick_params(axis='both', which='major', labelsize=None, rotation=None, label
 
 
 def xscale(scale, **kwargs):
-    """设置 x 轴刻度类型 ('linear', 'log', 'logit', 'symlog' 等)。"""
-    return _rsplotlib.xscale(scale)
+    """设置 x 轴刻度类型 ('linear'/'log'/'symlog')。
+
+    symlog 附加参数（mpl pyplot.xscale(value, **kwargs) 直通）：
+        linthresh: 线性区半宽（默认 2，mpl SymmetricalLogScale）
+        base: 对数底数（默认 10，须 >1）
+        linscale: 线性区拉伸系数（默认 1）
+    """
+    return _rsplotlib.xscale(scale, **kwargs)
 
 
 def yscale(scale, **kwargs):
-    """设置 y 轴刻度类型。"""
-    return _rsplotlib.yscale(scale)
+    """设置 y 轴刻度类型（参数同 xscale）。"""
+    return _rsplotlib.yscale(scale, **kwargs)
 
 
-def margins(x_margin=None, y_margin=None, **kwargs):
-    """设置自动缩放的边距。"""
-    return _rsplotlib.margins(x_margin, y_margin)
+def margins(*margins, x=None, y=None, tight=None):
+    """设置或查询自动缩放边距（作用于当前 Axes；mpl margins 完整兼容语义，#18）。
+
+    - 无参数：返回 (xmargin, ymargin)，不修改任何值（getter 模式，mpl 一致）
+    - 单个位置参数：同时设置 x/y 两轴；两个位置参数：依次设置 x/y
+    - 关键字 x=/y=：设置单轴；位置与关键字混用抛 TypeError（mpl 一致）
+    - margin 必须 > -0.5，否则 ValueError（mpl 一致）；负值向内收缩（zoom in）
+    - tight 参数仅接受不生效（rsplotlib 自动缩放为边距占比惰性计算，
+      无刻度对齐 padding 机制）
+
+    默认边距：x=0.05、y=0.05（与 mpl rcParams axes.xmargin/ymargin 一致；
+    #18 将 y 轴既有的 0.10 不对称对齐到 mpl——用户 2026-12-05 决策）。
+    显式 set_xlim/set_ylim 优先，不受边距影响。
+    另可用轴方法：ax.margins(...)（Axes 方法，同语义）。
+    """
+    return _rsplotlib.margins(*margins, x=x, y=y, tight=tight)
 
 
 def box(on=None):
@@ -2391,6 +2712,24 @@ def subplots(nrows=1, ncols=1, figsize=None, dpi=None, squeeze=True, **kwargs):
     if squeeze and ncols == 1:
         return fig, _AxesArray(flat, (nrows,))
     return fig, _AxesArray(flat, (nrows, ncols))
+
+
+def polar(*args, **kwargs):
+    """极坐标绘图：兼容 matplotlib.pyplot.polar。
+
+    创建极坐标子图（projection='polar'）并在其上绘图，支持 fmt 格式串。
+
+    用法:
+        plt.polar(theta, r)
+        plt.polar(theta, r, 'o--')
+        plt.polar(theta, r, label='response')
+
+    Returns:
+        None（与 matplotlib 一致；图可用 plt.gcf() 获取）。
+    """
+    subplots(subplot_kw={'projection': 'polar'})
+    plot(*args, **kwargs)
+    return None
 
 
 def _mosaic_track_edges(n, ratios, space):
@@ -2639,43 +2978,33 @@ def twiny():
 
 # ==================== 图形控制 ====================
 
-_FIGURES = {}
-_FIGURE_COUNTER = 1
-
-
 def get_fignums():
-    """返回当前所有图形的编号列表。"""
-    return [num for num, fig in _FIGURES.items() if len(fig.get_axes()) > 0]
+    """返回当前所有打开图形的编号列表（升序；mpl 兼容，#21——2026-12-05）。
+
+    Rust 侧 FIGURE_REGISTRY 注册表为单一事实来源：覆盖全部创建路径
+    （figure()/subplots()/模块函数惰性创建）；close(fig/'all'/编号) 移除。
+    """
+    return _rsplotlib.get_fignums()
 
 
 def figure(num=None, figsize=None, dpi=None, **kwargs):
-    """创建新的 Figure 对象。
+    """创建或获取 Figure 对象（mpl figure 兼容语义，#21——2026-12-05）。
 
     Args:
-        num: 图形编号，如果已存在则返回该图形
+        num: 图形编号——已打开则激活并返回该图（同时设为当前图）；
+             未打开则以该编号创建；None 表示自动分配编号
         figsize: (width, height) 英寸数
         dpi: 分辨率
-        **kwargs: 其他关键字参数
+        **kwargs: 其他关键字参数（layout 等）
 
     Returns:
-        Figure 对象
+        Figure 对象（mpl 兼容：带 .number 属性）
     """
-    global _FIGURE_COUNTER
-
-    if num is not None and num in _FIGURES:
-        return _FIGURES[num]
-
     if figsize is None:
         figsize = tuple(_get_rcparams().get('figure.figsize', DEFAULT_FIGSIZE))
     layout = kwargs.get('layout')
-    fig = _rsplotlib.figure(figsize=figsize, dpi=dpi, layout=layout)
-
-    if num is None:
-        num = _FIGURE_COUNTER
-        _FIGURE_COUNTER += 1
-    _FIGURES[num] = fig
-
-    return fig
+    # 编号查找/创建/注册/激活全部由 Rust 注册表完成（单一事实来源）
+    return _rsplotlib.figure(num=num, figsize=figsize, dpi=dpi, layout=layout)
 
 
 def axes(arg=None, **kwargs):
@@ -2702,30 +3031,59 @@ def savefig(fname, **kwargs):
         - .jpg: JPEG 图像
         - .svg: 可缩放矢量图形
 
-    用法:
-        plt.savefig('figure.png')
-        plt.savefig('figure.png', dpi=300)   # 高分辨率
-        plt.savefig('figure.svg')
-
     Args:
         fname: 输出文件名 (含扩展名)
         dpi: 分辨率 (每英寸点数, 默认与创建时一致)。
              对于高清晰度出版物, 使用 300 或更高。
-        **kwargs: 其他关键字参数
+        facecolor: 仅覆盖本次保存的图形背景色（不改变 figure 持久状态）
+        bbox_inches: 'tight' → 保存前应用智能紧凑布局；None/'standard' → 原样
+        orientation: 接受但不生效（mpl 仅对 PostScript 打印应用该参数，对齐）
+        pad_inches, edgecolor, transparent: 暂未支持——显式提供时会
+            UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
+
+    用法:
+        plt.savefig('figure.png')
+        plt.savefig('figure.png', dpi=300)   # 高分辨率
+        plt.savefig('figure.png', facecolor='white', bbox_inches='tight')
+        plt.savefig('figure.svg')
     """
-    dpi = kwargs.get('dpi')
+    dpi = kwargs.pop('dpi', None)
+    facecolor = kwargs.pop('facecolor', None)
+    bbox_inches = kwargs.pop('bbox_inches', None)
+    # 未支持参数：显式告警而非静默丢弃（P0-8，2026-12-05）
+    if kwargs.pop('pad_inches', None) is not None:
+        warnings.warn("savefig: pad_inches 暂未支持（紧凑布局引擎无 pad 参数），已忽略", stacklevel=2)
+    if kwargs.pop('edgecolor', None) is not None:
+        warnings.warn("savefig: edgecolor（figure 画布边框）暂未支持，已忽略", stacklevel=2)
+    # orientation：mpl 仅对 PostScript 打印生效（backend_bases.py："Only currently
+    # applies to PostScript printing"），对栅格/矢量输出静默接受——对齐 mpl 行为，
+    # 不告警（#22，2026-12-05）
+    kwargs.pop('orientation', None)
+    transparent = kwargs.pop('transparent', None)
+    if transparent and not str(fname).lower().endswith('.svg'):
+        # SVG 本就不画背景矩形（fill_bg=False）——天然透明，与 mpl 一致；
+        # 位图格式需 RGBA 渲染管线（3 字节 RGB 缓冲深度嵌入热路径/量化器/编码器），
+        # 阶段 3 工程，见审计报告追踪项（#22，2026-12-05）
+        warnings.warn(
+            "savefig: transparent 对位图格式（PNG/JPG）暂未支持（需 RGBA 渲染管线，见审计报告 P0-8 追踪项）；SVG 输出天然透明",
+            stacklevel=2,
+        )
+    if bbox_inches not in (None, 'standard', 'tight'):
+        warnings.warn(f"savefig: bbox_inches={bbox_inches!r} 仅支持 'tight'/'standard'/None，已忽略", stacklevel=2)
+        bbox_inches = None
+    if kwargs:
+        warnings.warn(f"savefig: 不支持的关键字参数 {sorted(kwargs)} 已忽略", stacklevel=2)
+
     fig = _get_figure()
     if fig is not None:
-        if dpi is not None:
-            fig.savefig(fname, dpi)
-        else:
-            fig.savefig(fname)
+        if bbox_inches == 'tight':
+            fig.tight_layout()
+        fig.savefig(fname, dpi, facecolor)
         return
     # 无 Figure 时回退到模块级
-    if dpi is not None:
-        _rsplotlib.savefig(fname, dpi)
-    else:
-        _rsplotlib.savefig(fname)
+    if bbox_inches == 'tight':
+        _rsplotlib.tight_layout()
+    _rsplotlib.savefig(fname, dpi, facecolor)
 
 
 def show(**kwargs):
@@ -2773,12 +3131,15 @@ def clf():
 
 
 def close(fig=None):
-    """关闭当前 Figure。
+    """关闭图形（mpl close 兼容语义，#21——2026-12-05；此前忽略参数恒关当前图）。
 
     Args:
-        fig: 图形或 'all' (兼容 matplotlib)
+        fig: None = 当前图；'all' = 全部打开的图；
+             Figure 对象 = 按身份关闭；编号 = 按编号关闭。
+             关闭当前图后清除当前态（后续模块函数调用会惰性创建新图，
+             编号续增——与 mpl 的自动重建行为近似）。
     """
-    return _rsplotlib.close()
+    return _rsplotlib.close(fig)
 
 
 def axis(arg=None, **kwargs):
@@ -2904,9 +3265,39 @@ def colorbar(mappable=None, cax=None, ax=None, **kwargs):
     return None
 
 
+def _cmap_name(cmap):
+    """Colormap 名称归一：字符串直通、Colormap 对象取 .name、其余回退 'viridis'。
+
+    2026-12-05 起 plt.get_cmap 返回 Colormap 对象（mpl 兼容）；渲染链路
+    （Rust 侧）只认名称字符串，这里统一转换。
+    """
+    if isinstance(cmap, str):
+        return cmap
+    name = getattr(cmap, 'name', None)
+    return name if isinstance(name, str) else 'viridis'
+
+
 def get_cmap(name=None, lut=None):
-    """获取颜色映射 (占位实现)。"""
-    return name
+    """获取 Colormap 对象（matplotlib.pyplot.get_cmap 兼容，quick win 10，2026-12-05）。
+
+    返回 cm.Colormap 实例（支持 __call__/.colors/.resampled）；未知名会触发
+    UserWarning 并回退 'viridis'（Rust 后端原本是静默回退，此处显式化）。
+    渲染链路需要名称字符串时用对象的 .name 属性或 _cmap_name() 辅助。
+    """
+    from .cm import Colormap, KNOWN_CMAPS
+    if isinstance(name, Colormap):
+        return name
+    if name is None:
+        # P0-7：mpl get_cmap(None) → rcParams['image.cmap']（pyplot.py:2731 实证）
+        name = rcParams['image.cmap']
+    name = str(name)
+    if name not in KNOWN_CMAPS:
+        warnings.warn(
+            f"'{name}' is not a known colormap; falling back to 'viridis'",
+            stacklevel=2,
+        )
+        name = 'viridis'
+    return Colormap(name, lut if lut else 256)
 
 
 # ==================== Axes 类补丁 ====================
@@ -3223,7 +3614,9 @@ def _patch_axes():
             x, x_tick_labels = _categorical(x)
             y, y_tick_labels = _categorical(y)
             # 过滤掉 Rust 层不支持的关键字参数
-            unsupported_args = {'markevery', 'alpha'}
+            # （alpha 已落地——P0-10，2026-12-05，移出过滤清单；markevery 仍由
+            # 本补丁以 折线+scatter 方式处理）
+            unsupported_args = {'markevery'}
             call_kwargs = {k: v for k, v in call_kwargs.items() if k not in unsupported_args}
             # 如果有 markevery，先去掉 marker 只画折线，然后用 scatter 单独绘制标记点
             if markevery is not None and call_kwargs.get('marker'):
@@ -3248,6 +3641,9 @@ def _patch_axes():
                     scatter_kwargs['c'] = linecolor
                 if markeredgecolor is not None:
                     scatter_kwargs['edgecolor'] = markeredgecolor
+                # P0-10：markevery 标记点同步 alpha（mpl：Line2D alpha 覆盖整条线含标记）
+                if call_kwargs.get('alpha') is not None:
+                    scatter_kwargs['alpha'] = call_kwargs['alpha']
                 self.scatter(x_sub, y_sub, **scatter_kwargs)
             else:
                 # 正常绘制（所有点都标记）
@@ -3261,17 +3657,21 @@ def _patch_axes():
 
     _rs.Axes.plot = _plot
 
-    # hlines / vlines: Rust 层已支持批量, 直接转发
+    # hlines / vlines: Rust 层已支持批量, 直接转发（第二批 2026-12-05：
+    # mpl 线段语义接线——xmin/xmax/ymin/ymax 此前被接受但丢弃，且旧转发
+    # 与新 Rust 签名位置错位会把颜色串流入端点参数）
     _orig_hlines = _rs.Axes.hlines
     _orig_vlines = _rs.Axes.vlines
 
     def _hlines(self, y, xmin=None, xmax=None, color=None, linestyle=None, linewidth=None, **kwargs):
         y_arr = _to_list(y) if isinstance(y, (list, tuple)) or hasattr(y, 'tolist') else [y]
-        return _orig_hlines(self, y_arr, color, linestyle, linewidth)
+        return _orig_hlines(self, y_arr, _segment_endpoint(xmin), _segment_endpoint(xmax),
+                            color, linestyle, linewidth)
 
     def _vlines(self, x, ymin=None, ymax=None, color=None, linestyle=None, linewidth=None, **kwargs):
         x_arr = _to_list(x) if isinstance(x, (list, tuple)) or hasattr(x, 'tolist') else [x]
-        return _orig_vlines(self, x_arr, color, linestyle, linewidth)
+        return _orig_vlines(self, x_arr, _segment_endpoint(ymin), _segment_endpoint(ymax),
+                            color, linestyle, linewidth)
 
     _rs.Axes.hlines = _hlines
     _rs.Axes.vlines = _vlines
@@ -3320,10 +3720,10 @@ def _patch_axes():
     # 归一化类型），并返回可映射句柄供 fig.colorbar 使用。
     _orig_imshow = _rs.Axes.imshow
 
-    def _imshow(self, x, cmap='viridis', aspect='equal', vmin=None, vmax=None,
+    def _imshow(self, x, cmap=None, aspect='equal', vmin=None, vmax=None,
                 alpha=None, origin=None, interpolation=None, norm=None, **kwargs):
         vmin, vmax = _norm_vminmax(norm, vmin, vmax)
-        cmap = cmap or 'viridis'
+        cmap = cmap or rcParams['image.cmap']  # P0-7：image.cmap
         aspect = aspect or 'equal'
         _orig_imshow(self, x, cmap=cmap, aspect=aspect, vmin=vmin, vmax=vmax,
                      alpha=alpha, origin=origin, interpolation=interpolation,
@@ -3341,7 +3741,7 @@ def _patch_axes():
     # pcolormesh / contourf: 后端未原生支持，近似为 imshow 上色
     # (origin='lower', aspect='auto' 使色块填满子图框)。返回可映射句柄供 colorbar 使用。
     def _pcolormesh(self, *args, **kwargs):
-        cmap = kwargs.pop('cmap', None) or 'viridis'
+        cmap = kwargs.pop('cmap', None) or rcParams['image.cmap']  # P0-7：image.cmap（ imshow 近似路径一致）
         vmin = kwargs.pop('vmin', None)
         vmax = kwargs.pop('vmax', None)
         norm = kwargs.pop('norm', None)
@@ -3352,7 +3752,7 @@ def _patch_axes():
         return _ScalarMappable(self)
 
     def _contourf(self, *args, **kwargs):
-        cmap = kwargs.pop('cmap', None) or 'viridis'
+        cmap = kwargs.pop('cmap', None) or rcParams['image.cmap']  # P0-7：image.cmap（imshow 近似路径一致）
         vmin = kwargs.pop('vmin', None)
         vmax = kwargs.pop('vmax', None)
         norm = kwargs.pop('norm', None)
@@ -3451,10 +3851,21 @@ def _patch_axes():
                 if not (isinstance(marker, str) and marker.strip() not in ('', 'none')):
                     marker = None
                 entries.append((_render_mathtext(str(lbl)), color, ls, marker, lw, 1.0))
+            if ncol is not None:
+                warnings.warn(
+                    "legend: handles+labels 显式路径暂不支持 ncol，已忽略",
+                    stacklevel=2,
+                )
+            # 关键字传参匹配 Rust set_legend_entries 签名（16 参、无 ncol；
+            # 此前按位置传 17 参越界必 TypeError——Axes 级 handles 路径的既有
+            # bug，与模块级 legend 同批修复，2026-12-05）
             return self.set_legend_entries(
-                entries, loc, facecolor, framealpha, edgecolor, fontsize,
-                ncol, frameon, shadow, title, title_fontsize, labelcolor,
-                borderpad, labelspacing, handlelength, handletextpad, columnspacing)
+                entries, loc=loc, facecolor=facecolor, framealpha=framealpha,
+                edgecolor=edgecolor, fontsize=fontsize, frameon=frameon, shadow=shadow,
+                title=title, title_fontsize=title_fontsize, labelcolor=labelcolor,
+                borderpad=borderpad, labelspacing=labelspacing,
+                handlelength=handlelength, handletextpad=handletextpad,
+                columnspacing=columnspacing)
         return _orig_legend(self, loc, facecolor, framealpha, edgecolor, fontsize, ncol,
                            frameon, shadow, title, title_fontsize, labelcolor,
                            borderpad, labelspacing, handlelength, handletextpad,
@@ -3875,6 +4286,26 @@ def _patch_axes():
             arrowstyle = patch.arrowstyle
             if arrowstyle and arrowstyle != '-':
                 self.annotate('', xy=(x2, y2), xytext=(x1, y1), arrowprops=dict(color=color, arrowstyle=arrowstyle, linewidth=linewidth))
+        elif hasattr(patch, "_patch_payload"):
+            # P0-12（2026-12-05）：数据 Patch（Rectangle/Circle/Ellipse/Polygon
+            # 及鸭型协议对象）——Python 侧预计算顶点，Rust 侧渲染填充/描边多边形
+            vertices, closed = patch._patch_payload()
+            self.add_patch_data(
+                [(float(v[0]), float(v[1])) for v in vertices],
+                bool(closed),
+                getattr(patch, "facecolor", None),
+                getattr(patch, "edgecolor", None),
+                bool(getattr(patch, "fill", True)),
+                1.0 if getattr(patch, "linewidth", None) is None else float(patch.linewidth),
+                1.0 if getattr(patch, "alpha", None) is None else float(patch.alpha),
+            )
+        else:
+            # 停止静默丢弃（quick win 12，2026-12-05）：未知补丁类型必须显式报错
+            raise NotImplementedError(
+                f"add_patch 不支持 {type(patch).__name__}"
+                "（支持：FancyArrowPatch 与带 _patch_payload 协议的数据 Patch"
+                "（Rectangle/Circle/Ellipse/Polygon）；mpl 原生补丁类不识别）"
+            )
 
     _rs.Axes.add_patch = _add_patch
 

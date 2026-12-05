@@ -470,7 +470,7 @@ fn rounded_rect_points(x1: f64, y1: f64, x2: f64, y2: f64, rx: f64, ry: f64) -> 
 /// - `elements`: 已绘制的数据元素，用于 "best" 自动避让计算
 /// - `font_scale`: 字体缩放系数
 /// - `x_min`, `x_max`, `y_min`, `y_max`: 数据范围（log 刻度下为 log10 变换后的值）
-/// - `xlog`, `ylog`: 对应轴是否为对数刻度
+/// - `xscale`, `yscale`: 轴尺度（P0-14 AxisScale——非线性轴将数据点映射到图表坐标）
 /// - `facecolor`: 图例框背景色，`None` 时用默认白色
 /// - `framealpha`: 图例框背景不透明度，`None` 时用默认 0.85
 /// - `edgecolor`: 图例框边框色，`None` 时用默认浅灰
@@ -498,8 +498,8 @@ pub fn draw_legend<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
-    xlog: bool,
-    ylog: bool,
+    xscale: crate::figure::scale::AxisScale,
+    yscale: crate::figure::scale::AxisScale,
     facecolor: Option<RgbColor>,
     framealpha: Option<f64>,
     edgecolor: Option<RgbColor>,
@@ -733,20 +733,27 @@ where
 
         // 收集数据点，用于空白区域检测
         let mut data_pts = collect_data_points(elements);
-        if xlog || ylog {
+        // P0-14：非线性轴的数据点映射到图表坐标（空白区域检测用）。
+        // Log 非正值保持原行为（clamp 到范围边界，避免 -inf 干扰避让）；
+        // SymLog 天然可表示 0/负值。
+        if !xscale.is_linear() || !yscale.is_linear() {
             for p in data_pts.iter_mut() {
-                if xlog {
-                    p.0 = if p.0 > 0.0 {
-                        p.0.log10()
-                    } else {
+                if !xscale.is_linear() {
+                    p.0 = if matches!(xscale, crate::figure::scale::AxisScale::Log { .. })
+                        && p.0 <= 0.0
+                    {
                         x_min.min(x_max)
+                    } else {
+                        xscale.forward(p.0)
                     };
                 }
-                if ylog {
-                    p.1 = if p.1 > 0.0 {
-                        p.1.log10()
-                    } else {
+                if !yscale.is_linear() {
+                    p.1 = if matches!(yscale, crate::figure::scale::AxisScale::Log { .. })
+                        && p.1 <= 0.0
+                    {
                         y_min.min(y_max)
+                    } else {
+                        yscale.forward(p.1)
                     };
                 }
             }

@@ -14,7 +14,7 @@ build/
 .venv/
 venv/
 uv.lock
-
+.atomcode/
 # IDE
 .vscode/
 .idea/
@@ -31,7 +31,11 @@ Thumbs.db
 debug.md
 user_rules.md
 debug_*.py
+debug/
 out/
+test/
+test_output/
+.trae/
 test_plot/
 test_rf_1/
 test_data/
@@ -46,3 +50,13 @@ test_*.py
 .env
 .env.local
 .flake8
+
+# macOS 误拷贝副本（本地保留，不入库）
+plots copy.py
+
+# testing/ 为正式测试目录（项目约定：所有测试放这里），
+# 豁免上方全局 test_*.py 忽略规则
+!testing/test_*.py
+
+# pytest 缓存
+.pytest_cache/

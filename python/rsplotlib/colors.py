@@ -2,9 +2,17 @@
 
 提供归一化类 Normalize / LogNorm，用于将数据映射到 [0, 1] 供 colormap 上色。
 当前 imshow/pcolormesh 等接受 norm 参数，Normalize/LogNorm 在此处提供兼容 API。
+
+颜色转换（2026-12-05 接线，审计报告 P0-5）：to_rgba/to_rgb/to_hex/is_color_like
+与 colorConverter 由 Rust 严格解析（core::colors::color_to_rgba，支持 140 CSS
+命名色 / #RRGGBB / C0-C9 循环记号）承载。行为修正：未知颜色此前静默回退黑色，
+现按 mpl 语义抛 ValueError——静默错色是最危险的问题类别之一。
+注意：渲染路径仍用 parse_color 的宽容回退（未知名回落循环色），既有渲染行为不变。
 """
 
 import math
+
+from . import rsplotlib as _rs
 
 
 class Normalize:
@@ -147,40 +155,101 @@ def _flatten(values):
     return out
 
 
+# ==================== 颜色转换（P0-5，2026-12-05） ====================
+
+def _to_rgba_core(c):
+    """颜色 → (r, g, b, a) 浮点元组。支持的输入形式：
+
+    - 颜色字符串：#RRGGBB / 命名颜色（140 CSS 色，大小写不敏感）/ C0-C9 循环记号
+    - RGB(A) 序列（list/tuple，0-1 浮点；长度 3 自动补 a=1）
+    - None 或 'none'：透明黑 (0, 0, 0, 0)
+
+    未知颜色抛 ValueError，非颜色输入抛 TypeError（mpl 语义）。
+    """
+    if c is None:
+        return (0.0, 0.0, 0.0, 0.0)
+    if isinstance(c, str):
+        if c.strip().lower() == 'none':
+            return (0.0, 0.0, 0.0, 0.0)
+        return tuple(_rs.color_to_rgba(c))
+    if isinstance(c, (list, tuple)):
+        vals = [float(v) for v in c]
+        if len(vals) == 3:
+            vals.append(1.0)
+        if len(vals) == 4:
+            return tuple(vals)
+        raise ValueError(f"RGBA 序列长度必须为 3 或 4，收到 {len(vals)}")
+    raise TypeError(f"无法将 {type(c).__name__} 转换为 RGBA 颜色")
+
+
+def to_rgba(c, alpha=None):
+    """颜色 → (r, g, b, a) 浮点（0-1），兼容 matplotlib.colors.to_rgba。
+
+    Args:
+        c: 颜色字符串 / RGB(A) 序列 / None（支持形式见 _to_rgba_core）
+        alpha: 提供时覆盖结果的 alpha 通道（mpl 兼容）
+
+    Raises:
+        ValueError: 未知颜色名 / 非法 hex / 序列长度非法
+        TypeError: 输入不是可转换颜色的类型
+    """
+    rgba = _to_rgba_core(c)
+    if alpha is not None:
+        rgba = (rgba[0], rgba[1], rgba[2], float(alpha))
+    return rgba
+
+
+def to_rgb(c, alpha=None):
+    """颜色 → (r, g, b) 浮点（0-1），兼容 matplotlib.colors.to_rgb。"""
+    r, g, b, _ = to_rgba(c, alpha)
+    return (r, g, b)
+
+
+def to_hex(c):
+    """颜色 → '#rrggbb'，兼容 matplotlib.colors.to_hex（不含 alpha）。"""
+    r, g, b = to_rgb(c)
+
+    def _ch(v):
+        return max(0, min(255, int(round(v * 255))))
+
+    return '#{:02x}{:02x}{:02x}'.format(_ch(r), _ch(g), _ch(b))
+
+
+def is_color_like(c):
+    """输入是否为后端可识别的颜色，兼容 matplotlib.colors.is_color_like。
+
+    返回 True/False 而不抛异常（None/'none' 与 RGB(A) 序列均视为颜色）。
+    """
+    try:
+        _to_rgba_core(c)
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
 class _ColorConverter:
+    """mpl colors.colorConverter 兼容子集，由 Rust 严格解析承载（P0-5，2026-12-05）。
+
+    行为修正：未知颜色此前静默返回黑色，现按 mpl 语义抛 ValueError。
+    """
+
+    def to_rgba(self, c, alpha=None):
+        return to_rgba(c, alpha)
+
+    def to_rgb(self, c, alpha=None):
+        return to_rgb(c, alpha)
+
+    def to_hex(self, c):
+        return to_hex(c)
+
     def to_rgba_array(self, colors, alpha=None):
+        """颜色序列 → RGBA 列表的列表。（mpl 返回 ndarray；本子集返回列表）"""
         if not isinstance(colors, (list, tuple)):
             colors = [colors]
-        result = []
-        for color in colors:
-            if color is None or color == 'none':
-                rgba = [0.0, 0.0, 0.0, 0.0]
-            elif color == 'k' or color == 'black':
-                rgba = [0.0, 0.0, 0.0, 1.0]
-            elif color == 'w' or color == 'white':
-                rgba = [1.0, 1.0, 1.0, 1.0]
-            elif color == 'r' or color == 'red':
-                rgba = [1.0, 0.0, 0.0, 1.0]
-            elif color == 'g' or color == 'green':
-                rgba = [0.0, 1.0, 0.0, 1.0]
-            elif color == 'b' or color == 'blue':
-                rgba = [0.0, 0.0, 1.0, 1.0]
-            elif color == 'c' or color == 'cyan':
-                rgba = [0.0, 1.0, 1.0, 1.0]
-            elif color == 'm' or color == 'magenta':
-                rgba = [1.0, 0.0, 1.0, 1.0]
-            elif color == 'y' or color == 'yellow':
-                rgba = [1.0, 1.0, 0.0, 1.0]
-            elif isinstance(color, (list, tuple)) and len(color) in (3, 4):
-                rgba = list(color)
-                if len(rgba) == 3:
-                    rgba.append(1.0)
-            else:
-                rgba = [0.0, 0.0, 0.0, 1.0]
-            if alpha is not None:
-                rgba[3] = alpha
-            result.append(rgba)
-        return result
+        return [list(to_rgba(c, alpha)) for c in colors]
+
+    def is_color_like(self, c):
+        return is_color_like(c)
 
 
 colorConverter = _ColorConverter()

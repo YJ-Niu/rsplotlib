@@ -57,12 +57,17 @@ pub enum PlotElement {
         linestyle: String,
         marker: Option<String>,
         linewidth: f64,
+        /// 线/marker 透明度（0-1；P0-10，2026-12-05——AA coverage × 线 alpha 合成，
+        /// 图例色块与 marker 同步；SVG 输出暂忽略）
+        alpha: f64,
         color_idx: usize,
         solid_capstyle: String,
         markersize: Option<f64>,
         markerfacecolor: Option<String>,
         markeredgecolor: Option<String>,
         markevery: Option<String>,
+        /// 可见性（P0-3 子集补齐——mpl Artist.set_visible；false = 渲染时跳过）
+        visible: bool,
     },
     Scatter {
         x: Vec<f64>,
@@ -147,6 +152,8 @@ pub enum PlotElement {
         dx: f64,
         dy: f64,
         bbox: Option<BBox>,
+        /// 可见性（P0-3 子集补齐——mpl Artist.set_visible；false = 渲染时跳过）
+        visible: bool,
     },
     HLine {
         y: f64,
@@ -154,6 +161,10 @@ pub enum PlotElement {
         linestyle: String,
         linewidth: f64,
         color_idx: usize,
+        /// 线段端点（数据坐标，mpl Axes.hlines 语义）：None = 全幅
+        /// （axhline 参考线语义）；Some = 从 x_min 到 x_max 的线段
+        x_min: Option<f64>,
+        x_max: Option<f64>,
     },
     VLine {
         x: f64,
@@ -161,6 +172,10 @@ pub enum PlotElement {
         linestyle: String,
         linewidth: f64,
         color_idx: usize,
+        /// 线段端点（数据坐标，mpl Axes.vlines 语义）：None = 全幅
+        /// （axvline 参考线语义）；Some = 从 y_min 到 y_max 的线段
+        y_min: Option<f64>,
+        y_max: Option<f64>,
     },
     Pie {
         x: Vec<f64>,
@@ -266,9 +281,26 @@ pub enum PlotElement {
     },
     AxLine {
         xy1: (f64, f64),
-        xy2: (f64, f64),
+        /// 第二点（两点形式，mpl axline）：None = slope 形式（mpl
+        /// "Exactly one of 'xy2' and 'slope' must be given"）
+        xy2: Option<(f64, f64)>,
+        /// 斜率（slope 形式；仅线性尺度——入口已校验，mpl "'slope' cannot
+        /// be used with non-linear scales"）
+        slope: Option<f64>,
         color: String,
         linestyle: String,
         linewidth: f64,
+    },
+    /// 数据 Patch（P0-12，2026-12-05）：数据坐标的通用填充/描边多边形。
+    /// Python 侧补丁类（Rectangle/Circle/Ellipse/Polygon）预计算顶点传入
+    /// （Circle/Ellipse 为 N 边形逼近）。face/edge 为已解析颜色（None =
+    /// 不填充/不描边）；mpl 'auto' 默认循环色语义在构建时（add_patch_data）解析。
+    Patch {
+        vertices: Vec<(f64, f64)>,
+        closed: bool,
+        face: Option<RgbColor>,
+        edge: Option<RgbColor>,
+        linewidth: f64,
+        alpha: f64,
     },
 }

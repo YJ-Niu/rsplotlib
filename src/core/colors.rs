@@ -215,12 +215,84 @@ pub fn parse_color(name: &str, color_idx: usize) -> PyResult<RgbColor> {
     Ok(default_color(color_idx))
 }
 
-/// 预计算默认颜色，0 分配
+/// matplotlib colors.to_rgba 兼容的严格颜色解析（P0-5，2026-12-05）。
+///
+/// 支持：#RRGGBB、C0-C9 循环记号、命名颜色（140 CSS 色 + 单字母缩写，大小写不敏感）。
+/// 未知颜色抛 ValueError——与渲染路径的 parse_color 不同，不回退默认色：
+/// 颜色转换失败必须显式，杜绝静默错色（审计报告 P0-5）。
+/// 返回 (r, g, b, a) 浮点（0-1）；后端暂不支持逐色 alpha，a 恒为 1.0。
+#[pyfunction]
+pub fn color_to_rgba(color: &str) -> PyResult<(f64, f64, f64, f64)> {
+    let trimmed = color.trim();
+    let rgb = if trimmed.starts_with('#') {
+        parse_hex(trimmed)?
+    } else if let Some(rest) = trimmed.strip_prefix('C')
+        && !rest.is_empty()
+        && rest.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(n) = rest.parse::<usize>()
+    {
+        default_color(n)
+    } else if let Some(c) = named_color(trimmed) {
+        c
+    } else if trimmed.bytes().any(|b| b.is_ascii_uppercase())
+        && let Some(c) = named_color(&trimmed.to_lowercase())
+    {
+        c
+    } else {
+        return Err(PyValueError::new_err(format!(
+            "Cannot convert color {:?} to RGBA (支持 #RRGGBB、C0-C9、命名颜色)",
+            color
+        )));
+    };
+    Ok((
+        rgb.0 as f64 / 255.0,
+        rgb.1 as f64 / 255.0,
+        rgb.2 as f64 / 255.0,
+        1.0,
+    ))
+}
+
+/// 背景色解析：#RRGGBB 与命名颜色（大小写不敏感）；其余一律回退白色。
+/// 供 Figure facecolor 专用（P0-8，2026-12-05）——渲染路径对不可识别的
+/// 背景色不应回退循环色（那会是突兀的大色块），白色是最安全的默认。
+pub fn parse_bg_color(name: &str) -> RGBColor {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return RGBColor(255, 255, 255);
+    }
+    if trimmed.starts_with('#') {
+        return match parse_hex(trimmed) {
+            Ok(c) => RGBColor(c.0, c.1, c.2),
+            Err(_) => RGBColor(255, 255, 255),
+        };
+    }
+    if let Some(c) = named_color(trimmed) {
+        return RGBColor(c.0, c.1, c.2);
+    }
+    if trimmed.bytes().any(|b| b.is_ascii_uppercase())
+        && let Some(c) = named_color(&trimmed.to_lowercase())
+    {
+        return RGBColor(c.0, c.1, c.2);
+    }
+    RGBColor(255, 255, 255)
+}
+
+/// 预计算默认颜色，0 分配。
+/// P0-7（2026-12-05）：axes.prop_cycle override（style.use 推入注册表）——
+/// 按列表长度循环；单条目解析失败 → 回退该槽默认色。
 pub fn default_color(idx: usize) -> RgbColor {
+    if let Some(list) = crate::utils::style::style_override_color_list("axes.prop_cycle")
+        && let Ok(rgb) = parse_color(&list[idx % list.len()], 0)
+    {
+        return rgb;
+    }
     DEFAULT_COLOR_VALUES[idx % DEFAULT_COLOR_VALUES.len()]
 }
 
 pub fn default_color_str(idx: usize) -> String {
+    if let Some(list) = crate::utils::style::style_override_color_list("axes.prop_cycle") {
+        return list[idx % list.len()].clone();
+    }
     DEFAULT_COLORS[idx % DEFAULT_COLORS.len()].to_string()
 }
 
