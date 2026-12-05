@@ -94,8 +94,8 @@
 | MaxNLocator 仅 (nbins=10, integer=False)；mpl 为 nbins='auto'/steps/prune/symmetric/monotonicity/min_n_ticks | ticks/ticker.py:60；ticker.rs:74 | ticker.py:2134 | |
 | LogLocator 缺 subs 参数 | ticks/ticker.py:136 | ticker.py:2439 | |
 | Locator `__call__` 恒返回 []；缺 set_bounds/tick_locs 协议 | ticks/ticker.py:26-27 | ticker.py:1734 | |
-| 缺失类（**纯 Python 可补**）：SingleIntervalTicker/SingleIntervalLocator、SymmetricalLogLocator、LogTicker、PercentFormatter、EngFormatter、LogFormatter 族（基类/Exponent/Mathtext/Logit）、Fixed/MultipleFrequencyLocator、IndexLocator/IndexFormatter、Ticker 基类 | ticks/ticker.py 与 src/ticks/ticker.rs 双侧均无 | ticker.py:2676/1617/1404/1130/1824 | 渲染端 `format_ticks` 反射已支持任意 Python 对象（axes_mesh.rs:178-207），无需动 Rust |
-| 日期定位器全缺：DateLocator/AutoDateLocator/Year/Month/Weekday/Day/Hour/Minute/Second/MicrosecondLocator、rrule/rruleLocator（dates.py 仅 85 行）；date2num/datestr2num 缺失 | dates.py:15-85 | dates.py:1064-1657、:403/377 | tick 计算为纯算术，可 Python 实现 |
+| 缺失类：~~SingleIntervalTicker/SingleIntervalLocator、LogTicker~~（**实证修正 2026-12-05：mpl.ticker 中不存在这三个类，系任务口误，移出清单**）、LogFormatter 族（基类/Exponent/Mathtext/Logit）、Fixed/MultipleFrequencyLocator、IndexLocator/IndexFormatter、Ticker 基类；**批次 2 已实现（2026-12-05）：PercentFormatter、EngFormatter、SymmetricalLogLocator**（纯 Python，反射协议） | ticks/ticker.py 与 src/ticks/ticker.rs 双侧均无 | ticker.py:1617/1404/2676（已实现三类）；Log 族等仍缺 | 渲染端 `format_ticks` 反射已支持任意 Python 对象（axes_mesh.rs:178-207），无需动 Rust |
+| ~~日期定位器全缺~~ **批次 2 已实现（2026-12-05）：date2num + DateLocator 基类 + Year/Month/Weekday/Day/Hour/Minute/Second/AutoDateLocator（纯 Python）**；仍缺：MicrosecondLocator、rrule/rruleLocator、datestr2num、DateConverter | dates.py | dates.py:1064-1657、:403/377 | tick 计算为纯算术，Python 实现 ✓ |
 | ConciseDateFormatter 的 tz/formats/zero_formats/offset_formats/show_offset 全部接受但不生效，`__call__` 恒 '%b %d'；num2date 返回 naive（mpl 返回 UTC-aware）；DateConverter 缺失 | dates.py:28-30,81-82,17 | dates.py:824/565/595/1728 | |
 
 ### 2.4 patches / colors / cm / collections / path
@@ -146,7 +146,7 @@
 | 3 | 双轨统一：core/api 转发 pyplot（或 __init__ 直接 re-export） | P0-1/2 | 纯 Python，消除 ~20 处分叉 |
 | 4 | `plt.polar` 入口 → 已有 Rust render_polar | 2.1 | 纯 Python |
 | 5 | `set_aspect` 签名放宽为 PyAny → 走已有 parse_aspect | 2.2 | Rust 1 行 + Python |
-| 6 | ticker 纯 Python 补齐：PercentFormatter/SingleIntervalTicker/LogTicker/SymmetricalLogLocator/EngFormatter（`format_ticks` 反射已支持任意 Python 对象） | 2.3 | 纯 Python |
+| 6 | ~~ticker 纯 Python 补齐：PercentFormatter/SingleIntervalTicker/LogTicker/SymmetricalLogLocator/EngFormatter~~ **已实现（批次 2）：PercentFormatter/EngFormatter/SymmetricalLogLocator**；SingleIntervalTicker/LogTicker 经核对 mpl 中不存在（口误，移出） | 2.3 | 纯 Python ✓ |
 | 7 | Path 常量（MOVETO/LINETO/…）+ get_extents/interpolated/to_polygons | 2.4 | 纯 Python |
 | 8 | rcParams 常用键扩表 + 未知键 KeyError + find/validate/reset | 2.5 | 纯 Python |
 | 9 | 日期定位器纯 Python（Year/Month/Day/Hour/Minute/Second/Auto）+ date2num | 2.3 | 纯 Python |

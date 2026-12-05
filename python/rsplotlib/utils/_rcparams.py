@@ -3,11 +3,17 @@
 提供类似 matplotlib.rcParams 的全局配置字典，保存绘图相关的默认参数。
 
 **字体钩子**：当用户设置 `rcParams["font.sans-serif"]` 时，会自动调用
-Rust 的字体解析器 `apply_rcparams_font()`，把对应的字体文件注册到 plotters 的
-字体数据库中，从而真正影响文本渲染（而不是像普通 dict 一样只更新值）。
+Rust 的字体解析器，把对应的字体文件注册到 plotters 的字体数据库中，
+从而真正影响文本渲染（而不是像普通 dict 一样只更新值）。
+
+**键校验（mpl 兼容，2026-12-05 扩表 quick win 8）**：读写未知键抛 KeyError
+（原实现读未知键静默返回 None，掩盖拼写错误）。默认表为 mpl 常用键子集，
+新键默认值取自 matplotlib-main lib/matplotlib/rcsetup.py 的 _Param default；
+`rcParams.update(...)` 走 dict C 级通道、不受键校验限制（可作扩表逃逸口）。
 """
 
-# 默认配置：与 matplotlib 保持一致的常用项
+# 默认配置：原有 5 键 + 2026-12-05 扩表 13 个常用键。
+# 新键默认值取自 matplotlib-main 的 rcsetup.py（_Param default），非臆造。
 _DEFAULT_RC = {
     # 跨平台无衬线字体回退链：macOS/Windows 优先 Helvetica/Arial，其后回退到
     # DejaVu Sans / Liberation Sans（Linux 常见字体，也是 matplotlib 的默认字体）。
@@ -18,6 +24,20 @@ _DEFAULT_RC = {
     'font.size': 10,
     'figure.figsize': [6.4, 4.8],
     'figure.dpi': 100.0,
+    # --- 扩表键（mpl rcsetup.py 默认值，2026-12-05） ---
+    'lines.linewidth': 1.5,
+    'lines.color': 'C0',
+    'lines.marker': 'None',
+    'lines.markersize': 6.0,
+    'figure.facecolor': 'white',
+    'figure.edgecolor': 'white',
+    'axes.facecolor': 'white',
+    'axes.edgecolor': 'black',
+    'axes.grid': False,
+    'axes.axisbelow': 'line',
+    'text.color': 'black',
+    'savefig.dpi': 'figure',
+    'savefig.format': 'png',
 }
 
 
@@ -25,10 +45,12 @@ class RcParams(dict):
     """与 matplotlib.rcParams 兼容的配置字典
 
     区别于普通 dict：
-    1. 当访问不存在的键时返回 None 而不是抛出 KeyError。
+    1. 读写默认表之外的键抛 KeyError（mpl 兼容；原实现返回 None，掩盖拼写
+       错误）。rcParams.update() 不受此限制（dict C 级通道，可作扩表逃逸口）。
     2. **设置 `font.sans-serif` 时自动调用字体解析器**，把对应字体文件
        注册到 plotters 的字体数据库中，使 plotters 真正使用用户指定的字体
        渲染文字（而不是只更新一个不会生效的字符串列表）。
+    3. find() / reset() 方法（mpl 兼容子集）。
     """
 
     def __init__(self, *args, **kwargs):
@@ -36,14 +58,32 @@ class RcParams(dict):
         self.update(_DEFAULT_RC)
 
     def __getitem__(self, key):
-        try:
-            return super().__getitem__(key)
-        except KeyError:
-            return None
+        if key not in self:
+            raise KeyError(
+                f"{key!r} is not a valid rc parameter "
+                "(可用键见 rsplotlib.utils._rcparams._DEFAULT_RC)"
+            )
+        return super().__getitem__(key)
 
-    def __setitem__(self, key: str, value) -> None:
+    def __setitem__(self, key, value):
+        if key not in _DEFAULT_RC:
+            raise KeyError(
+                f"{key!r} is not a valid rc parameter "
+                "(可用键见 rsplotlib.utils._rcparams._DEFAULT_RC)"
+            )
         super().__setitem__(key, value)
         self._trigger_font_hook(key)
+
+    def find(self, key):
+        """mpl 兼容：键存在返回 key，否则 None。"""
+        return key if key in _DEFAULT_RC else None
+
+    def reset(self):
+        """恢复全部参数为默认值（深复制避免 list 等可变值别名）。"""
+        self.clear()
+        for k, v in _DEFAULT_RC.items():
+            dict.__setitem__(self, k, list(v) if isinstance(v, list) else v)
+        self._trigger_font_hook('font.sans-serif')
 
     def update(self, *args, **kwargs):
         super().update(*args, **kwargs)
