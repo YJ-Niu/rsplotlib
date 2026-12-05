@@ -27,3 +27,16 @@
 - import_overhead ≈ 29ms（子进程法，含解释器启动噪声），可接受。
 
 *本节为评估快照；落地 scatter 快路径等优化后应重跑并追加新小节对比。*
+
+## 2026-12-05 #2 — scatter 快分支优化后复测（同首次基线环境：Darwin arm64 · Python 3.14.8 · release）
+
+| workload | 首次基线 (ms) | 优化后 (ms) | 变化 |
+|---|---:|---:|---|
+| scatter_perpoint_10k | 11.160 | 0.452 | **24.7× 提速** |
+| scatter_perpoint_100k | 115.330 | 4.559 | **25.3× 提速** |
+| savefig_1k_mathtext | 1.360 | 1.119 | 噪声级波动 |
+| 其余各项 | — | — | 不变（噪声内） |
+
+**实现**（纯 Python，pyplot.py）：① `_to_seq` 对普通 list/tuple 原样直通——跳过 `_to_list` 的逐元素 `_round_float` 全遍历（x/y/bar/fill_between/errorbar 等坐标路径全部受益）；② `_normalize_scatter` 增加纯数值 list 快分支——单遍 float 转换替代 `_to_list(c)` + `is_flat_numeric` 逐元素检查 + `_resolve_scatter_colors` 三遍扫描；混合内容（字符串/RGB 行/None）自动回退慢路径。行为等价由 `testing/test_scatter_fastpath.py` 7 项回归锁定（全量 63 项通过）。
+
+**为何收益超预期**（目标 20-40ms，实际 4.6ms）：首次评估把 115ms 的大头误归因于 colormap 查表——实际 `colormap_hex_100k`（8.3ms）主要耗在 10 万个 hex 字符串分配上，而 scatter_multi 的 Rust 侧直接预算 RgbColor（跳过 hex 往返，axes.rs:2955-2990），100k 点着色仅 ~2ms；`float()` 对 float 序列也近乎零开销（CPython 对已是 float 的元素返回原对象）。真正的大头是 5 遍 Python 扫描，现已降为 1 遍。

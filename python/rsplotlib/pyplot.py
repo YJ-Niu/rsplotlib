@@ -162,13 +162,18 @@ def _reduce_to_float(v):
 
 def _to_seq(obj):
     """一维数值参数的透传辅助：纯数值缓冲数组原样返回，交由 Rust 层零拷贝读取
-    原始缓冲区（避免 .tolist() 生成大量 Python 对象）；其余对象（含 datetime64/
-    字符串数组、Python list/tuple、标量）走 _to_list 保持原行为。
+    原始缓冲区（避免 .tolist() 生成大量 Python 对象）；普通 list/tuple 同样
+    原样透传——Rust 端 py_to_vec_f64 逐元素读取（C 级），跳过 _to_list 的
+    逐元素 _round_float 全遍历（2026-12-05 性能优化，见 benchmarks/BASELINE.md；
+    int 序列本就以原样到达 Rust，行为不变）。
+    其余对象（含 datetime64/字符串数组、标量）走 _to_list 保持原行为。
 
     仅用于纯数值、直接下沉给 Rust 的坐标/长度参数，不用于需在 Python 侧
     做类别检测或逐元素判断的参数。
     """
     if _is_numeric_buffer(obj):
+        return obj
+    if isinstance(obj, (list, tuple)):
         return obj
     return _to_list(obj)
 
@@ -343,15 +348,38 @@ def _normalize_scatter(x, y, s, c, marker, label, alpha, edgecolor, linewidth, k
                 c_list = None
                 mappable = None
         if not fast_done:
-            c_vals = _to_list(c)
-            # 单个 RGB(A)（长度 3/4 的纯数值序列，且与点数不同）视为统一单色
-            is_flat_numeric = all(
-                not isinstance(v, str) and not _is_scatter_sequence(v) for v in c_vals
-            )
-            if is_flat_numeric and len(c_vals) in (3, 4) and len(c_vals) != n:
-                c_single = _rgba_to_hex(c_vals)
-            else:
-                c_list, cmap_name, mappable = _resolve_scatter_colors(c_vals, cmap, vmin, vmax)
+            # 2026-12-05 性能优化（benchmarks/BASELINE.md 头号候选）：纯数值
+            # list/tuple 快分支——跳过 _to_list 逐元素 _round_float、
+            # is_flat_numeric 逐元素检查与 _resolve_scatter_colors 多遍扫描，
+            # 单遍 float 转换；混合内容回退慢路径，行为不变。
+            if (
+                isinstance(c, (list, tuple))
+                and len(c) > 0
+                and isinstance(c[0], (int, float))
+                and not isinstance(c[0], bool)
+                and not (len(c) in (3, 4) and len(c) != n)
+            ):
+                try:
+                    vals = [float(v) for v in c]
+                except (TypeError, ValueError):
+                    vals = None
+                if vals is not None:
+                    cmap_name = _cmap_name(cmap)
+                    lo = min(vals) if vmin is None else float(vmin)
+                    hi = max(vals) if vmax is None else float(vmax)
+                    c_list = vals
+                    mappable = (cmap_name, lo, hi)
+                    fast_done = True
+            if not fast_done:
+                c_vals = _to_list(c)
+                # 单个 RGB(A)（长度 3/4 的纯数值序列，且与点数不同）视为统一单色
+                is_flat_numeric = all(
+                    not isinstance(v, str) and not _is_scatter_sequence(v) for v in c_vals
+                )
+                if is_flat_numeric and len(c_vals) in (3, 4) and len(c_vals) != n:
+                    c_single = _rgba_to_hex(c_vals)
+                else:
+                    c_list, cmap_name, mappable = _resolve_scatter_colors(c_vals, cmap, vmin, vmax)
     elif isinstance(c, str):
         c_single = c
 
