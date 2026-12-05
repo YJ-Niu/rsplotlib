@@ -164,8 +164,16 @@ impl Default for Figure {
 impl Figure {
     #[new]
     pub fn new() -> Self {
-        let w = (DEFAULT_FIGSIZE.0 * DEFAULT_DPI).round() as u32;
-        let h = (DEFAULT_FIGSIZE.1 * DEFAULT_DPI).round() as u32;
+        // P0-7（2026-12-05）：样式 override 种子（figure.figsize/dpi/facecolor——
+        // style.use 推入注册表）；默认 = mpl 对齐当前值（零 override → 行为与
+        // 改动前相同）。惰性创建（_make_fig_ax）与 Python Figure() 构造都经此；
+        // pyfuncs::figure 显式路径另行解析（该函数覆写 width/height/dpi）。
+        let dpi = crate::utils::style::style_override_f64("figure.dpi").unwrap_or(DEFAULT_DPI);
+        let (fw, fh) =
+            crate::utils::style::style_override_pair("figure.figsize").unwrap_or(DEFAULT_FIGSIZE);
+        let w = (fw * dpi).round() as u32;
+        let h = (fh * dpi).round() as u32;
+        let facecolor_ov = crate::utils::style::style_override_str("figure.facecolor");
         // matplotlib 兼容的默认 subplots_adjust 边距
         // matplotlib 默认: left=0.125, right=0.9, bottom=0.11, top=0.88
         Figure {
@@ -176,11 +184,11 @@ impl Figure {
             suptitle_pad: 5.0,
             width: w,
             height: h,
-            dpi: DEFAULT_DPI,
+            dpi,       // P0-7：override 种子（局部变量已解析）
             number: 0, // #21：0 = 未入册（直接 rsplotlib.Figure() 构造）
             axes_positions: Vec::new(),
             current_axes_index: 0,
-            facecolor: "white".to_string(),
+            facecolor: facecolor_ov.unwrap_or_else(|| "white".to_string()), // P0-7 种子
             subplot_left: 0.125,
             subplot_right: 0.9,
             subplot_bottom: 0.11,
@@ -988,13 +996,8 @@ impl Figure {
                 if col + 1 < self.ncols && x_shown {
                     let xlabels: Vec<String> = crate::figure::axes_mesh::nice_ticks(x_min, x_max)
                         .iter()
-                        .map(|&v| {
-                            if ax.xscale == "log" {
-                                format!("{:.1e}", 10f64.powf(v))
-                            } else {
-                                crate::figure::axes_mesh::format_linear_tick(v)
-                            }
-                        })
+                        // P0-14：统一尺度标签格式化（linear/log/symlog）
+                        .map(|&v| crate::figure::scale::format_tick_value(&ax.xscale, v))
                         .collect();
                     max_x_half =
                         max_x_half.max(measure_max_text_width(&xlabels, tick_font_size) / 2);
@@ -1852,16 +1855,10 @@ fn y_tick_label_strings(py: Python<'_>, ax: &Axes, y_min: f64, y_max: f64) -> Ve
         })
         .or_else(|| ax.yticks_val.clone())
         .unwrap_or_else(|| crate::figure::axes_mesh::nice_ticks(y_min, y_max));
-    let ylog = ax.yscale == "log";
+    // P0-14：统一尺度标签格式化（linear/log/symlog）
     yticks
         .iter()
-        .map(|v| {
-            if ylog {
-                format!("{:.1e}", 10.0f64.powf(*v))
-            } else {
-                crate::figure::axes_mesh::format_linear_tick(*v)
-            }
-        })
+        .map(|v| crate::figure::scale::format_tick_value(&ax.yscale, *v))
         .collect()
 }
 
@@ -1924,16 +1921,10 @@ fn x_tick_label_strings(py: Python<'_>, ax: &Axes, x_min: f64, x_max: f64) -> Ve
         })
         .or_else(|| ax.xticks_val.clone())
         .unwrap_or_else(|| crate::figure::axes_mesh::nice_ticks(x_min, x_max));
-    let xlog = ax.xscale == "log";
+    // P0-14：统一尺度标签格式化（linear/log/symlog）
     xticks
         .iter()
-        .map(|v| {
-            if xlog {
-                format!("{:.1e}", 10.0f64.powf(*v))
-            } else {
-                crate::figure::axes_mesh::format_linear_tick(*v)
-            }
-        })
+        .map(|v| crate::figure::scale::format_tick_value(&ax.xscale, *v))
         .collect()
 }
 

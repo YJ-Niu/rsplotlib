@@ -28,11 +28,27 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_smoke.py` | 基础渲染管线冒烟（移植自 `ci/smoke_test.py`，补了断言） |
 | `test_api_surface.py` | API 面回归守卫：审计确认已存在的能力不得被误删/改名 |
 | `test_mpl_defaults.py` | matplotlib 基准对齐回归（D1 画布 / D2 scatter / D3 字号 / set_aspect / D5 分类 colormap） |
-| `test_pyplot_api.py` | pyplot 接口回归（legend 双参 / 双轨统一 / plt.polar / add_patch 报错 / hlines-vlines 告警） |
+| `test_pyplot_api.py` | pyplot 接口回归（legend 双参 / 双轨统一 / plt.polar / add_patch 报错 / hlines-vlines 端点接线） |
 | `test_python_batch2.py` | 批次 2 补齐回归（ticker 三类 / Path / rcParams 扩表 / 日期定位器 / Colormap 对象） |
 | `test_legend_params.py` | 图例增强参数渲染回归（迁移自 `debug/test_legend_enhanced.py`） |
 | `test_tick_text_params.py` | 刻度/文本参数渲染回归（迁移自 `debug/test_tick_text_fixes.py`） |
 | `test_legend_layout.py` | 图例布局行为契约（迁移自 `debug/test_legend_orient.py`，锁定"legend 不改轴范围"的 mpl 兼容行为） |
+| `test_scatter_fastpath.py` | scatter 快分支回归（#12 优化行为一致性：逐点颜色预计算与 hex 往返逐位相同） |
+| `test_colors.py` | colors 严格解析回归（P0-5 color_to_rgba：非法色 ValueError / CSS 色表 / hex 解析） |
+| `test_savefig_params.py` | savefig 扩参回归（P0-8/#22：dpi/facecolor/bbox_inches/orientation/transparent） |
+| `test_margins.py` | margins mpl 语义回归（P0-13/#18：getter/varargs 双轴/-0.5 校验/混用 TypeError，默认 0.05） |
+| `test_hist_bins.py` | hist 字符串 bins 回归（#19：auto/sturges/fd/scott，其余 ValueError） |
+| `test_figure_registry.py` | figure 注册表回归（#21：get_fignums/close(fig/'all'/num)/figure(num) get-or-create） |
+| `test_text_handle.py` | Text 句柄回归（P0-3/#23：ax.text 返回句柄/set_*/get_*/remove 失效安全） |
+| `test_data_patches.py` | 数据 Patch 渲染通道回归（P0-12/#24：Rectangle/Circle/Ellipse/Polygon 渲染 + mpl 样式语义 + autoscale 参与） |
+| `test_plot_alpha.py` | plot alpha 回归（P0-10/#25：AA 合成字节差异/marker+dash/Line2D 往返/markevery/clamp） |
+| `test_symlog.py` | symlog 轴尺度回归（P0-14/#26：linthresh 变换/校验/零负值渲染/字节差异/log 回归） |
+| `test_text_visible_bbox.py` | Text visible/bbox 回归（#27：set_visible 字节差异/Line2D 同机制/set_bbox 增删/remove no-op） |
+| `test_semilog_plot.py` | semilogx/semilogy/loglog mpl 语义回归（第二批：fmt/kwargs 直通/尺度设置/base 变换与校验/显式 TypeError/双轨统一） |
+| `test_hlines_vlines_segments.py` | hlines/vlines mpl 线段语义回归（第二批：端点 bounds/广播/默认 0→1/axhline 全幅不变/复数别名） |
+| `test_axline_slope.py` | axline mpl 签名回归（第二批：恰一校验/非线性 TypeError/datalim 语义/同几何同输出无限延伸） |
+| `test_axes_clear_labels.py` | cla/clear + get_xlabel/get_ylabel 回归（第二批：mpl __clear 重置范围/别名等价/axis_off 状态跨 clear 保留/标签往返） |
+| `test_style_use.py` | P0-7 style.use 实实现回归（rcParams/注册表双写/累积语义/逐样式渲染 8 种/单键隔离字节差异/context 恢复/告警与报错路径） |
 
 ## 约定
 

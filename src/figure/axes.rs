@@ -12,6 +12,7 @@ use crate::core::colors::{
     RgbColor, default_color, default_color_str, parse_color, to_plotters_color,
 };
 use crate::core::elements::{ArrowSpec, PlotElement};
+use crate::figure::scale::{AxisScale, format_tick_value, parse_axis_scale};
 use crate::utils::font_stack;
 use crate::utils::mathtext::{HAlign, VAlign};
 
@@ -691,6 +692,386 @@ impl Line2D {
         });
         out
     }
+
+    /// mpl Line2D.set_alpha：线/marker 透明度（0-1，越界 clamp；P0-10——修改
+    /// 作用于父 Axes 元素，下次渲染生效）
+    fn set_alpha(&self, py: Python<'_>, alpha: f64) {
+        self.with_line(py, |elem| {
+            if let PlotElement::Line { alpha: a, .. } = elem {
+                *a = alpha.clamp(0.0, 1.0);
+            }
+        });
+    }
+
+    fn get_alpha(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_line(py, |elem| {
+            if let PlotElement::Line { alpha, .. } = elem {
+                out = Some(*alpha);
+            }
+        });
+        out
+    }
+
+    /// mpl Artist.set_visible（Line2D 继承——P0-3 子集补齐）：false = 渲染时
+    /// 不绘制。仅影响渲染；数据范围/图例行为不变（子集语义）。
+    fn set_visible(&self, py: Python<'_>, b: bool) {
+        self.with_line(py, |elem| {
+            if let PlotElement::Line { visible, .. } = elem {
+                *visible = b;
+            }
+        });
+    }
+
+    fn get_visible(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_line(py, |elem| {
+            if let PlotElement::Line { visible, .. } = elem {
+                out = Some(*visible);
+            }
+        });
+        out
+    }
+}
+
+/// 解析线段端点参数（mpl hlines/vlines 的 xmin/xmax/ymin/ymax）：标量或
+/// 序列；序列长度须为 1（广播到所有线段）或等于 n，否则 ValueError
+/// （numpy 广播语义——mpl 经 _combine_masks/LineCollection 同理）。
+/// None → 默认值。
+fn parse_seg_endpoints(
+    obj: Option<&Bound<'_, PyAny>>,
+    n: usize,
+    default: f64,
+) -> PyResult<Vec<f64>> {
+    let obj = match obj {
+        Some(o) => o,
+        None => return Ok(vec![default; n]),
+    };
+    if let Ok(v) = obj.extract::<f64>() {
+        return Ok(vec![v; n]);
+    }
+    let vals = py_to_vec_f64(obj)?;
+    match vals.len() {
+        1 => Ok(vec![vals[0]; n]),
+        k if k == n => Ok(vals),
+        _ => Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "operands could not be broadcast together with shapes ({}, ) and ({}, )",
+            vals.len(),
+            n
+        ))),
+    }
+}
+
+/// 解析 bbox dict 型对象（facecolor/edgecolor/pad/alpha，dict.get 协议）→ BBox。
+/// text() 创建路径与 Text.set_bbox 共用（P0-3 子集补齐）。
+fn parse_bbox_props(bbox_obj: &Bound<'_, PyAny>) -> crate::core::elements::BBox {
+    let face_color = bbox_obj
+        .call_method1("get", ("facecolor",))
+        .ok()
+        .and_then(|fc| {
+            if fc.is_none() {
+                None
+            } else {
+                fc.extract::<String>().ok()
+            }
+        });
+
+    let edge_color = bbox_obj
+        .call_method1("get", ("edgecolor",))
+        .ok()
+        .and_then(|ec| {
+            if ec.is_none() {
+                None
+            } else {
+                ec.extract::<String>().ok()
+            }
+        });
+
+    let pad = bbox_obj
+        .call_method1("get", ("pad",))
+        .ok()
+        .and_then(|p| {
+            if p.is_none() {
+                None
+            } else {
+                p.extract::<f64>().ok()
+            }
+        })
+        .unwrap_or(0.0);
+
+    let alpha = bbox_obj
+        .call_method1("get", ("alpha",))
+        .ok()
+        .and_then(|a| {
+            if a.is_none() {
+                None
+            } else {
+                a.extract::<f64>().ok()
+            }
+        })
+        .unwrap_or(1.0);
+
+    crate::core::elements::BBox {
+        face_color,
+        edge_color,
+        pad,
+        alpha,
+    }
+}
+
+/// matplotlib Text 兼容句柄（P0-3，2026-12-05）：引用父 Axes 中的文本元素，
+/// 支持事后修改（如 `t.set_fontsize(14)`）——修改直接作用于父 Axes 存储的
+/// 绘图元素并在下次渲染生效（与 Line2D 同款的 parent+index 模式）。
+///
+/// 子集限制：set_visible/set_bbox 已实现（P0-3 补齐）；set_fontweight/set_fontstyle
+/// 未实现——字体基础设施限制（全链路仅注册 FontStyle::Normal，plotters 无合成
+/// bold/italic，无多字重字体文件设施）。remove() 后句柄失效（后续 set_*/get_*
+/// 均为 no-op，防止索引错位误改他元素）；多个文本句柄并存时移除中间元素会使其
+/// 后句柄索引错位（与 mpl 的 artist 列表同约束，届时请重新获取句柄）。
+#[pyclass]
+pub struct Text {
+    pub parent: Option<Py<PyAny>>,
+    pub index: usize,
+}
+
+impl Text {
+    fn with_text<F: FnOnce(&mut PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(elem) = ax.elements.get_mut(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    fn read_text<F: FnOnce(&PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(elem) = ax.elements.get(self.index) {
+                f(elem);
+            }
+        }
+    }
+}
+
+#[pymethods]
+impl Text {
+    fn get_text(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { text, .. } = elem {
+                out = Some(text.clone());
+            }
+        });
+        out
+    }
+
+    fn set_text(&self, py: Python<'_>, text: &Bound<'_, PyAny>) {
+        let s = text
+            .extract::<String>()
+            .unwrap_or_else(|_| text.str().map(|s| s.to_string()).unwrap_or_default());
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { text: t, .. } = elem {
+                *t = s;
+            }
+        });
+    }
+
+    fn get_fontsize(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { fontsize, .. } = elem {
+                out = Some(*fontsize);
+            }
+        });
+        out
+    }
+
+    fn set_fontsize(&self, py: Python<'_>, size: f64) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { fontsize, .. } = elem {
+                *fontsize = size;
+            }
+        });
+    }
+
+    fn get_color(&self, py: Python<'_>) -> Option<String> {
+        // '#rrggbb'（与 Line2D.get_color 一致；元素存的是已解析 RgbColor）
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { color, .. } = elem {
+                out = Some(format!("#{:02x}{:02x}{:02x}", color.0, color.1, color.2));
+            }
+        });
+        out
+    }
+
+    fn set_color(&self, py: Python<'_>, color: &str) {
+        // 与创建路径一致：不可解析的颜色回退黑色（text() 创建语义）
+        let rgb = parse_color(color, 0).unwrap_or(RgbColor(0, 0, 0));
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { color: c, .. } = elem {
+                *c = rgb;
+            }
+        });
+    }
+
+    fn get_family(&self, py: Python<'_>) -> Option<String> {
+        // None = 未设置字体族（或句柄已失效）
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { font_family, .. } = elem {
+                out = font_family.clone();
+            }
+        });
+        out
+    }
+
+    fn set_family(&self, py: Python<'_>, family: &str) {
+        // 与创建路径一致：解析字体文件并注册到 plotters；不可解析 → 存原名（渲染回退）
+        let stored = resolve_and_register_family(py, Some(family.to_string()))
+            .unwrap_or_else(|| family.to_string());
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { font_family, .. } = elem {
+                *font_family = Some(stored);
+            }
+        });
+    }
+
+    fn get_ha(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { ha, .. } = elem {
+                out = Some(ha.clone());
+            }
+        });
+        out
+    }
+
+    fn set_ha(&self, py: Python<'_>, ha: &str) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { ha: h, .. } = elem {
+                *h = ha.to_string();
+            }
+        });
+    }
+
+    fn get_va(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { va, .. } = elem {
+                out = Some(va.clone());
+            }
+        });
+        out
+    }
+
+    fn set_va(&self, py: Python<'_>, va: &str) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { va: v, .. } = elem {
+                *v = va.to_string();
+            }
+        });
+    }
+
+    /// mpl 别名：set_horizontalalignment
+    fn set_horizontalalignment(&self, py: Python<'_>, ha: &str) {
+        self.set_ha(py, ha);
+    }
+
+    /// mpl 别名：set_verticalalignment
+    fn set_verticalalignment(&self, py: Python<'_>, va: &str) {
+        self.set_va(py, va);
+    }
+
+    fn get_position(&self, py: Python<'_>) -> Option<(f64, f64)> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { x, y, .. } = elem {
+                out = Some((*x, *y));
+            }
+        });
+        out
+    }
+
+    fn set_position(&self, py: Python<'_>, pos: (f64, f64)) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { x: nx, y: ny, .. } = elem {
+                *nx = pos.0;
+                *ny = pos.1;
+            }
+        });
+    }
+
+    fn get_rotation(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { rotation, .. } = elem {
+                out = Some(*rotation);
+            }
+        });
+        out
+    }
+
+    fn set_rotation(&self, py: Python<'_>, rotation: f64) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { rotation: r, .. } = elem {
+                *r = rotation;
+            }
+        });
+    }
+
+    /// mpl Artist.set_visible（Text 继承——P0-3 子集补齐）：false = 渲染时
+    /// 不绘制。仅影响渲染；数据范围/图例行为不变（子集语义）。
+    fn set_visible(&self, py: Python<'_>, b: bool) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { visible, .. } = elem {
+                *visible = b;
+            }
+        });
+    }
+
+    fn get_visible(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { visible, .. } = elem {
+                out = Some(*visible);
+            }
+        });
+        out
+    }
+
+    /// mpl Text.set_bbox(rectprops)：设置/替换文本背景框（dict 型：
+    /// facecolor/edgecolor/pad/alpha）。None → 移除背景框（比 mpl 更宽松：
+    /// 允许显式清除）。
+    #[pyo3(signature = (rectprops=None))]
+    fn set_bbox(&self, py: Python<'_>, rectprops: Option<Bound<'_, PyAny>>) {
+        let bbox_val = rectprops.map(|o| parse_bbox_props(&o));
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { bbox, .. } = elem {
+                *bbox = bbox_val;
+            }
+        });
+    }
+
+    /// 从父 Axes 移除文本元素并使本句柄失效（后续 set_*/get_* 均为 no-op——
+    /// 防止索引错位后误改其他元素）。多个文本元素并存时移除中间元素会使其
+    /// 后句柄索引错位（与 mpl 的 artist 列表同约束，届时请重新获取句柄）。
+    fn remove(&mut self, py: Python<'_>) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if self.index < ax.elements.len() {
+                ax.elements.remove(self.index);
+            }
+        }
+        self.parent = None;
+    }
 }
 
 /// 二级坐标轴（secondary_xaxis / secondary_yaxis）的配置。
@@ -776,7 +1157,7 @@ impl ColorbarSpec {
     }
 }
 
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 pub struct Axes {
     pub elements: Vec<PlotElement>,
     pub xlabel: String,
@@ -816,8 +1197,8 @@ pub struct Axes {
     pub legend_handlelength: Option<f64>,
     pub legend_handletextpad: Option<f64>,
     pub legend_columnspacing: Option<f64>,
-    pub xscale: String,
-    pub yscale: String,
+    pub xscale: AxisScale,
+    pub yscale: AxisScale,
     pub xticks_val: Option<Vec<f64>>,
     pub xtick_labels: Option<Vec<String>>,
     pub yticks_val: Option<Vec<f64>>,
@@ -944,8 +1325,8 @@ impl Clone for Axes {
             legend_handlelength: self.legend_handlelength,
             legend_handletextpad: self.legend_handletextpad,
             legend_columnspacing: self.legend_columnspacing,
-            xscale: self.xscale.clone(),
-            yscale: self.yscale.clone(),
+            xscale: self.xscale,
+            yscale: self.yscale,
             xticks_val: self.xticks_val.clone(),
             xtick_labels: self.xtick_labels.clone(),
             yticks_val: self.yticks_val.clone(),
@@ -1097,27 +1478,48 @@ impl Default for Axes {
 impl Axes {
     #[new]
     pub fn new() -> Self {
+        // P0-7（2026-12-05）：样式 override 种子——style.use() 推入注册表
+        //（Rust 静态表）；此处默认 = mpl 对齐当前值（零 override → 行为与
+        // 改动前相同）。子集：刻度/标题/标签字号随 rsplotlib 自有缩放机制
+        //（font.size 仅影响 text()——记录于 API_GAP_ANALYSIS）；axes 继承路径
+        // 从已种子的 first_ax 拷贝（figure.rs），无需另行处理。
+        let label_color_ov = crate::utils::style::style_override_str("axes.labelcolor");
+        let label_color_rgb = label_color_ov
+            .as_deref()
+            .and_then(|s| parse_color(s, 0).ok())
+            .unwrap_or(RgbColor(0, 0, 0));
+        // mpl Text 默认色回退语义：标题色随 text.color
+        let text_color_ov = crate::utils::style::style_override_str("text.color");
+        let title_color_rgb = text_color_ov
+            .as_deref()
+            .and_then(|s| parse_color(s, 0).ok())
+            .unwrap_or(RgbColor(0, 0, 0));
+        // mpl xtick.color/ytick.color 单色（刻度线+标签共用）→ rsplotlib
+        // 分字段（marks/labels）各施一份；tick_params 显式设置后覆盖（用户 > 样式）
+        let x_tick_color_ov = crate::utils::style::style_override_str("xtick.color");
+        let y_tick_color_ov = crate::utils::style::style_override_str("ytick.color");
         Axes {
             elements: Vec::new(),
             xlabel: String::new(),
             ylabel: String::new(),
             xlabel_fontsize: 0.0,
-            xlabel_color: RgbColor(0, 0, 0),
+            xlabel_color: label_color_rgb, // P0-7：axes.labelcolor 种子
             xlabel_family: None,
             xlabel_loc: "center".to_string(),
             ylabel_fontsize: 0.0,
-            ylabel_color: RgbColor(0, 0, 0),
+            ylabel_color: label_color_rgb, // P0-7：axes.labelcolor 种子
             ylabel_family: None,
             ylabel_loc: "center".to_string(),
             title: String::new(),
             title_fontsize: 9.6 * DEFAULT_FONT_SCALE,
-            title_color: RgbColor(0, 0, 0),
+            title_color: title_color_rgb, // P0-7：text.color 种子（mpl Text 默认色回退）
             title_family: None,
             title_loc: "center".to_string(),
             title_pad: 5.0,
             xlim: None,
             ylim: None,
-            grid_visible: false,
+            // P0-7：axes.grid 种子（默认 False）
+            grid_visible: crate::utils::style::style_override_bool("axes.grid").unwrap_or(false),
             legend_loc: None,
             element_count: 0,
             legend_labels: Vec::new(),
@@ -1136,8 +1538,8 @@ impl Axes {
             legend_handlelength: None,
             legend_handletextpad: None,
             legend_columnspacing: None,
-            xscale: "linear".to_string(),
-            yscale: "linear".to_string(),
+            xscale: AxisScale::Linear,
+            yscale: AxisScale::Linear,
             xticks_val: None,
             xtick_labels: None,
             yticks_val: None,
@@ -1149,21 +1551,29 @@ impl Axes {
             // （原 "#FEFEFE" 为 rsplotlib 特有偏差，视觉差异不可感知；按用户
             // “与 matplotlib 源码一致”指示对齐）。axes 区域背景填充本身已接线
             // （render 的 fill_bg 分支：主轴填充 / twin 不填充 / axis_off 透明）。
-            facecolor: "white".to_string(),
+            // P0-7：axes.facecolor 种子（默认保持 mpl rcParams 值——#20 修正）
+            facecolor: crate::utils::style::style_override_str("axes.facecolor")
+                .unwrap_or_else(|| "white".to_string()),
             // #18（2026-12-05，用户决策：与 matplotlib 源码一致）：双轴默认
             // 均为 mpl rcParams axes.xmargin/ymargin 的 0.05（y 轴原 0.10 为
             // rsplotlib 特有不对称，已对齐）。
-            xmargin: 0.05,
-            ymargin: 0.05,
+            // P0-7：axes.xmargin/ymargin 种子（默认保持 #18 mpl 对齐 0.05）
+            xmargin: crate::utils::style::style_override_f64("axes.xmargin").unwrap_or(0.05),
+            ymargin: crate::utils::style::style_override_f64("axes.ymargin").unwrap_or(0.05),
             spine_top: true,
             spine_bottom: true,
             spine_left: true,
             spine_right: true,
-            spine_color: "black".to_string(),
-            spine_linewidth: 0.8,
-            grid_color: None,
-            grid_linewidth: None,
-            grid_linestyle: None,
+            // P0-7：axes.edgecolor/axes.linewidth 种子（spine 色/宽）
+            spine_color: crate::utils::style::style_override_str("axes.edgecolor")
+                .unwrap_or_else(|| "black".to_string()),
+            spine_linewidth: crate::utils::style::style_override_f64("axes.linewidth")
+                .unwrap_or(0.8),
+            // P0-7：grid.color/linewidth/linestyle 种子（None → 渲染端默认
+            // 153,153,153 / 0.8 / 实线）
+            grid_color: crate::utils::style::style_override_str("grid.color"),
+            grid_linewidth: crate::utils::style::style_override_f64("grid.linewidth"),
+            grid_linestyle: crate::utils::style::style_override_str("grid.linestyle"),
             grid_axis: "both".to_string(),
             minor_grid_visible: false,
             minor_grid_x_visible: false,
@@ -1180,10 +1590,12 @@ impl Axes {
             label_left: true,
             label_right: true,
             tick_labelsize: 12.0 * DEFAULT_FONT_SCALE,
-            x_tick_color: None,
-            y_tick_color: None,
-            x_tick_labelcolor: None,
-            y_tick_labelcolor: None,
+            // P0-7：xtick.color/ytick.color 种子（mpl 单色 → marks/labels
+            // 分字段各施一份）
+            x_tick_color: x_tick_color_ov.clone(),
+            y_tick_color: y_tick_color_ov.clone(),
+            x_tick_labelcolor: x_tick_color_ov,
+            y_tick_labelcolor: y_tick_color_ov,
             x_tick_rotation: None,
             y_tick_rotation: None,
             x_tick_labelpad: None,
@@ -1225,7 +1637,7 @@ impl Axes {
         Ok(out)
     }
 
-    #[pyo3(signature = (x, y, fmt=None, label=None, color=None, linestyle="-", marker=None, linewidth=1.5, lw=None, c=None, ls=None, markersize=None, markeredgewidth=None, markerfacecolor=None, markeredgecolor=None, solid_capstyle=None))]
+    #[pyo3(signature = (x, y, fmt=None, label=None, color=None, linestyle="-", marker=None, linewidth=None, lw=None, c=None, ls=None, markersize=None, markeredgewidth=None, markerfacecolor=None, markeredgecolor=None, solid_capstyle=None, alpha=1.0))]
     #[allow(clippy::too_many_arguments)]
     pub fn plot(
         &mut self,
@@ -1237,7 +1649,7 @@ impl Axes {
         color: Option<String>,
         linestyle: &str,
         marker: Option<String>,
-        linewidth: f64,
+        linewidth: Option<f64>,
         lw: Option<f64>,
         c: Option<String>,
         ls: Option<String>,
@@ -1246,6 +1658,7 @@ impl Axes {
         markerfacecolor: Option<String>,
         markeredgecolor: Option<String>,
         solid_capstyle: Option<String>,
+        alpha: f64,
     ) -> PyResult<Py<Line2D>> {
         // matplotlib 兼容：fmt 是独立的位置参数（第 3 位），从中提取 marker/linestyle/color。
         // label 始终作为图例标签，绝不会被当作格式字符串解析，因此 label="cos" 之类不再丢失。
@@ -1276,7 +1689,10 @@ impl Axes {
         let x_vec = py_to_vec_f64_gaps(&x)?;
         let y_vec = py_to_vec_f64_gaps(&y)?;
         let color = c.or(actual_color);
-        let linewidth = lw.unwrap_or(linewidth);
+        // P0-7：lines.linewidth override（显式 > override > mpl 默认 1.5）
+        let linewidth = lw.or(linewidth).unwrap_or_else(|| {
+            crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5)
+        });
         let linestyle = ls.as_deref().unwrap_or(&actual_linestyle);
         let idx = self.element_count;
         self.element_count += 1;
@@ -1294,6 +1710,8 @@ impl Axes {
             linestyle_val.clone()
         };
         let elem_index = self.elements.len();
+        // P0-10：alpha clamp 到 [0,1]（越界不崩、不产生异常合成）
+        let alpha_eff = alpha.clamp(0.0, 1.0);
         self.elements.push(PlotElement::Line {
             x: x_vec,
             y: y_vec,
@@ -1302,18 +1720,21 @@ impl Axes {
             linestyle: linestyle_eff.clone(),
             marker: actual_marker,
             linewidth,
+            alpha: alpha_eff,
             color_idx: idx,
             solid_capstyle: solid_capstyle.unwrap_or_else(|| "butt".to_string()),
             markersize,
             markerfacecolor,
             markeredgecolor,
             markevery: None,
+            visible: true,
         });
         if let Some(lbl) = actual_label {
             let c =
                 parse_color(&color.unwrap_or_default(), idx).unwrap_or_else(|_| default_color(idx));
+            // 图例色块 alpha 跟随线条（mpl：legend 采样 artist 样式；元组末位即 alpha 槽）
             self.legend_labels
-                .push((lbl, c, linestyle_eff, None, linewidth, 1.0));
+                .push((lbl, c, linestyle_eff, None, linewidth, alpha_eff));
         }
         let line = Line2D {
             parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
@@ -1688,9 +2109,9 @@ impl Axes {
         // log 刻度作用于计数轴
         if log {
             if orientation_val == "horizontal" {
-                self.xscale = "log".to_string();
+                self.xscale = AxisScale::Log { base: 10.0 };
             } else {
-                self.yscale = "log".to_string();
+                self.yscale = AxisScale::Log { base: 10.0 };
             }
         }
 
@@ -2113,6 +2534,18 @@ impl Axes {
         &self.title
     }
 
+    /// mpl Axes.get_xlabel（_base.py:3677）：mpl 返回 x 轴标签 Text 对象
+    /// （常接 .get_text()）；子集：rsplotlib 标签为字符串字段——直接返回
+    /// 字符串（Text 对象方法未接线，记录于 API_GAP_ANALYSIS）。
+    pub fn get_xlabel(&self) -> &str {
+        &self.xlabel
+    }
+
+    /// mpl Axes.get_ylabel（与 get_xlabel 对称；_base.py:3945）。
+    pub fn get_ylabel(&self) -> &str {
+        &self.ylabel
+    }
+
     #[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn legend(
@@ -2374,6 +2807,15 @@ impl Axes {
         }
     }
 
+    /// mpl Axes.get_xscale：返回尺度名（'linear'/'log'/'symlog'，P0-14 补齐）
+    pub fn get_xscale(&self) -> &'static str {
+        self.xscale.name()
+    }
+
+    pub fn get_yscale(&self) -> &'static str {
+        self.yscale.name()
+    }
+
     /// 设置或查询自动缩放边距（mpl Axes.margins 完整兼容语义，#18——2026-12-05）。
     ///
     /// - 无参数：返回 (xmargin, ymargin)，不修改任何值（getter 模式）
@@ -2475,68 +2917,23 @@ impl Axes {
         dx: Option<f64>,
         dy: Option<f64>,
         bbox: Option<Bound<'_, PyAny>>,
-    ) {
+    ) -> PyResult<Py<Text>> {
         let color = c.or(color);
         let text_str: String = text
             .extract::<String>()
             .unwrap_or_else(|_| text.str().map(|s| s.to_string()).unwrap_or_default());
-        let col = parse_color(&color.unwrap_or_else(|| "black".to_string()), 0)
-            .unwrap_or(RgbColor(0, 0, 0));
+        // P0-7：text.color override（mpl Text 默认色回退语义）；
+        // 优先级：显式 color > override > 'black'
+        let col = parse_color(
+            &color
+                .or_else(|| crate::utils::style::style_override_str("text.color"))
+                .unwrap_or_else(|| "black".to_string()),
+            0,
+        )
+        .unwrap_or(RgbColor(0, 0, 0));
 
-        let bbox_val = bbox.map(|bbox_obj| {
-            let face_color = bbox_obj
-                .call_method1("get", ("facecolor",))
-                .ok()
-                .and_then(|fc| {
-                    if fc.is_none() {
-                        None
-                    } else {
-                        fc.extract::<String>().ok()
-                    }
-                });
-
-            let edge_color = bbox_obj
-                .call_method1("get", ("edgecolor",))
-                .ok()
-                .and_then(|ec| {
-                    if ec.is_none() {
-                        None
-                    } else {
-                        ec.extract::<String>().ok()
-                    }
-                });
-
-            let pad = bbox_obj
-                .call_method1("get", ("pad",))
-                .ok()
-                .and_then(|p| {
-                    if p.is_none() {
-                        None
-                    } else {
-                        p.extract::<f64>().ok()
-                    }
-                })
-                .unwrap_or(0.0);
-
-            let alpha = bbox_obj
-                .call_method1("get", ("alpha",))
-                .ok()
-                .and_then(|a| {
-                    if a.is_none() {
-                        None
-                    } else {
-                        a.extract::<f64>().ok()
-                    }
-                })
-                .unwrap_or(1.0);
-
-            crate::core::elements::BBox {
-                face_color,
-                edge_color,
-                pad,
-                alpha,
-            }
-        });
+        // P0-3 子集补齐：解析提为 parse_bbox_props（与 Text.set_bbox 共用）
+        let bbox_val = bbox.map(|bbox_obj| parse_bbox_props(&bbox_obj));
 
         let font_family = family.and_then(|family_name| {
             if let Ok(resolver_mod) = py.import("rsplotlib.utils._font_resolver")
@@ -2560,7 +2957,11 @@ impl Axes {
             x,
             y,
             text: text_str,
-            fontsize: fontsize.unwrap_or(10.0), // mpl font.size 默认 10.0（此前 12×1.1=13.2，2026-12-05 依决策 D3 修正）
+            // P0-7：font.size override（显式 > override > mpl 默认 10.0——
+            // 此前 12×1.1=13.2，2026-12-05 依决策 D3 修正）
+            fontsize: fontsize
+                .or_else(|| crate::utils::style::style_override_f64("font.size"))
+                .unwrap_or(10.0),
             color: col,
             font_family,
             ha: ha.unwrap_or_else(|| "left".to_string()),
@@ -2569,6 +2970,63 @@ impl Axes {
             dx: dx.unwrap_or(0.0),
             dy: dy.unwrap_or(0.0),
             bbox: bbox_val,
+            visible: true,
+        });
+        // P0-3（2026-12-05）：返回 Text 句柄（mpl ax.text 兼容；parent+index 模式同 Line2D）
+        let index = self.elements.len() - 1;
+        let handle = Text {
+            parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+            index,
+        };
+        Py::new(py, handle)
+    }
+
+    /// P0-12（2026-12-05）：添加数据 Patch——Python 侧 add_patch 消费
+    /// （Rectangle/Circle/Ellipse/Polygon 预计算顶点；plotters Polygon 填充 + 逐边描边）。
+    ///
+    /// 参数:
+    ///     vertices: 顶点序列 [(x, y), ...]（数据坐标）
+    ///     closed: 是否闭合（填充自动闭合；描边按此闭合回起点）
+    ///     face: 填充色（'none'/空白 = 不填充；fill=True 且未指定 = mpl 'auto' 默认循环色）
+    ///     edge: 描边色（'none'/空白/未指定 = 不描边，mpl Patch._edge_default=False）
+    ///     fill: 是否填充（mpl fill 参数，默认 True）
+    ///     linewidth: 描边宽度（points，默认 1.0 = mpl lines.linewidth）
+    ///     alpha: 透明度（0-1，自动 clamp）
+    #[pyo3(signature = (vertices, closed=true, face=None, edge=None, fill=true, linewidth=1.0, alpha=1.0))]
+    pub fn add_patch_data(
+        &mut self,
+        vertices: Vec<(f64, f64)>,
+        closed: bool,
+        face: Option<String>,
+        edge: Option<String>,
+        fill: bool,
+        linewidth: f64,
+        alpha: f64,
+    ) {
+        let idx = self.element_count;
+        self.element_count += 1;
+        let is_blank = |c: &str| c.trim().is_empty() || c.trim().eq_ignore_ascii_case("none");
+        let face_rgb = face
+            .as_deref()
+            .filter(|c| !is_blank(c))
+            .map(|c| parse_color(c, idx).unwrap_or(RgbColor(0, 0, 0)));
+        // mpl 'auto' 语义：fill=True 且未显式指定填充色 → 默认循环色
+        let face_rgb = if fill && face.is_none() {
+            Some(crate::core::colors::default_color(idx))
+        } else {
+            face_rgb
+        };
+        let edge_rgb = edge
+            .as_deref()
+            .filter(|c| !is_blank(c))
+            .map(|c| parse_color(c, idx).unwrap_or(RgbColor(0, 0, 0)));
+        self.elements.push(PlotElement::Patch {
+            vertices,
+            closed,
+            face: face_rgb,
+            edge: edge_rgb,
+            linewidth,
+            alpha: alpha.clamp(0.0, 1.0),
         });
     }
 
@@ -2589,6 +3047,10 @@ impl Axes {
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
             linewidth: linewidth.unwrap_or(1.0),
             color_idx: idx,
+            // axhline 保持全幅参考线语义（mpl axhline 的 axes-fraction
+            // 参数 xmin/xmax/ymin/ymax 尚未接线——见 API_GAP_ANALYSIS 2.2）
+            x_min: None,
+            x_max: None,
         });
     }
 
@@ -2609,24 +3071,35 @@ impl Axes {
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
             linewidth: linewidth.unwrap_or(1.0),
             color_idx: idx,
+            // axvline 保持全幅参考线语义（同 axhline 注记）
+            y_min: None,
+            y_max: None,
         });
     }
 
-    #[doc = "在指定 y 位置绘制多条水平线段 (Rust 层批量实现)"]
-    #[pyo3(signature = (y, color=None, linestyle=None, linewidth=None))]
+    /// 在指定 y 位置绘制多条水平线段（mpl Axes.hlines 语义：每个 y 一条
+    /// 从 xmin 到 xmax 的线段，数据坐标；标量或序列广播）。未提供端点 →
+    /// mpl 经典默认 0.0/1.0。axhline 仍为全幅参考线（None 端点）。
+    #[pyo3(signature = (y, xmin=None, xmax=None, color=None, linestyle=None, linewidth=None))]
+    #[allow(clippy::too_many_arguments)]
     pub fn hlines(
         &mut self,
         py: Python<'_>,
         y: Bound<'_, PyAny>,
+        xmin: Option<Bound<'_, PyAny>>,
+        xmax: Option<Bound<'_, PyAny>>,
         color: Option<String>,
         linestyle: Option<String>,
         linewidth: Option<f64>,
     ) -> PyResult<()> {
         let ys = py_to_vec_f64(&y)?;
+        let n = ys.len();
+        let x0s = parse_seg_endpoints(xmin.as_ref(), n, 0.0)?;
+        let x1s = parse_seg_endpoints(xmax.as_ref(), n, 1.0)?;
         let color_s = color.unwrap_or_default();
         let ls_s = linestyle.unwrap_or_else(|| "-".to_string());
         let lw = linewidth.unwrap_or(1.0);
-        for &yv in &ys {
+        for (i, &yv) in ys.iter().enumerate() {
             let idx = self.element_count;
             self.element_count += 1;
             self.elements.push(PlotElement::HLine {
@@ -2635,27 +3108,37 @@ impl Axes {
                 linestyle: ls_s.clone(),
                 linewidth: lw,
                 color_idx: idx,
+                x_min: Some(x0s[i]),
+                x_max: Some(x1s[i]),
             });
         }
         let _ = py;
         Ok(())
     }
 
-    #[doc = "在指定 x 位置绘制多条垂直线段 (Rust 层批量实现)"]
-    #[pyo3(signature = (x, color=None, linestyle=None, linewidth=None))]
+    /// 在指定 x 位置绘制多条垂直线段（mpl Axes.vlines 语义：每个 x 一条
+    /// 从 ymin 到 ymax 的线段，数据坐标；标量或序列广播）。未提供端点 →
+    /// mpl 经典默认 0.0/1.0。axvline 仍为全幅参考线（None 端点）。
+    #[pyo3(signature = (x, ymin=None, ymax=None, color=None, linestyle=None, linewidth=None))]
+    #[allow(clippy::too_many_arguments)]
     pub fn vlines(
         &mut self,
         py: Python<'_>,
         x: Bound<'_, PyAny>,
+        ymin: Option<Bound<'_, PyAny>>,
+        ymax: Option<Bound<'_, PyAny>>,
         color: Option<String>,
         linestyle: Option<String>,
         linewidth: Option<f64>,
     ) -> PyResult<()> {
         let xs = py_to_vec_f64(&x)?;
+        let n = xs.len();
+        let y0s = parse_seg_endpoints(ymin.as_ref(), n, 0.0)?;
+        let y1s = parse_seg_endpoints(ymax.as_ref(), n, 1.0)?;
         let color_s = color.unwrap_or_default();
         let ls_s = linestyle.unwrap_or_else(|| "-".to_string());
         let lw = linewidth.unwrap_or(1.0);
-        for &xv in &xs {
+        for (i, &xv) in xs.iter().enumerate() {
             let idx = self.element_count;
             self.element_count += 1;
             self.elements.push(PlotElement::VLine {
@@ -2664,6 +3147,8 @@ impl Axes {
                 linestyle: ls_s.clone(),
                 linewidth: lw,
                 color_idx: idx,
+                y_min: Some(y0s[i]),
+                y_max: Some(y1s[i]),
             });
         }
         let _ = py;
@@ -3165,31 +3650,70 @@ impl Axes {
         }
     }
 
-    #[doc = "通过两点绘制任意斜率的直线 (贯穿整张图)\n\n参数:\n    xy1: 起点坐标 (x1, y1)\n    xy2: 终点坐标 (x2, y2)\n    color: 线颜色\n    linestyle: 线型\n    linewidth: 线宽"]
-    #[pyo3(signature = (xy1, xy2, color=None, linestyle=None, linewidth=None))]
+    /// 绘制无限长直线（mpl Axes.axline 语义：两点形式或一点 + 斜率形式，
+    /// "Exactly one of 'xy2' and 'slope' must be given"——lines.py:1540-1543；
+    /// 渲染图表空间无限延伸后裁剪到绘图区）。
+    ///
+    /// slope 仅线性尺度可用（mpl：非线性 → TypeError——slope 在非线性尺度
+    /// 下无明确意义，_axes.py axline 原文）；datalim 仅贡献用户给定点
+    /// （slope 形式只贡献 xy1，见 compute_bounds AxLine 臂）。
+    #[pyo3(signature = (xy1, xy2=None, slope=None, color=None, linestyle=None, linewidth=None))]
     pub fn axline(
         &mut self,
         xy1: (f64, f64),
-        xy2: (f64, f64),
+        xy2: Option<(f64, f64)>,
+        slope: Option<f64>,
         color: Option<String>,
         linestyle: Option<String>,
         linewidth: Option<f64>,
-    ) {
+    ) -> PyResult<()> {
+        // mpl 校验顺序（_axes.py axline → lines.py AxLine.__init__）：
+        // 先 slope+非线性尺度，再「恰一其一」
+        if slope.is_some() && (!self.xscale.is_linear() || !self.yscale.is_linear()) {
+            return Err(pyo3::exceptions::PyTypeError::new_err(
+                "'slope' cannot be used with non-linear scales",
+            ));
+        }
+        if (xy2.is_none() && slope.is_none()) || (xy2.is_some() && slope.is_some()) {
+            return Err(pyo3::exceptions::PyTypeError::new_err(
+                "Exactly one of 'xy2' and 'slope' must be given",
+            ));
+        }
         self.elements.push(PlotElement::AxLine {
             xy1,
             xy2,
+            slope,
             color: color.unwrap_or_default(),
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
             linewidth: linewidth.unwrap_or(1.5),
         });
+        Ok(())
     }
 
-    pub fn set_xscale(&mut self, scale: &str) {
-        self.xscale = scale.to_string();
+    /// P0-14：symlog 落地——linthresh/base/linscale 参数（mpl 默认 2/10/1，scale.py:613）。
+    /// 未知尺度或非法参数 → ValueError（mpl 行为；此前静默存字符串当 linear）。
+    #[pyo3(signature = (scale, linthresh=None, base=None, linscale=None))]
+    pub fn set_xscale(
+        &mut self,
+        scale: &str,
+        linthresh: Option<f64>,
+        base: Option<f64>,
+        linscale: Option<f64>,
+    ) -> PyResult<()> {
+        self.xscale = parse_axis_scale(scale, linthresh, base, linscale)?;
+        Ok(())
     }
 
-    pub fn set_yscale(&mut self, scale: &str) {
-        self.yscale = scale.to_string();
+    #[pyo3(signature = (scale, linthresh=None, base=None, linscale=None))]
+    pub fn set_yscale(
+        &mut self,
+        scale: &str,
+        linthresh: Option<f64>,
+        base: Option<f64>,
+        linscale: Option<f64>,
+    ) -> PyResult<()> {
+        self.yscale = parse_axis_scale(scale, linthresh, base, linscale)?;
+        Ok(())
     }
 
     #[pyo3(signature = (ticks=None, labels=None, rotation=None, labelpad=None))]
@@ -3332,25 +3856,42 @@ impl Axes {
         }
     }
 
+    /// mpl Axes.cla/clear 重置范围（_base.py __clear:1341）：children/
+    /// title/轴标签/scale（回 linear）/ticks/grid/spine/margins/显式 limits
+    /// 全部回到默认；stash 保留：轴可见性（axis_off ≈ mpl xaxis/yaxis
+    /// visibility stash）与 patch 状态（facecolor）、结构性链接（self_py
+    /// Python 对象链接 / twin_axes / projection）。实现镜像 Axes::new
+    /// 默认值（单一事实来源——新增字段自动覆盖）。
+    /// 子集：mpl 同时重置共享轴 scale——twin 链接保留不联动重置（记录）。
     pub fn cla(&mut self) {
-        self.elements.clear();
-        self.legend_labels.clear();
-        self.legend_facecolor = None;
-        self.legend_framealpha = None;
-        self.legend_edgecolor = None;
-        self.legend_fontsize = None;
-        self.legend_ncol = None;
-        self.legend_frameon = None;
-        self.legend_shadow = None;
-        self.legend_title = None;
-        self.legend_title_fontsize = None;
-        self.legend_labelcolor = None;
-        self.legend_borderpad = None;
-        self.legend_labelspacing = None;
-        self.legend_handlelength = None;
-        self.legend_handletextpad = None;
-        self.legend_columnspacing = None;
-        self.element_count = 0;
+        let self_py = self.self_py.take();
+        let twin_axes = std::mem::take(&mut self.twin_axes);
+        let is_twin_x = self.is_twin_x;
+        let is_twin_y = self.is_twin_y;
+        let axis_off = self.axis_off;
+        let facecolor = std::mem::take(&mut self.facecolor);
+        let projection = std::mem::take(&mut self.projection);
+        *self = Axes::new();
+        self.self_py = self_py;
+        self.twin_axes = twin_axes;
+        self.is_twin_x = is_twin_x;
+        self.is_twin_y = is_twin_y;
+        self.facecolor = facecolor;
+        self.projection = projection;
+        // mpl stash：轴可见性跨 clear 保留——rsplotlib 的 off 状态是
+        // 分布式的（_axis_off 设 axis_off + spine/刻度标签/grid 隐藏 +
+        // 背景透明），重施整份状态；仅保 axis_off 标志不够（spine/刻度
+        // 标签会被重置恢复——实证：off+clear 渲染与 on 字节相同）。
+        if axis_off {
+            self._axis_off();
+        }
+    }
+
+    /// mpl Axes.clear（_base.py:1483）：clear/cla 互为别名（mpl 按
+    /// _subclass_uses_cla 分发——对 rsplotlib 单实现即同一操作）；
+    /// mpl 主名入口。
+    pub fn clear(&mut self) {
+        self.cla();
     }
 
     #[pyo3(signature = (axis="both", labelsize=None, rotation=None, labelpad=None, color=None, labelcolor=None, bottom=None, top=None, left=None, right=None, labelbottom=None, labeltop=None, labelleft=None, labelright=None, which="major"))]
@@ -3629,15 +4170,14 @@ impl Axes {
             let bound = max_r + margin;
             ((-bound, bound), (-bound, bound))
         } else {
-            let xlog = self.xscale == "log";
-            let ylog = self.yscale == "log";
             let ((mut x_min, mut x_max), (mut y_min, mut y_max)) =
                 crate::figure::axes_bounds::compute_bounds(
                     &self.elements,
                     self.xlim,
                     self.ylim,
-                    xlog,
-                    ylog,
+                    // P0-14：AxisScale 直传（替代 xlog/ylog bool 推导）
+                    self.xscale,
+                    self.yscale,
                     self.xmargin,
                     self.ymargin,
                 );
@@ -3925,7 +4465,12 @@ impl Axes {
                     dx: _,
                     dy: _,
                     bbox: _,
+                    visible,
                 } => {
+                    // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
+                    if !*visible {
+                        continue;
+                    }
                     let theta = *x;
                     let r = *y;
                     let px = center_x + r * theta.cos();
@@ -3990,8 +4535,8 @@ impl Axes {
                 x_max,
                 y_min,
                 y_max,
-                false, // xlog: 极坐标没有对数刻度
-                false, // ylog: 极坐标没有对数刻度
+                AxisScale::Linear, // 极坐标无尺度（P0-14）
+                AxisScale::Linear,
                 legend_facecolor,
                 self.legend_framealpha,
                 legend_edgecolor,
@@ -4048,8 +4593,9 @@ impl Axes {
         };
 
         let is_polar = self.projection.eq_ignore_ascii_case("polar");
-        let xlog = self.xscale == "log";
-        let ylog = self.yscale == "log";
+        // P0-14：AxisScale（Copy）替代 xlog/ylog bool
+        let xs = self.xscale;
+        let ys = self.yscale;
 
         if is_polar {
             self.render_polar(
@@ -4083,7 +4629,7 @@ impl Axes {
                 self.minor_grid_y_visible,
                 self.minor_grid_visible,
                 x_tick_font_size,
-                xlog,
+                xs,
             );
 
             // 计算网格线颜色/线宽/样式
@@ -4318,17 +4864,14 @@ impl Axes {
                             .color(&axis_desc_rgb),
                     );
 
-                if xlog {
-                    mesh_builder.x_label_formatter(&|v| format!("{:.1e}", 10.0f64.powf(*v)));
-                }
-                if ylog {
-                    mesh_builder.y_label_formatter(&|v| format!("{:.1e}", 10.0f64.powf(*v)));
-                } else {
-                    mesh_builder
-                        .y_label_formatter(&|v| crate::figure::axes_mesh::format_linear_tick(*v));
-                    mesh_builder
-                        .x_label_formatter(&|v| crate::figure::axes_mesh::format_linear_tick(*v));
-                }
+                // 逐轴独立尺度格式化（P0-14 重构：此前 ylog=false 时 else 分支
+                // 把 x 轴 log 格式覆盖回 linear——xlog-only 路径刻度标签被错误
+                // 格式化；format_tick_value 统一 linear/log/symlog）
+                // let 绑定延长闭包生命周期（内联 &move 临时值语句末析构，E0716）
+                let x_scale_fmt = move |v: &f64| format_tick_value(&xs, *v);
+                let y_scale_fmt = move |v: &f64| format_tick_value(&ys, *v);
+                mesh_builder.x_label_formatter(&x_scale_fmt);
+                mesh_builder.y_label_formatter(&y_scale_fmt);
                 // 类别标签覆盖 x 轴数值格式（plotters 后一次 x_label_formatter 覆盖前一次）。
                 if has_xcat {
                     mesh_builder.x_label_formatter(&x_cat_fmt);
@@ -4428,8 +4971,9 @@ impl Axes {
                                 .get(vis_i)
                                 .cloned()
                                 .unwrap_or_else(|| crate::figure::axes_mesh::format_linear_tick(t))
-                        } else if xlog {
-                            format!("{:.1e}", 10.0f64.powf(t))
+                        } else if !xs.is_linear() {
+                            // P0-14：统一尺度格式化（log 科学计数 / symlog inverse）
+                            format_tick_value(&xs, t)
                         } else if has_xcat {
                             x_cat_fmt(&t)
                         } else {
@@ -4549,8 +5093,9 @@ impl Axes {
                                 .unwrap_or_else(|| crate::figure::axes_mesh::format_linear_tick(t))
                         } else if has_ycat {
                             y_cat_fmt(&t)
-                        } else if ylog {
-                            format!("{:.1e}", 10.0f64.powf(t))
+                        } else if !ys.is_linear() {
+                            // P0-14：统一尺度格式化（log 科学计数 / symlog inverse）
+                            format_tick_value(&ys, t)
                         } else {
                             crate::figure::axes_mesh::format_linear_tick(t)
                         };
@@ -4614,8 +5159,8 @@ impl Axes {
                 crate::figure::axes_render_elements::GridLayer::BelowGrid,
                 font_scale,
                 marker_scale,
-                xlog,
-                ylog,
+                xs,
+                ys,
                 x_min,
                 x_max,
                 y_min,
@@ -4713,8 +5258,8 @@ impl Axes {
                 crate::figure::axes_render_elements::GridLayer::AboveGrid,
                 font_scale,
                 marker_scale,
-                xlog,
-                ylog,
+                xs,
+                ys,
                 x_min,
                 x_max,
                 y_min,
@@ -4742,8 +5287,8 @@ impl Axes {
                 x_max,
                 y_min,
                 y_max,
-                xlog,
-                ylog,
+                xs,
+                ys,
                 legend_facecolor,
                 self.legend_framealpha,
                 legend_edgecolor,

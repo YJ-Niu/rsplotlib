@@ -10,15 +10,7 @@
 //! - `compute_bounds()`: 计算 X/Y 数据范围
 
 use crate::core::elements::PlotElement;
-
-/// 对 log 刻度轴的数据值进行 log10 转换
-fn log_transform(val: f64) -> f64 {
-    if val > 0.0 {
-        val.log10()
-    } else {
-        f64::NEG_INFINITY
-    }
-}
+use crate::figure::scale::AxisScale;
 
 /// 计算 axes 的 X/Y 数据范围
 ///
@@ -26,7 +18,8 @@ fn log_transform(val: f64) -> f64 {
 /// - `elements`: 所有 plot 调用收集的元素
 /// - `xlim`: 用户显式设置的 X 范围（None 表示自动计算）
 /// - `ylim`: 用户显式设置的 Y 范围（None 表示自动计算）
-/// - `xlog`/`ylog`: 是否对数刻度
+/// - `xscale`/`yscale`: 轴尺度（P0-14 AxisScale——linear/log/symlog；
+///   仅 log 禁用 0 基线粘附——symlog 可表示 0）
 /// - `x_margin`/`y_margin`: 自动缩放边距（数据范围占比；P0-13，2026-12-05——
 ///   原硬编码 0.05/0.10，现由 Axes.margins 注入；负值向内收缩）
 ///
@@ -36,8 +29,8 @@ pub fn compute_bounds(
     elements: &[PlotElement],
     xlim: Option<(f64, f64)>,
     ylim: Option<(f64, f64)>,
-    xlog: bool,
-    ylog: bool,
+    xscale: AxisScale,
+    yscale: AxisScale,
     x_margin: f64,
     y_margin: f64,
 ) -> ((f64, f64), (f64, f64)) {
@@ -51,9 +44,16 @@ pub fn compute_bounds(
     let mut x_sticky_min = false;
     // imshow：图像应紧贴坐标轴，四周不留 5% 空白（与 matplotlib 一致）。
     let mut tight_image = false;
+    // 延迟回退标志（第二批 2026-12-05）：HLine/VLine/HSpan/VSpan 只约束
+    // 单轴；另一轴若无任何元素给出范围则回退 [-1,1]——原逐元素即时回退
+    // 有顺序依赖（参考线先行设 [-1,1] 后，后续线段端点只能单侧扩展），
+    // 改为循环后统一判定。
+    let mut x_fb_requested = false;
+    let mut y_fb_requested = false;
 
-    let tx = |v: f64| if xlog { log_transform(v) } else { v };
-    let ty = |v: f64| if ylog { log_transform(v) } else { v };
+    // P0-14：统一尺度变换（linear 恒等/log10/symlog 分段连续——AxisScale::forward）
+    let tx = |v: f64| xscale.forward(v);
+    let ty = |v: f64| yscale.forward(v);
 
     for el in elements {
         match el {
@@ -121,7 +121,7 @@ pub fn compute_bounds(
                         y_max = tv;
                     }
                 }
-                if !ylog && y_min > 0.0 {
+                if !matches!(yscale, AxisScale::Log { .. }) && y_min > 0.0 {
                     y_min = 0.0;
                     y_sticky_min = true;
                 }
@@ -154,7 +154,7 @@ pub fn compute_bounds(
                         x_max = last_w;
                     }
                 }
-                if !xlog && x_min > 0.0 {
+                if !matches!(xscale, AxisScale::Log { .. }) && x_min > 0.0 {
                     x_min = 0.0;
                     x_sticky_min = true;
                 }
@@ -207,11 +207,11 @@ pub fn compute_bounds(
                 // 计数轴基线粘附 0（数值全为正时，计数轴从 0 起始、下方不留白）：
                 // 竖直方向作用于 y 轴，水平方向作用于 x 轴。
                 if is_horizontal {
-                    if !xlog && x_min >= 0.0 {
+                    if !matches!(xscale, AxisScale::Log { .. }) && x_min >= 0.0 {
                         x_min = 0.0;
                         x_sticky_min = true;
                     }
-                } else if !ylog && y_min >= 0.0 {
+                } else if !matches!(yscale, AxisScale::Log { .. }) && y_min >= 0.0 {
                     y_min = 0.0;
                     y_sticky_min = true;
                 }
@@ -291,11 +291,12 @@ pub fn compute_bounds(
                     y_max = tvy;
                 }
             }
-            PlotElement::HLine { y, .. } => {
-                if x_min == f64::INFINITY {
-                    x_min = -1.0;
-                    x_max = 1.0;
-                }
+            PlotElement::HLine {
+                y,
+                x_min: seg_x0,
+                x_max: seg_x1,
+                ..
+            } => {
                 let tvy = ty(*y);
                 if tvy > f64::NEG_INFINITY && tvy < y_min {
                     y_min = tvy;
@@ -303,18 +304,82 @@ pub fn compute_bounds(
                 if tvy > y_max {
                     y_max = tvy;
                 }
-            }
-            PlotElement::VLine { x, .. } => {
-                if y_min == f64::INFINITY {
-                    y_min = -1.0;
-                    y_max = 1.0;
+                // mpl：线段端点参与 autoscale（LineCollection datalim 更新）；
+                // axhline（无端点）不参与 x 范围
+                let mut seg_touched = false;
+                if let Some(x0) = seg_x0 {
+                    let tvx = tx(*x0);
+                    if tvx.is_finite() {
+                        seg_touched = true;
+                        if tvx < x_min {
+                            x_min = tvx;
+                        }
+                        if tvx > x_max {
+                            x_max = tvx;
+                        }
+                    }
                 }
+                if let Some(x1) = seg_x1 {
+                    let tvx = tx(*x1);
+                    if tvx.is_finite() {
+                        seg_touched = true;
+                        if tvx < x_min {
+                            x_min = tvx;
+                        }
+                        if tvx > x_max {
+                            x_max = tvx;
+                        }
+                    }
+                }
+                // axhline（无端点）/log 掩码端点：x 无信息 → 延迟回退标志
+                //（循环后统一判定，避免顺序依赖污染）
+                if !seg_touched {
+                    x_fb_requested = true;
+                }
+            }
+            PlotElement::VLine {
+                x,
+                y_min: seg_y0,
+                y_max: seg_y1,
+                ..
+            } => {
                 let tvx = tx(*x);
                 if tvx > f64::NEG_INFINITY && tvx < x_min {
                     x_min = tvx;
                 }
                 if tvx > x_max {
                     x_max = tvx;
+                }
+                // mpl：线段端点参与 autoscale（对称 HLine）；axvline（无端点）
+                // 不参与 y 范围
+                let mut seg_touched = false;
+                if let Some(y0) = seg_y0 {
+                    let tvy = ty(*y0);
+                    if tvy.is_finite() {
+                        seg_touched = true;
+                        if tvy < y_min {
+                            y_min = tvy;
+                        }
+                        if tvy > y_max {
+                            y_max = tvy;
+                        }
+                    }
+                }
+                if let Some(y1) = seg_y1 {
+                    let tvy = ty(*y1);
+                    if tvy.is_finite() {
+                        seg_touched = true;
+                        if tvy < y_min {
+                            y_min = tvy;
+                        }
+                        if tvy > y_max {
+                            y_max = tvy;
+                        }
+                    }
+                }
+                // axvline（无端点）/log 掩码端点：y 无信息 → 延迟回退标志
+                if !seg_touched {
+                    y_fb_requested = true;
                 }
             }
             PlotElement::Pie { .. } => {
@@ -478,7 +543,7 @@ pub fn compute_bounds(
                         y_max = tv;
                     }
                 }
-                if !ylog && y_min > 0.0 {
+                if !matches!(yscale, AxisScale::Log { .. }) && y_min > 0.0 {
                     y_min = 0.0;
                 }
             }
@@ -514,10 +579,10 @@ pub fn compute_bounds(
                         }
                     }
                 }
-                if !ylog && y_min > 0.0 {
+                if !matches!(yscale, AxisScale::Log { .. }) && y_min > 0.0 {
                     y_min = 0.0;
                 }
-                if !xlog && x_min > 0.0 {
+                if !matches!(xscale, AxisScale::Log { .. }) && x_min > 0.0 {
                     x_min = 0.0;
                 }
                 let n = data.len() as f64;
@@ -596,10 +661,8 @@ pub fn compute_bounds(
                 if tv1.max(tv2) > y_max {
                     y_max = tv1.max(tv2);
                 }
-                if x_min == f64::INFINITY {
-                    x_min = -1.0;
-                    x_max = 1.0;
-                }
+                // HSpan 不约束 x → 延迟回退标志（同 HLine/VLine 机制）
+                x_fb_requested = true;
             }
             PlotElement::VSpan { x1, x2, .. } => {
                 let tv1 = tx(*x1);
@@ -610,17 +673,50 @@ pub fn compute_bounds(
                 if tv1.max(tv2) > x_max {
                     x_max = tv1.max(tv2);
                 }
-                if y_min == f64::INFINITY {
-                    y_min = -1.0;
-                    y_max = 1.0;
-                }
+                // VSpan 不约束 y → 延迟回退标志（同 HLine/VLine 机制）
+                y_fb_requested = true;
             }
             PlotElement::AxLine { xy1, xy2, .. } => {
+                // mpl：datalim 仅贡献用户给定点——slope 形式只贡献 xy1
+                // （`datalim = [xy1] if xy2 is None else [xy1, xy2]`，
+                // _axes.py axline 原文）；合成方向点不参与
                 let (xv1, yv1) = *xy1;
-                let (xv2, yv2) = *xy2;
-                for (xv, yv) in [(xv1, yv1), (xv2, yv2)] {
-                    let tvx = tx(xv);
-                    let tvy = ty(yv);
+                let tvx = tx(xv1);
+                if tvx > f64::NEG_INFINITY && tvx < x_min {
+                    x_min = tvx;
+                }
+                if tvx > x_max {
+                    x_max = tvx;
+                }
+                let tvy = ty(yv1);
+                if tvy > f64::NEG_INFINITY && tvy < y_min {
+                    y_min = tvy;
+                }
+                if tvy > y_max {
+                    y_max = tvy;
+                }
+                if let Some((xv2, yv2)) = *xy2 {
+                    let tvx2 = tx(xv2);
+                    if tvx2 > f64::NEG_INFINITY && tvx2 < x_min {
+                        x_min = tvx2;
+                    }
+                    if tvx2 > x_max {
+                        x_max = tvx2;
+                    }
+                    let tvy2 = ty(yv2);
+                    if tvy2 > f64::NEG_INFINITY && tvy2 < y_min {
+                        y_min = tvy2;
+                    }
+                    if tvy2 > y_max {
+                        y_max = tvy2;
+                    }
+                }
+            }
+            PlotElement::Patch { vertices, .. } => {
+                // 数据 Patch 顶点参与自动范围（mpl：data 坐标补丁撑开 limits）
+                for &(vx, vy) in vertices {
+                    let tvx = tx(vx);
+                    let tvy = ty(vy);
                     if tvx > f64::NEG_INFINITY && tvx < x_min {
                         x_min = tvx;
                     }
@@ -658,6 +754,19 @@ pub fn compute_bounds(
         }
     }
 
+    // 延迟回退一级：参考线/参考带元素（axhline/axvline/HSpan/VSpan）不
+    // 约束的轴，若无任何元素给出范围则回退 [-1,1]（数值与原逐元素即时
+    // 回退一致；时序改到循环后，消除顺序依赖——axhline + hlines(5,8)
+    // 原会错得 [-1,8]，现为 [5,8]）。
+    if x_min == f64::INFINITY && x_fb_requested {
+        x_min = -1.0;
+        x_max = 1.0;
+    }
+    if y_min == f64::INFINITY && y_fb_requested {
+        y_min = -1.0;
+        y_max = 1.0;
+    }
+    // 延迟回退二级：空 axes → [-2,2]（既有行为）
     if x_min == f64::INFINITY {
         x_min = -2.0;
         x_max = 2.0;

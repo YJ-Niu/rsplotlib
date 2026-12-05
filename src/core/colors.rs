@@ -277,12 +277,22 @@ pub fn parse_bg_color(name: &str) -> RGBColor {
     RGBColor(255, 255, 255)
 }
 
-/// 预计算默认颜色，0 分配
+/// 预计算默认颜色，0 分配。
+/// P0-7（2026-12-05）：axes.prop_cycle override（style.use 推入注册表）——
+/// 按列表长度循环；单条目解析失败 → 回退该槽默认色。
 pub fn default_color(idx: usize) -> RgbColor {
+    if let Some(list) = crate::utils::style::style_override_color_list("axes.prop_cycle")
+        && let Ok(rgb) = parse_color(&list[idx % list.len()], 0)
+    {
+        return rgb;
+    }
     DEFAULT_COLOR_VALUES[idx % DEFAULT_COLOR_VALUES.len()]
 }
 
 pub fn default_color_str(idx: usize) -> String {
+    if let Some(list) = crate::utils::style::style_override_color_list("axes.prop_cycle") {
+        return list[idx % list.len()].clone();
+    }
     DEFAULT_COLORS[idx % DEFAULT_COLORS.len()].to_string()
 }
 
