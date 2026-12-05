@@ -823,3 +823,26 @@ __all__ = [
     # 类
     'Figure', 'Axes',
 ]
+
+
+# ==================== 双轨统一（quick win 3，2026-12-05） ====================
+# 历史原因：本模块是旧版薄封装，与 pyplot 并存形成双轨分叉——顶层
+# rsplotlib.plot 不支持 fmt、hlines/vlines 位置参数签名损坏（必 TypeError）、
+# scatter 默认值与 pyplot 矛盾等（详见 docs/API_GAP_ANALYSIS.md P0-1/P0-2）。
+# 这里把 pyplot 已实现的顶层导出直接重绑定到 pyplot 实现，使 rsplotlib.*
+# 与 rsplotlib.pyplot.* 行为完全一致；pyplot 未覆盖的函数（use / Figure /
+# Axes 等）保留本模块实现。重绑定在本模块命名空间生效，`from
+# rsplotlib.core.api import plot` 同样拿到统一后的实现。
+
+def _rebind_to_pyplot():
+    from .. import pyplot as _pyplot
+    rebound = []
+    for _name in __all__:
+        _impl = getattr(_pyplot, _name, None)
+        if callable(_impl) and _impl is not globals().get(_name):
+            globals()[_name] = _impl
+            rebound.append(_name)
+    return rebound
+
+
+_REBOUND_TO_PYLOT = _rebind_to_pyplot()

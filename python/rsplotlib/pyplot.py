@@ -5,6 +5,8 @@
 """
 
 import math
+import warnings
+
 from . import rsplotlib as _rsplotlib
 from .figure._defaults import DEFAULT_FIGSIZE
 # ============ 样式接口 ============
@@ -1826,9 +1828,12 @@ def annotate(text, xy, xytext=None, fontsize=None, color='black', arrowprops=Non
 
 
 def hlines(y, xmin=None, xmax=None, **kwargs):
-    """在指定 y 位置绘制多条水平线段。
+    """在指定 y 位置绘制多条水平线。
 
     由 Rust 层批量实现, 避免 Python 级 for 循环。
+
+    注意: 暂不支持 matplotlib 的线段裁剪语义 (hlines(x, y1, y2))；
+    提供 xmin/xmax 时会告警并忽略（绘制整幅水平线）。
 
     Args:
         y: 单个 y 值 或 多个 y 值的列表
@@ -1837,6 +1842,11 @@ def hlines(y, xmin=None, xmax=None, **kwargs):
         linewidth: 线宽
         **kwargs: 其他关键字参数
     """
+    if xmin is not None or xmax is not None:
+        warnings.warn(
+            "hlines: 后端暂不支持线段裁剪，xmin/xmax 被忽略（绘制整幅水平线）",
+            stacklevel=2,
+        )
     y_arr = _to_list(y) if isinstance(y, (list, tuple)) or hasattr(y, 'tolist') else [y]
     ax = _get_axes()
     if ax is not None and hasattr(ax, 'hlines'):
@@ -1846,7 +1856,10 @@ def hlines(y, xmin=None, xmax=None, **kwargs):
 
 
 def vlines(x, ymin=None, ymax=None, **kwargs):
-    """在指定 x 位置绘制多条垂直线段 (Rust 层批量实现)。
+    """在指定 x 位置绘制多条垂直线 (Rust 层批量实现)。
+
+    注意: 暂不支持 matplotlib 的线段裁剪语义 (vlines(x, y1, y2))；
+    提供 ymin/ymax 时会告警并忽略（绘制整幅垂直线）。
 
     Args:
         x: 单个 x 值 或 多个 x 值的列表
@@ -1855,6 +1868,11 @@ def vlines(x, ymin=None, ymax=None, **kwargs):
         linewidth: 线宽
         **kwargs: 其他关键字参数
     """
+    if ymin is not None or ymax is not None:
+        warnings.warn(
+            "vlines: 后端暂不支持线段裁剪，ymin/ymax 被忽略（绘制整幅垂直线）",
+            stacklevel=2,
+        )
     x_arr = _to_list(x) if isinstance(x, (list, tuple)) or hasattr(x, 'tolist') else [x]
     ax = _get_axes()
     if ax is not None and hasattr(ax, 'vlines'):
@@ -2000,10 +2018,15 @@ _LOC_MAP = {
 }
 
 
-def legend(loc='best', **kwargs):
+def legend(*args, **kwargs):
     """显示图例 (需要 plot 时设置 label 参数)。
 
     Args:
+        *args: matplotlib 兼容位置形式——legend(handles, labels)、legend(handles)、
+               legend(labels) 或 legend(loc)
+        handles: 显式图例句柄（如 plot 返回的对象）；与 labels 联用时构建显式
+                 图例条目，替代自动收集
+        labels: 图例文本列表
         loc: 图例位置 ('best', 'upper right', 'upper left', 'lower left',
               'lower right', 'upper center', 'lower center',
               'center left', 'center right', 'center')，也支持整数 0-10
@@ -2034,8 +2057,35 @@ def legend(loc='best', **kwargs):
         >>> plt.legend(labelcolor='white', facecolor='black')  # 暗色主题
         >>> plt.legend(ncol=2, columnspacing=1.5)  # 两列，缩小列间距
     """
+    handles = kwargs.pop('handles', None)
+    labels = kwargs.pop('labels', None)
+    loc = kwargs.pop('loc', 'best')
+    # matplotlib 兼容位置形式（与 Axes.legend 补丁层同一套判定逻辑）
+    if len(args) == 2:
+        handles, labels = args[0], args[1]
+    elif len(args) == 1:
+        arg0 = args[0]
+        if isinstance(arg0, (str, int)):
+            loc = arg0
+        else:
+            try:
+                seq = list(arg0)
+            except TypeError:
+                seq = [arg0]
+            if seq and all(hasattr(item, 'get_color') for item in seq):
+                handles = arg0
+            else:
+                labels = arg0
+    if handles is not None and labels is None:
+        # mpl 兼容：仅给 handles 时使用默认标签
+        try:
+            labels = [f"handle_{i}" for i in range(len(handles))]
+        except TypeError:
+            labels = None
     if isinstance(loc, int):
         loc = _LOC_MAP.get(loc, 'best')
+    if not isinstance(loc, str):
+        loc = 'best'
     facecolor, framealpha, edgecolor, fontsize = _legend_frame_kwargs(kwargs)
     ncol = kwargs.get('ncol')
     frameon = kwargs.get('frameon')
@@ -2048,6 +2098,41 @@ def legend(loc='best', **kwargs):
     handlelength = kwargs.get('handlelength')
     handletextpad = kwargs.get('handletextpad')
     columnspacing = kwargs.get('columnspacing')
+    if handles is not None and labels is not None:
+        # 显式 handles+labels：上提 Axes.legend 补丁层逻辑到模块级（quick win 2，2026-12-05）
+        ax = _get_axes()
+        if ax is None:
+            raise RuntimeError("No axes on this figure — call plot/subplots first")
+        entries = []
+        for h, lbl in zip(handles, _to_list(labels)):
+            getc = getattr(h, 'get_color', None)
+            color = getc() if getc is not None else None
+            getls = getattr(h, 'get_linestyle', None)
+            ls = getls() if getls is not None else None
+            getlw = getattr(h, 'get_linewidth', None)
+            lw = getlw() if getlw is not None else None
+            getm = getattr(h, 'get_marker', None)
+            marker = getm() if getm is not None else None
+            color = color if isinstance(color, str) else 'C0'
+            ls = ls if (isinstance(ls, str) and ls.strip()) else '-'
+            lw = 1.5 if lw is None else float(lw)
+            if not (isinstance(marker, str) and marker.strip() not in ('', 'none')):
+                marker = None
+            entries.append((_render_mathtext(str(lbl)), color, ls, marker, lw, 1.0))
+        if ncol is not None:
+            warnings.warn(
+                "legend: handles+labels 显式路径暂不支持 ncol，已忽略",
+                stacklevel=2,
+            )
+        # 关键字传参匹配 Rust set_legend_entries 签名（16 参、无 ncol；
+        # 此前按位置传 17 参越界必 TypeError，2026-12-05 修复）
+        return ax.set_legend_entries(
+            entries, loc=loc, facecolor=facecolor, framealpha=framealpha,
+            edgecolor=edgecolor, fontsize=fontsize, frameon=frameon, shadow=shadow,
+            title=title, title_fontsize=title_fontsize, labelcolor=labelcolor,
+            borderpad=borderpad, labelspacing=labelspacing,
+            handlelength=handlelength, handletextpad=handletextpad,
+            columnspacing=columnspacing)
     return _rsplotlib.legend(loc, facecolor, framealpha, edgecolor, fontsize, ncol,
                              frameon, shadow, title, title_fontsize, labelcolor,
                              borderpad, labelspacing, handlelength, handletextpad,
@@ -2392,6 +2477,24 @@ def subplots(nrows=1, ncols=1, figsize=None, dpi=None, squeeze=True, **kwargs):
     if squeeze and ncols == 1:
         return fig, _AxesArray(flat, (nrows,))
     return fig, _AxesArray(flat, (nrows, ncols))
+
+
+def polar(*args, **kwargs):
+    """极坐标绘图：兼容 matplotlib.pyplot.polar。
+
+    创建极坐标子图（projection='polar'）并在其上绘图，支持 fmt 格式串。
+
+    用法:
+        plt.polar(theta, r)
+        plt.polar(theta, r, 'o--')
+        plt.polar(theta, r, label='response')
+
+    Returns:
+        None（与 matplotlib 一致；图可用 plt.gcf() 获取）。
+    """
+    subplots(subplot_kw={'projection': 'polar'})
+    plot(*args, **kwargs)
+    return None
 
 
 def _mosaic_track_edges(n, ratios, space):
@@ -3452,10 +3555,21 @@ def _patch_axes():
                 if not (isinstance(marker, str) and marker.strip() not in ('', 'none')):
                     marker = None
                 entries.append((_render_mathtext(str(lbl)), color, ls, marker, lw, 1.0))
+            if ncol is not None:
+                warnings.warn(
+                    "legend: handles+labels 显式路径暂不支持 ncol，已忽略",
+                    stacklevel=2,
+                )
+            # 关键字传参匹配 Rust set_legend_entries 签名（16 参、无 ncol；
+            # 此前按位置传 17 参越界必 TypeError——Axes 级 handles 路径的既有
+            # bug，与模块级 legend 同批修复，2026-12-05）
             return self.set_legend_entries(
-                entries, loc, facecolor, framealpha, edgecolor, fontsize,
-                ncol, frameon, shadow, title, title_fontsize, labelcolor,
-                borderpad, labelspacing, handlelength, handletextpad, columnspacing)
+                entries, loc=loc, facecolor=facecolor, framealpha=framealpha,
+                edgecolor=edgecolor, fontsize=fontsize, frameon=frameon, shadow=shadow,
+                title=title, title_fontsize=title_fontsize, labelcolor=labelcolor,
+                borderpad=borderpad, labelspacing=labelspacing,
+                handlelength=handlelength, handletextpad=handletextpad,
+                columnspacing=columnspacing)
         return _orig_legend(self, loc, facecolor, framealpha, edgecolor, fontsize, ncol,
                            frameon, shadow, title, title_fontsize, labelcolor,
                            borderpad, labelspacing, handlelength, handletextpad,
@@ -3876,6 +3990,13 @@ def _patch_axes():
             arrowstyle = patch.arrowstyle
             if arrowstyle and arrowstyle != '-':
                 self.annotate('', xy=(x2, y2), xytext=(x1, y1), arrowprops=dict(color=color, arrowstyle=arrowstyle, linewidth=linewidth))
+        else:
+            # 停止静默丢弃（quick win 12，2026-12-05）：未知补丁类型必须显式报错
+            raise NotImplementedError(
+                f"add_patch 暂不支持 {type(patch).__name__}"
+                "（当前仅支持 FancyArrowPatch；Rectangle/Polygon/Circle 等数据 "
+                "Patch 类族在补齐计划中，见 docs/API_GAP_ANALYSIS.md P0-12）"
+            )
 
     _rs.Axes.add_patch = _add_patch
 
