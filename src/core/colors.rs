@@ -215,6 +215,43 @@ pub fn parse_color(name: &str, color_idx: usize) -> PyResult<RgbColor> {
     Ok(default_color(color_idx))
 }
 
+/// matplotlib colors.to_rgba 兼容的严格颜色解析（P0-5，2026-12-05）。
+///
+/// 支持：#RRGGBB、C0-C9 循环记号、命名颜色（140 CSS 色 + 单字母缩写，大小写不敏感）。
+/// 未知颜色抛 ValueError——与渲染路径的 parse_color 不同，不回退默认色：
+/// 颜色转换失败必须显式，杜绝静默错色（审计报告 P0-5）。
+/// 返回 (r, g, b, a) 浮点（0-1）；后端暂不支持逐色 alpha，a 恒为 1.0。
+#[pyfunction]
+pub fn color_to_rgba(color: &str) -> PyResult<(f64, f64, f64, f64)> {
+    let trimmed = color.trim();
+    let rgb = if trimmed.starts_with('#') {
+        parse_hex(trimmed)?
+    } else if let Some(rest) = trimmed.strip_prefix('C')
+        && !rest.is_empty()
+        && rest.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(n) = rest.parse::<usize>()
+    {
+        default_color(n)
+    } else if let Some(c) = named_color(trimmed) {
+        c
+    } else if trimmed.bytes().any(|b| b.is_ascii_uppercase())
+        && let Some(c) = named_color(&trimmed.to_lowercase())
+    {
+        c
+    } else {
+        return Err(PyValueError::new_err(format!(
+            "Cannot convert color {:?} to RGBA (支持 #RRGGBB、C0-C9、命名颜色)",
+            color
+        )));
+    };
+    Ok((
+        rgb.0 as f64 / 255.0,
+        rgb.1 as f64 / 255.0,
+        rgb.2 as f64 / 255.0,
+        1.0,
+    ))
+}
+
 /// 预计算默认颜色，0 分配
 pub fn default_color(idx: usize) -> RgbColor {
     DEFAULT_COLOR_VALUES[idx % DEFAULT_COLOR_VALUES.len()]
