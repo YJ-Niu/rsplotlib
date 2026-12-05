@@ -49,6 +49,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_axline_slope.py` | axline mpl 签名回归（第二批：恰一校验/非线性 TypeError/datalim 语义/同几何同输出无限延伸） |
 | `test_axes_clear_labels.py` | cla/clear + get_xlabel/get_ylabel 回归（第二批：mpl __clear 重置范围/别名等价/axis_off 状态跨 clear 保留/标签往返） |
 | `test_style_use.py` | P0-7 style.use 实实现回归（rcParams/注册表双写/累积语义/逐样式渲染 8 种/单键隔离字节差异/context 恢复/告警与报错路径） |
+| `test_axis_methods.py` | Axis OO 方法补齐回归（第三批：scale/view_interval/inverted/label_text fontdict/minor_formatter 往返+渲染 no-op/ticklocs 四等分+locator 优先/ticklabels 优先级镜像/set_ticks minor 报错/tick_params 子集映射+reset/渲染顺序修复字节） |
 
 ## 约定
 

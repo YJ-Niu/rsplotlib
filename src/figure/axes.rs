@@ -1262,6 +1262,10 @@ pub struct Axes {
     /// 渲染 x/y 刻度标签时调用其 format_ticks 生成标签文本
     pub xaxis_major_formatter: Option<Py<PyAny>>,
     pub yaxis_major_formatter: Option<Py<PyAny>>,
+    /// minor formatter（第三批 2026-12-05 Axis 方法补齐——set/get 往返可用；
+    /// rsplotlib 不渲染 minor 刻度标签（mpl 默认亦隐藏）→ 无渲染效果，记录）。
+    pub xaxis_minor_formatter: Option<Py<PyAny>>,
+    pub yaxis_minor_formatter: Option<Py<PyAny>>,
     pub x_axis_inverted: bool,
     pub y_axis_inverted: bool,
     /// 最近一次可映射绘制 (scatter 数值 c / imshow) 的 (cmap, vmin, vmax, norm)，
@@ -1378,6 +1382,8 @@ impl Clone for Axes {
             yaxis_minor_locator: None,
             xaxis_major_formatter: None,
             yaxis_major_formatter: None,
+            xaxis_minor_formatter: None,
+            yaxis_minor_formatter: None,
             x_axis_inverted: self.x_axis_inverted,
             y_axis_inverted: self.y_axis_inverted,
             mappable: self.mappable.clone(),
@@ -1608,6 +1614,8 @@ impl Axes {
             yaxis_minor_locator: None,
             xaxis_major_formatter: None,
             yaxis_major_formatter: None,
+            xaxis_minor_formatter: None,
+            yaxis_minor_formatter: None,
             x_axis_inverted: false,
             y_axis_inverted: false,
             mappable: None,
@@ -4700,6 +4708,15 @@ impl Axes {
                         (Some(ticks), Some(labels)) => {
                             ticks.iter().cloned().zip(labels.iter().cloned()).collect()
                         }
+                        // 第三批（2026-12-05）：mpl 无「须先 set_xticks」顺序
+                        // 要求——labels 未配固定刻度时与自动刻度按序对齐（mpl
+                        // set_ticklabels 语义；长度不匹配 zip 截断——子集记录）。
+                        (None, Some(labels)) => ticks_info
+                            .xticks
+                            .iter()
+                            .cloned()
+                            .zip(labels.iter().cloned())
+                            .collect(),
                         _ => Vec::new(),
                     };
                 let has_xcat = !xtick_label_map.is_empty();
@@ -4718,6 +4735,13 @@ impl Axes {
                         (Some(ticks), Some(labels)) => {
                             ticks.iter().cloned().zip(labels.iter().cloned()).collect()
                         }
+                        // 顺序要求修复（与 x 轴对称，第三批）
+                        (None, Some(labels)) => ticks_info
+                            .yticks
+                            .iter()
+                            .cloned()
+                            .zip(labels.iter().cloned())
+                            .collect(),
                         _ => Vec::new(),
                     };
                 let has_ycat = !ytick_label_map.is_empty();
