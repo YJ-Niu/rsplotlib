@@ -2834,30 +2834,50 @@ def savefig(fname, **kwargs):
         - .jpg: JPEG 图像
         - .svg: 可缩放矢量图形
 
-    用法:
-        plt.savefig('figure.png')
-        plt.savefig('figure.png', dpi=300)   # 高分辨率
-        plt.savefig('figure.svg')
-
     Args:
         fname: 输出文件名 (含扩展名)
         dpi: 分辨率 (每英寸点数, 默认与创建时一致)。
              对于高清晰度出版物, 使用 300 或更高。
-        **kwargs: 其他关键字参数
+        facecolor: 仅覆盖本次保存的图形背景色（不改变 figure 持久状态）
+        bbox_inches: 'tight' → 保存前应用智能紧凑布局；None/'standard' → 原样
+        pad_inches, edgecolor, orientation, transparent: 暂未支持——显式提供时
+            会 UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
+
+    用法:
+        plt.savefig('figure.png')
+        plt.savefig('figure.png', dpi=300)   # 高分辨率
+        plt.savefig('figure.png', facecolor='white', bbox_inches='tight')
+        plt.savefig('figure.svg')
     """
-    dpi = kwargs.get('dpi')
+    dpi = kwargs.pop('dpi', None)
+    facecolor = kwargs.pop('facecolor', None)
+    bbox_inches = kwargs.pop('bbox_inches', None)
+    # 未支持参数：显式告警而非静默丢弃（P0-8，2026-12-05）
+    if kwargs.pop('pad_inches', None) is not None:
+        warnings.warn("savefig: pad_inches 暂未支持（紧凑布局引擎无 pad 参数），已忽略", stacklevel=2)
+    if kwargs.pop('edgecolor', None) is not None:
+        warnings.warn("savefig: edgecolor（figure 画布边框）暂未支持，已忽略", stacklevel=2)
+    orientation = kwargs.pop('orientation', None)
+    if orientation is not None and orientation != 'portrait':
+        warnings.warn(f"savefig: orientation={orientation!r} 暂未支持（打印页面方向），已忽略", stacklevel=2)
+    if kwargs.pop('transparent', None):
+        warnings.warn("savefig: transparent 暂未支持（PNG 输出无 alpha 通道），已忽略", stacklevel=2)
+    if bbox_inches not in (None, 'standard', 'tight'):
+        warnings.warn(f"savefig: bbox_inches={bbox_inches!r} 仅支持 'tight'/'standard'/None，已忽略", stacklevel=2)
+        bbox_inches = None
+    if kwargs:
+        warnings.warn(f"savefig: 不支持的关键字参数 {sorted(kwargs)} 已忽略", stacklevel=2)
+
     fig = _get_figure()
     if fig is not None:
-        if dpi is not None:
-            fig.savefig(fname, dpi)
-        else:
-            fig.savefig(fname)
+        if bbox_inches == 'tight':
+            fig.tight_layout()
+        fig.savefig(fname, dpi, facecolor)
         return
     # 无 Figure 时回退到模块级
-    if dpi is not None:
-        _rsplotlib.savefig(fname, dpi)
-    else:
-        _rsplotlib.savefig(fname)
+    if bbox_inches == 'tight':
+        _rsplotlib.tight_layout()
+    _rsplotlib.savefig(fname, dpi, facecolor)
 
 
 def show(**kwargs):

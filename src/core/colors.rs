@@ -252,6 +252,31 @@ pub fn color_to_rgba(color: &str) -> PyResult<(f64, f64, f64, f64)> {
     ))
 }
 
+/// 背景色解析：#RRGGBB 与命名颜色（大小写不敏感）；其余一律回退白色。
+/// 供 Figure facecolor 专用（P0-8，2026-12-05）——渲染路径对不可识别的
+/// 背景色不应回退循环色（那会是突兀的大色块），白色是最安全的默认。
+pub fn parse_bg_color(name: &str) -> RGBColor {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return RGBColor(255, 255, 255);
+    }
+    if trimmed.starts_with('#') {
+        return match parse_hex(trimmed) {
+            Ok(c) => RGBColor(c.0, c.1, c.2),
+            Err(_) => RGBColor(255, 255, 255),
+        };
+    }
+    if let Some(c) = named_color(trimmed) {
+        return RGBColor(c.0, c.1, c.2);
+    }
+    if trimmed.bytes().any(|b| b.is_ascii_uppercase())
+        && let Some(c) = named_color(&trimmed.to_lowercase())
+    {
+        return RGBColor(c.0, c.1, c.2);
+    }
+    RGBColor(255, 255, 255)
+}
+
 /// 预计算默认颜色，0 分配
 pub fn default_color(idx: usize) -> RgbColor {
     DEFAULT_COLOR_VALUES[idx % DEFAULT_COLOR_VALUES.len()]
