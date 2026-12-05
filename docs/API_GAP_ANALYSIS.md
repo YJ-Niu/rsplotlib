@@ -8,7 +8,7 @@
 
 ## 落地状态更新（2026-12-05，审计后实施）
 
-Quick Win 与决策项 D1-D5 已全部落地；P0 关闭 12 项（其中 P0-8 为部分实现，架构受限项见各行与「新发现」）。测试套件 11 → **183 项**（testing/，CI main 分支构建 wheel 后自动运行；第二批 +46 项：semilogx 族 16 / hlines-vlines 线段 15 / axline 8 / cla-clear+标签 7）；debug/ 17 个脚本分诊，3 个迁移为正式回归。性能基线与脚手架见 `benchmarks/`。提交链见 dev branch git log；#18-#27 与第二批（semilogx 族 mpl 语义 + log base、hlines/vlines 线段语义、axline slope + 无限延伸、cla/clear + get_xlabel/get_ylabel、pyo3 0.30 弃用属性迁移）工作包按用户指示暂缓提交（内容见下表与「新发现」）。
+Quick Win 与决策项 D1-D5 已全部落地；**P0 关闭 13 项——P0-7 style.use 已实实现（最后未关闭 P0；其中 P0-8 为部分实现，架构受限项见各行与「新发现」）**。测试套件 11 → **213 项**（testing/，CI main 分支构建 wheel 后自动运行；第二批 +76 项：semilogx 族 16 / hlines-vlines 线段 15 / axline 8 / cla-clear+标签 7 / style.use 30）；debug/ 17 个脚本分诊，3 个迁移为正式回归。性能基线与脚手架见 `benchmarks/`。提交链见 dev branch git log；#18-#27 与第二批（semilogx 族 mpl 语义 + log base、hlines/vlines 线段语义、axline slope + 无限延伸、cla/clear + get_xlabel/get_ylabel、P0-7 style.use、pyo3 0.30 弃用属性迁移）工作包按用户指示暂缓提交（内容见下表与「新发现」）。
 
 ### 已关闭项
 
