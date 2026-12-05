@@ -78,6 +78,52 @@ fn push_svg_dash_inject(color_hex: String, x0: i32, y0: i32, dasharray: String) 
     SVG_DASH_INJECTS.with(|c| c.borrow_mut().push((color_hex, x0, y0, dasharray)));
 }
 
+/// 无限长直线（方向 P1→P2）裁剪到图表矩形 [rx0,rx1]×[ry0,ry1]
+/// （Liang-Barsky 参数裁剪，t ∈ (-∞,+∞)；mpl axline "infinitely long
+/// straight line" 渲染原语）。返回裁剪后的两端点；平行边界且完全在外、
+/// 或退化点（无方向）→ None（不绘制）。
+fn clip_infinite_line_to_rect(
+    p1: (f64, f64),
+    p2: (f64, f64),
+    rect: (f64, f64, f64, f64),
+) -> Option<((f64, f64), (f64, f64))> {
+    let (x1, y1) = p1;
+    let (dx, dy) = (p2.0 - x1, p2.1 - y1);
+    if dx == 0.0 && dy == 0.0 {
+        return None; // 退化点：无方向，不绘制
+    }
+    let (rx0, rx1, ry0, ry1) = rect;
+    let mut t0 = f64::NEG_INFINITY;
+    let mut t1 = f64::INFINITY;
+    // 四条边界约束 p*t <= q：x>=rx0 / x<=rx1 / y>=ry0 / y<=ry1
+    let constraints = [
+        (-dx, x1 - rx0),
+        (dx, rx1 - x1),
+        (-dy, y1 - ry0),
+        (dy, ry1 - y1),
+    ];
+    for (p, q) in constraints {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None; // 平行于边界且完全在外 → 与矩形无交
+            }
+        } else {
+            let t = q / p;
+            if p < 0.0 {
+                if t > t0 {
+                    t0 = t;
+                }
+            } else if t < t1 {
+                t1 = t;
+            }
+            if t0 > t1 {
+                return None;
+            }
+        }
+    }
+    Some(((x1 + t0 * dx, y1 + t0 * dy), (x1 + t1 * dx, y1 + t1 * dy)))
+}
+
 /// 绘制单条线段（用于 axhline/axvline/stem 等）
 pub fn draw_single_line<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
@@ -498,6 +544,7 @@ fn draw_thick_polyline_aa<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    alpha: f64,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -655,7 +702,8 @@ where
         if draw_res.is_err() {
             continue;
         }
-        let cov = (cov_reach_f - d).clamp(0.0, 1.0);
+        // P0-10：coverage × 线 alpha——AA 边缘与线透明度同一次乘法合成（alpha=1 即原行为）
+        let cov = (cov_reach_f - d).clamp(0.0, 1.0) * (alpha as f32);
         if cov > 0.0 {
             let xx = (idx % pw_u) as i32;
             let yy = (idx / pw_u) as i32;
@@ -1019,6 +1067,7 @@ fn render_polyline<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    alpha: f64,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1037,8 +1086,11 @@ where
             x_max,
             y_min,
             y_max,
+            alpha,
         )
     } else {
+        // SVG 分支忽略线 alpha：plotters SVG 无 stroke-opacity 通道
+        //（子集限制，P0-10——位图路径完整支持 alpha）。
         let sw = width_px.round().max(1.0) as u32;
         let style_native: ShapeStyle = rgb.stroke_width(sw);
         chart
@@ -1401,7 +1453,7 @@ where
 /// - `elements`: 所有 plot 调用收集的元素
 /// - `layer`: 当前绘制的网格分层（BelowGrid/AboveGrid）
 /// - `font_scale`: 字体缩放系数
-/// - `xlog`, `ylog`: 是否对数刻度
+/// - `xscale`, `yscale`: 轴尺度（P0-14 AxisScale——linear/log/symlog）
 /// - `x_min`, `x_max`, `y_min`, `y_max`: 数据范围
 #[allow(clippy::too_many_arguments)]
 pub fn render_elements<DB: DrawingBackend>(
@@ -1410,8 +1462,8 @@ pub fn render_elements<DB: DrawingBackend>(
     layer: GridLayer,
     font_scale: f64,
     marker_scale: f64,
-    xlog: bool,
-    ylog: bool,
+    xscale: crate::figure::scale::AxisScale,
+    yscale: crate::figure::scale::AxisScale,
     x_min: f64,
     x_max: f64,
     y_min: f64,
@@ -1421,32 +1473,18 @@ pub fn render_elements<DB: DrawingBackend>(
 where
     DB::ErrorType: 'static,
 {
-    // log 刻度坐标转换闭包
-    let tx = |v: f64| {
-        if xlog {
-            if v > 0.0 {
-                v.log10()
-            } else {
-                f64::NEG_INFINITY
-            }
-        } else {
-            v
-        }
-    };
-    let ty = |v: f64| {
-        if ylog {
-            if v > 0.0 {
-                v.log10()
-            } else {
-                f64::NEG_INFINITY
-            }
-        } else {
-            v
-        }
-    };
+    // P0-14：统一尺度变换（linear 恒等/log10/symlog 分段连续——AxisScale::forward；
+    // symlog 天然处理 0/负值，log 仍对非正值给 -inf 由下游跳过）
+    let tx = |v: f64| xscale.forward(v);
+    let ty = |v: f64| yscale.forward(v);
 
     for el in elements {
         if matches!(el, PlotElement::Text { .. }) {
+            continue;
+        }
+        // P0-3 子集：不可见 Line 不绘制（mpl Artist.set_visible；Text 在下方
+        // AboveGrid 独立 pass 渲染）
+        if matches!(el, PlotElement::Line { visible: false, .. }) {
             continue;
         }
         // matplotlib 默认 axisbelow='line'：按元素归属的网格分层跳过不属于本趟的元素。
@@ -1464,6 +1502,7 @@ where
                 linestyle,
                 marker,
                 linewidth,
+                alpha,
                 color_idx,
                 solid_capstyle,
                 markersize,
@@ -1471,6 +1510,7 @@ where
                 markeredgecolor,
                 markevery,
                 label: _,
+                visible: _, // 循环顶部预检已跳过不可见 Line，臂内无需消费
             } => {
                 let col = parse_color(color, *color_idx).unwrap_or(default_color(*color_idx));
                 let rgb = to_plotters_color(col);
@@ -1590,7 +1630,7 @@ where
                                     for dash in &dashes {
                                         render_polyline(
                                             chart, dash, &rgb, width_px, "butt", bitmap, x_min,
-                                            x_max, y_min, y_max,
+                                            x_max, y_min, y_max, *alpha,
                                         )?;
                                     }
                                 } else {
@@ -1599,7 +1639,7 @@ where
                                     // dash 相位连续、端点统一，像素形状规律一致（不再"随机"）。
                                     render_polyline(
                                         chart, points, &rgb, width_px, "butt", bitmap, x_min,
-                                        x_max, y_min, y_max,
+                                        x_max, y_min, y_max, *alpha,
                                     )?;
                                     // 记录注入信息：首点像素坐标（= plotters 写入 polyline 的整数坐标）
                                     // + stroke 颜色 hex + dasharray（图案长度序列，单位为显示像素）。
@@ -1626,6 +1666,7 @@ where
                                     x_max,
                                     y_min,
                                     y_max,
+                                    *alpha,
                                 )?;
                             }
                         }
@@ -1687,7 +1728,8 @@ where
                                 marker_size,
                                 face_rgb,
                                 edge_rgb,
-                                1.0,
+                                // P0-10：marker alpha 跟随线条（mpl：Line2D alpha 覆盖整线含标记）
+                                *alpha,
                                 0.0,
                             )
                             .map_err(|e| {
@@ -1777,7 +1819,8 @@ where
                     let size = (s_list
                         .as_ref()
                         .and_then(|s| s.get(i).cloned())
-                        .unwrap_or(100.0)
+                        // matplotlib 兼容默认：未指定 s → lines.markersize ** 2 = 36.0（D2，2026-12-05）
+                        .unwrap_or(36.0)
                         .sqrt()
                         * marker_scale
                         / 2.0)
@@ -1806,7 +1849,9 @@ where
                     let fill_style: ShapeStyle = to_plotters_color(col).filled();
                     let txv = tx(xv);
                     let th = ty(h);
-                    let y0 = if ylog {
+                    // P0-14：bar 基线——Log 轴 0 不可表示（-inf 延伸到绘图区底，裁剪）；
+                    // Linear/symlog 0 可表示 → 粘附基线 0（clamp 到可见范围）
+                    let y0 = if matches!(yscale, crate::figure::scale::AxisScale::Log { .. }) {
                         f64::NEG_INFINITY
                     } else {
                         0.0f64.max(y_min)
@@ -2150,6 +2195,8 @@ where
             }
             PlotElement::HLine {
                 y,
+                x_min: seg_x0,
+                x_max: seg_x1,
                 color,
                 linewidth,
                 color_idx,
@@ -2160,10 +2207,25 @@ where
                     continue;
                 }
                 let col = parse_color(color, *color_idx).unwrap_or(RgbColor(0, 0, 0));
-                draw_single_line(chart, x_min, tyv, x_max, tyv, col, *linewidth, font_scale)?;
+                // 端点：None = 全幅（axhline）；Some = 数据坐标 → 图表
+                // 坐标（tx 变换）；log 轴非正端点 → mask 跳过（与 rsplotlib
+                // log 语义一致；mpl 默认 nonpositive='clip' 为 clip 到轴底）
+                let (cx0, cx1) = match (seg_x0, seg_x1) {
+                    (Some(x0), Some(x1)) => {
+                        let (tx0, tx1) = (tx(*x0), tx(*x1));
+                        if !tx0.is_finite() || !tx1.is_finite() {
+                            continue;
+                        }
+                        (tx0, tx1)
+                    }
+                    _ => (x_min, x_max),
+                };
+                draw_single_line(chart, cx0, tyv, cx1, tyv, col, *linewidth, font_scale)?;
             }
             PlotElement::VLine {
                 x,
+                y_min: seg_y0,
+                y_max: seg_y1,
                 color,
                 linewidth,
                 color_idx,
@@ -2174,7 +2236,18 @@ where
                     continue;
                 }
                 let col = parse_color(color, *color_idx).unwrap_or(RgbColor(0, 0, 0));
-                draw_single_line(chart, txv, y_min, txv, y_max, col, *linewidth, font_scale)?;
+                // 端点语义同 HLine（ty 变换；None = 全幅 axvline）
+                let (cy0, cy1) = match (seg_y0, seg_y1) {
+                    (Some(y0), Some(y1)) => {
+                        let (ty0, ty1) = (ty(*y0), ty(*y1));
+                        if !ty0.is_finite() || !ty1.is_finite() {
+                            continue;
+                        }
+                        (ty0, ty1)
+                    }
+                    _ => (y_min, y_max),
+                };
+                draw_single_line(chart, txv, cy0, txv, cy1, col, *linewidth, font_scale)?;
             }
             PlotElement::HSpan {
                 y1,
@@ -2229,6 +2302,7 @@ where
             PlotElement::AxLine {
                 xy1,
                 xy2,
+                slope,
                 color,
                 linestyle,
                 linewidth,
@@ -2236,11 +2310,77 @@ where
                 let col = parse_color(color, 0).unwrap_or(RgbColor(0, 0, 0));
                 let tx1 = tx(xy1.0);
                 let ty1 = ty(xy1.1);
-                let tx2 = tx(xy2.0);
-                let ty2 = ty(xy2.1);
-                if tx1.is_finite() && ty1.is_finite() && tx2.is_finite() && ty2.is_finite() {
-                    draw_single_line(chart, tx1, ty1, tx2, ty2, col, *linewidth, font_scale)?;
-                    let _ = linestyle;
+                // 方向第二点：两点形式用给定点；slope 形式合成 (x1+1,
+                // y1+slope)——无限线几何下线上任意第二点等价（slope 入口
+                // 已校验仅线性尺度，tx/ty 为恒等，数据空间斜率=图表空间斜率）
+                let (tx2, ty2) = match (*xy2, *slope) {
+                    (Some((x, y)), _) => (tx(x), ty(y)),
+                    (None, Some(s)) => {
+                        let (px, py) = (xy1.0 + 1.0, xy1.1 + s);
+                        (tx(px), ty(py))
+                    }
+                    // 入口校验保证「恰一其一」，此臂不可达
+                    (None, None) => continue,
+                };
+                if !(tx1.is_finite() && ty1.is_finite() && tx2.is_finite() && ty2.is_finite()) {
+                    continue;
+                }
+                // mpl axline 语义：无限长直线——图表空间延伸后裁剪到绘图区
+                //（原两点有限段在数据范围宽于定义点时是偏差；"on the
+                // screen" = 变换后图表空间延伸，两点形式在非线性尺度下
+                // 与 mpl "regardless of the x and y scales" 一致）
+                let rx0 = x_min.min(x_max);
+                let rx1 = x_min.max(x_max);
+                let ry0 = y_min.min(y_max);
+                let ry1 = y_min.max(y_max);
+                if let Some(((cx0, cy0), (cx1, cy1))) =
+                    clip_infinite_line_to_rect((tx1, ty1), (tx2, ty2), (rx0, rx1, ry0, ry1))
+                {
+                    draw_single_line(chart, cx0, cy0, cx1, cy1, col, *linewidth, font_scale)?;
+                }
+                let _ = linestyle;
+            }
+            PlotElement::Patch {
+                vertices,
+                closed,
+                face,
+                edge,
+                linewidth,
+                alpha,
+            } => {
+                if vertices.len() < 2 {
+                    continue;
+                }
+                // 对数轴变换与其他元素一致；非有限顶点（如负数取 log）跳过
+                let pts: Vec<(f64, f64)> = vertices
+                    .iter()
+                    .map(|(vx, vy)| (tx(*vx), ty(*vy)))
+                    .filter(|(px, py)| px.is_finite() && py.is_finite())
+                    .collect();
+                if pts.len() < 2 {
+                    continue;
+                }
+                // 填充：plotters Polygon（与 pie 扇区填充同原语）；alpha 混合
+                if let Some(f) = face {
+                    let rgb = to_plotters_color(*f);
+                    chart
+                        .draw_series(std::iter::once(Polygon::new(
+                            pts.clone(),
+                            rgb.mix(*alpha).filled(),
+                        )))
+                        .map_err(|e| {
+                            PyRuntimeError::new_err(format!("Failed to draw patch fill: {}", e))
+                        })?;
+                }
+                // 描边：逐边 draw_single_line（收 crate RgbColor，与 AxLine 一致；闭合回起点）
+                if let Some(e) = edge {
+                    let n = pts.len();
+                    let segs = if *closed && n >= 3 { n } else { n - 1 };
+                    for i in 0..segs {
+                        let (x1, y1) = pts[i];
+                        let (x2, y2) = pts[(i + 1) % n];
+                        draw_single_line(chart, x1, y1, x2, y2, *e, *linewidth, font_scale)?;
+                    }
                 }
             }
             PlotElement::Pie {
@@ -2970,8 +3110,13 @@ where
                 dx,
                 dy,
                 bbox,
+                visible,
             } = el
             {
+                // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
+                if !*visible {
+                    continue;
+                }
                 let txv = tx(*x);
                 let tyv = ty(*y);
                 if !txv.is_finite() || !tyv.is_finite() {

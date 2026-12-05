@@ -10,8 +10,9 @@ use crate::utils::font_stack;
 use crate::utils::pyfuncs::{BASE_HSPACE, BASE_WSPACE, track_edges};
 // colors not needed directly in this module
 
-/// 默认图形尺寸（英寸），与 matplotlib 默认一致 (12.0, 9.0)
-pub const DEFAULT_FIGSIZE: (f64, f64) = (12.0, 9.0);
+/// 默认图形尺寸（英寸），与 matplotlib 默认一致：figure.figsize = 6.4 × 4.8
+/// (matplotlib-main rcsetup.py "figure.figsize"；此前误写为 12×9 且注释声称与 mpl 一致，2026-12-05 依决策 D1 修正)
+pub const DEFAULT_FIGSIZE: (f64, f64) = (6.4, 4.8);
 /// 默认 DPI
 pub const DEFAULT_DPI: f64 = 100.0;
 
@@ -41,6 +42,78 @@ pub fn get_current_figure(py: Python<'_>) -> PyResult<Bound<'_, Figure>> {
     }
 }
 
+/// figure 注册表（#21，2026-12-05，mpl figure 编号语义）：编号 → Figure 引用。
+/// 单一事实来源：所有创建路径（figure() / subplots() / _make_fig_ax 惰性创建）
+/// 都登记于此；get_fignums() 枚举、close(fig/'all'/编号) 移除。
+/// 直接 rsplotlib.Figure() 构造的图不入册（mpl 亦不支持该用法，number 恒 0）。
+pub(crate) static FIGURE_REGISTRY: Mutex<Vec<(u32, Py<Figure>)>> = Mutex::new(Vec::new());
+
+/// 图号自增计数器（单调递增、不复用已关编号——与 mpl 一致）。
+static NEXT_FIG_NUM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+/// 分配下一个自动编号。
+pub fn next_figure_number() -> u32 {
+    NEXT_FIG_NUM.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// 登记 figure；编号冲突 = 覆盖登记（支持关闭后同号重建）。
+pub fn register_figure(py: Python<'_>, number: u32, fig: &Py<Figure>) {
+    if let Ok(mut reg) = FIGURE_REGISTRY.lock() {
+        reg.retain(|(n, _)| *n != number);
+        reg.push((number, fig.clone_ref(py)));
+    }
+}
+
+/// 全部打开的图编号（升序）。
+pub fn registry_fignums() -> Vec<u32> {
+    FIGURE_REGISTRY
+        .lock()
+        .map(|reg| {
+            let mut nums: Vec<u32> = reg.iter().map(|(n, _)| *n).collect();
+            nums.sort_unstable();
+            nums
+        })
+        .unwrap_or_default()
+}
+
+/// 按编号查找已登记的 figure。
+pub fn find_registered_figure(py: Python<'_>, number: u32) -> Option<Py<Figure>> {
+    FIGURE_REGISTRY.lock().ok().and_then(|reg| {
+        reg.iter()
+            .find(|(n, _)| *n == number)
+            .map(|(_, f)| f.clone_ref(py))
+    })
+}
+
+/// 按对象身份移除（返回是否在册）。
+pub fn remove_figure(py: Python<'_>, target: &Bound<'_, Figure>) -> bool {
+    let target_ptr = target.as_ptr();
+    FIGURE_REGISTRY
+        .lock()
+        .map(|mut reg| {
+            let before = reg.len();
+            reg.retain(|(_, f)| f.bind(py).as_ptr() != target_ptr);
+            reg.len() != before
+        })
+        .unwrap_or(false)
+}
+
+/// 按编号移除并返回被移除的引用（None = 不在册）。
+pub fn remove_figure_by_number(number: u32) -> Option<Py<Figure>> {
+    FIGURE_REGISTRY.lock().ok().and_then(|mut reg| {
+        reg.iter()
+            .position(|(n, _)| *n == number)
+            .map(|idx| reg.remove(idx).1)
+    })
+}
+
+/// 清空整个注册表（close('all') 用）。
+pub fn clear_figure_registry() {
+    if let Ok(mut reg) = FIGURE_REGISTRY.lock() {
+        reg.clear();
+    }
+}
+
 #[pyclass]
 pub struct Figure {
     pub axes_list: Vec<Py<Axes>>,
@@ -55,6 +128,11 @@ pub struct Figure {
     /// 当前选中的子图下标（plt.subplot 选中后，plt.* 路由到此 axes）
     pub current_axes_index: usize,
     pub facecolor: String,
+    /// 图形编号（mpl Figure.number 兼容，#21——2026-12-05）。0 = 未入册
+    /// （直接 rsplotlib.Figure() 构造的图）。
+    /// #[pyo3(get)] 暴露为 Python 属性——mpl 的 fig.number 是属性访问而非方法调用
+    #[pyo3(get)]
+    pub number: u32,
     pub subplot_left: f64,
     pub subplot_right: f64,
     pub subplot_bottom: f64,
@@ -86,8 +164,16 @@ impl Default for Figure {
 impl Figure {
     #[new]
     pub fn new() -> Self {
-        let w = (DEFAULT_FIGSIZE.0 * DEFAULT_DPI).round() as u32;
-        let h = (DEFAULT_FIGSIZE.1 * DEFAULT_DPI).round() as u32;
+        // P0-7（2026-12-05）：样式 override 种子（figure.figsize/dpi/facecolor——
+        // style.use 推入注册表）；默认 = mpl 对齐当前值（零 override → 行为与
+        // 改动前相同）。惰性创建（_make_fig_ax）与 Python Figure() 构造都经此；
+        // pyfuncs::figure 显式路径另行解析（该函数覆写 width/height/dpi）。
+        let dpi = crate::utils::style::style_override_f64("figure.dpi").unwrap_or(DEFAULT_DPI);
+        let (fw, fh) =
+            crate::utils::style::style_override_pair("figure.figsize").unwrap_or(DEFAULT_FIGSIZE);
+        let w = (fw * dpi).round() as u32;
+        let h = (fh * dpi).round() as u32;
+        let facecolor_ov = crate::utils::style::style_override_str("figure.facecolor");
         // matplotlib 兼容的默认 subplots_adjust 边距
         // matplotlib 默认: left=0.125, right=0.9, bottom=0.11, top=0.88
         Figure {
@@ -98,10 +184,11 @@ impl Figure {
             suptitle_pad: 5.0,
             width: w,
             height: h,
-            dpi: DEFAULT_DPI,
+            dpi,       // P0-7：override 种子（局部变量已解析）
+            number: 0, // #21：0 = 未入册（直接 rsplotlib.Figure() 构造）
             axes_positions: Vec::new(),
             current_axes_index: 0,
-            facecolor: "white".to_string(),
+            facecolor: facecolor_ov.unwrap_or_else(|| "white".to_string()), // P0-7 种子
             subplot_left: 0.125,
             subplot_right: 0.9,
             subplot_bottom: 0.11,
@@ -378,9 +465,25 @@ impl Figure {
             .collect()
     }
 
-    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg\n    dpi: 可选分辨率, 默认与创建时一致"]
-    #[pyo3(signature = (filename, dpi=None))]
-    fn savefig(&self, py: Python, filename: &str, dpi: Option<f64>) -> PyResult<()> {
+    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）"]
+    #[pyo3(signature = (filename, dpi=None, facecolor=None))]
+    fn savefig(
+        &mut self,
+        py: Python,
+        filename: &str,
+        dpi: Option<f64>,
+        facecolor: Option<String>,
+    ) -> PyResult<()> {
+        // P0-8（2026-12-05）：facecolor 仅覆盖本次保存，渲染完成后恢复原值
+        let saved = facecolor.map(|new_color| std::mem::replace(&mut self.facecolor, new_color));
+        let result = self.savefig_impl(py, filename, dpi);
+        if let Some(old) = saved {
+            self.facecolor = old;
+        }
+        result
+    }
+
+    fn savefig_impl(&self, py: Python, filename: &str, dpi: Option<f64>) -> PyResult<()> {
         let used_dpi = dpi.unwrap_or(self.dpi);
         // dpi 只决定输出分辨率(清晰度)，不改变字体/线宽/布局相对图形的观感。
         // figure 自身像素尺寸 self.width×self.height = figsize×self.dpi 是「基准画布」，
@@ -738,10 +841,13 @@ impl Figure {
         let pad2 = (2.0 * ss).round() as u32;
         let title_gap = (4.0 * ss).round() as u32;
 
-        // 仅位图后端填充白色背景，避免在SVG中产生额外的背景rect，
-        // 保持与matplotlib的SVG输出一致（matplotlib SVG仅在axes区域内有白色背景）
+        // 仅位图后端填充背景，避免在SVG中产生额外的背景rect，
+        // 保持与matplotlib的SVG输出一致（matplotlib SVG仅在axes区域内有白色背景）。
+        // 背景色读取 Figure.facecolor（P0-8 修复 2026-12-05：此前硬编码 WHITE，
+        // set_facecolor 与 savefig(facecolor=) 均为静默 no-op）；不可识别回退白色。
         if fill_bg {
-            let _ = root.fill(&WHITE);
+            let bg = crate::core::colors::parse_bg_color(&self.facecolor);
+            let _ = root.fill(&bg);
         }
 
         if self.axes_list.is_empty() {
@@ -890,13 +996,8 @@ impl Figure {
                 if col + 1 < self.ncols && x_shown {
                     let xlabels: Vec<String> = crate::figure::axes_mesh::nice_ticks(x_min, x_max)
                         .iter()
-                        .map(|&v| {
-                            if ax.xscale == "log" {
-                                format!("{:.1e}", 10f64.powf(v))
-                            } else {
-                                crate::figure::axes_mesh::format_linear_tick(v)
-                            }
-                        })
+                        // P0-14：统一尺度标签格式化（linear/log/symlog）
+                        .map(|&v| crate::figure::scale::format_tick_value(&ax.xscale, v))
                         .collect();
                     max_x_half =
                         max_x_half.max(measure_max_text_width(&xlabels, tick_font_size) / 2);
@@ -1754,16 +1855,10 @@ fn y_tick_label_strings(py: Python<'_>, ax: &Axes, y_min: f64, y_max: f64) -> Ve
         })
         .or_else(|| ax.yticks_val.clone())
         .unwrap_or_else(|| crate::figure::axes_mesh::nice_ticks(y_min, y_max));
-    let ylog = ax.yscale == "log";
+    // P0-14：统一尺度标签格式化（linear/log/symlog）
     yticks
         .iter()
-        .map(|v| {
-            if ylog {
-                format!("{:.1e}", 10.0f64.powf(*v))
-            } else {
-                crate::figure::axes_mesh::format_linear_tick(*v)
-            }
-        })
+        .map(|v| crate::figure::scale::format_tick_value(&ax.yscale, *v))
         .collect()
 }
 
@@ -1826,16 +1921,10 @@ fn x_tick_label_strings(py: Python<'_>, ax: &Axes, x_min: f64, x_max: f64) -> Ve
         })
         .or_else(|| ax.xticks_val.clone())
         .unwrap_or_else(|| crate::figure::axes_mesh::nice_ticks(x_min, x_max));
-    let xlog = ax.xscale == "log";
+    // P0-14：统一尺度标签格式化（linear/log/symlog）
     xticks
         .iter()
-        .map(|v| {
-            if xlog {
-                format!("{:.1e}", 10.0f64.powf(*v))
-            } else {
-                crate::figure::axes_mesh::format_linear_tick(*v)
-            }
-        })
+        .map(|v| crate::figure::scale::format_tick_value(&ax.xscale, *v))
         .collect()
 }
 

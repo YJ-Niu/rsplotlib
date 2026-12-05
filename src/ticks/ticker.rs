@@ -8,7 +8,7 @@ use pyo3::prelude::*;
 // ==================== 定位器 ====================
 
 /// MultipleLocator - 倍数定位器，刻度位置是基数的整数倍
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct MultipleLocator {
     pub base: f64,
@@ -43,7 +43,7 @@ impl MultipleLocator {
 }
 
 /// MaxNLocator - 最大数量定位器，最多 nbins+1 个刻度
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct MaxNLocator {
     pub nbins: i32,
@@ -117,7 +117,7 @@ impl MaxNLocator {
 }
 
 /// AutoMinorLocator - 自动次要刻度定位器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct AutoMinorLocator {
     pub n: i32,
@@ -152,7 +152,7 @@ impl AutoMinorLocator {
 }
 
 /// FixedLocator - 固定位置定位器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct FixedLocator {
     pub locs: Vec<f64>,
@@ -175,7 +175,7 @@ impl FixedLocator {
 }
 
 /// LinearLocator - 线性定位器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct LinearLocator {
     pub numticks: i32,
@@ -198,7 +198,7 @@ impl LinearLocator {
 }
 
 /// LogLocator - 对数定位器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct LogLocator {
     pub base: f64,
@@ -227,7 +227,7 @@ impl LogLocator {
 }
 
 /// NullLocator - 空定位器，不显示刻度
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct NullLocator;
 
@@ -246,7 +246,7 @@ impl NullLocator {
 // ==================== 格式化器 ====================
 
 /// NullFormatter - 不显示标签
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct NullFormatter;
 
@@ -267,7 +267,7 @@ impl NullFormatter {
 }
 
 /// FixedFormatter - 固定标签格式化器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct FixedFormatter {
     pub seq: Vec<String>,
@@ -295,7 +295,7 @@ impl FixedFormatter {
 }
 
 /// FormatStrFormatter - 格式化字符串
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct FormatStrFormatter {
     pub fmt: String,
@@ -336,7 +336,7 @@ fn format_g_value(value: f64) -> String {
 }
 
 /// ScalarFormatter - 标量格式化器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct ScalarFormatter;
 
@@ -349,8 +349,8 @@ impl ScalarFormatter {
 
     fn __call__(&self, value: f64) -> String {
         let abs_val = value.abs();
-        if abs_val >= 1e4 || (abs_val < 1e-3 && abs_val > 0.0) {
-            format!("{:.2e}", value)
+        if abs_val >= 1e5 || (abs_val < 1e-3 && abs_val > 0.0) {
+            format!("{:.1e}", value)
         } else {
             format_g_value(value)
         }
@@ -362,7 +362,7 @@ impl ScalarFormatter {
 }
 
 /// LogFormatterSciNotation - 科学计数法格式化器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct LogFormatterSciNotation;
 
@@ -393,7 +393,7 @@ impl LogFormatterSciNotation {
 }
 
 /// FuncFormatter - 函数格式化器，包装一个 Python 可调用对象
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 pub struct FuncFormatter {
     pub func: Py<PyAny>,
 }
@@ -416,7 +416,7 @@ impl FuncFormatter {
 }
 
 /// StrMethodFormatter - 字符串方法格式化器
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct StrMethodFormatter {
     pub fmt: String,
@@ -439,7 +439,7 @@ impl StrMethodFormatter {
 }
 
 /// Tick - 刻度对象
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 #[derive(Clone)]
 pub struct Tick {
     pub loc: f64,
