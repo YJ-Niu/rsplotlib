@@ -1296,6 +1296,78 @@ def barh(y, width, height=0.8, color=None, label=None):
     return result
 
 
+_HIST_BIN_STRATEGIES = ('auto', 'sturges', 'fd', 'scott')
+
+
+def _hist_string_bins(strategy, values, range_=None):
+    """numpy.histogram_bin_edges 对齐的箱边界计算（纯 Python 子集，#19，2026-12-05）。
+
+    mpl 的 hist 字符串 bins 委托 numpy.histogram_bin_edges；rsplotlib 无 numpy
+    依赖，本函数以对齐公式实现四个常用策略：
+    - 'sturges': k = ceil(log2(n)) + 1
+    - 'scott':   width = 3.49·σ·n^(-1/3)（σ 为总体标准差），k = ceil(range/width)
+    - 'fd':      width = 2·IQR·n^(-1/3)（百分位用 numpy linear 插值），k = ceil(range/width)
+    - 'auto':    k = max(sturges, fd)
+    其余 numpy 策略（doane/rice/sqrt/stone）未实现时抛 ValueError——不静默错误分箱。
+    常量数据（range<=0）返回以该值为中心的单 bin；退化宽度回退 sturges。
+    """
+    import math
+
+    if strategy not in _HIST_BIN_STRATEGIES:
+        raise ValueError(
+            f"bins 策略 {strategy!r} 暂未实现（支持 auto/sturges/fd/scott；"
+            "numpy 的 doane/rice/sqrt/stone 见审计报告追踪项）"
+        )
+    vals = sorted(v for v in values
+                  if isinstance(v, (int, float)) and not isinstance(v, bool)
+                  and math.isfinite(v))
+    n = len(vals)
+    if n == 0:
+        raise ValueError("无法从空数据确定分箱数")
+
+    def _pct(q):
+        # numpy 'linear' 百分位插值
+        pos = q * (n - 1)
+        lo = int(math.floor(pos))
+        hi = int(math.ceil(pos))
+        if lo == hi:
+            return float(vals[lo])
+        frac = pos - lo
+        return float(vals[lo]) * (1.0 - frac) + float(vals[hi]) * frac
+
+    def _sturges():
+        return int(math.ceil(math.log2(n))) + 1
+
+    def _count_from_width(width, span):
+        if not (width > 0.0):
+            return None
+        return int(math.ceil(span / width))
+
+    if range_ is not None:
+        lo, hi = float(range_[0]), float(range_[1])
+    else:
+        lo, hi = float(vals[0]), float(vals[-1])
+    rng = hi - lo
+    if rng <= 0.0:
+        # 常量数据/退化范围：以该值为中心的单 bin（防御性兜底）
+        return [lo - 0.5, hi + 0.5]
+
+    if strategy == 'sturges':
+        k = _sturges()
+    elif strategy == 'scott':
+        mean = math.fsum(vals) / n
+        std = math.sqrt(math.fsum((v - mean) ** 2 for v in vals) / n)
+        k = _count_from_width(3.49 * std * n ** (-1.0 / 3.0), rng) or _sturges()
+    elif strategy == 'fd':
+        iqr = _pct(0.75) - _pct(0.25)
+        k = _count_from_width(2.0 * iqr * n ** (-1.0 / 3.0), rng) or _sturges()
+    else:  # 'auto' = max(sturges, fd)（numpy 'auto' 语义）
+        iqr = _pct(0.75) - _pct(0.25)
+        k = max(_sturges(), _count_from_width(2.0 * iqr * n ** (-1.0 / 3.0), rng) or 0)
+    k = max(1, int(k))
+    return [lo + rng * i / k for i in range(k + 1)]
+
+
 def hist(x, bins=None, range=None, density=False, weights=None,
          cumulative=False, bottom=None, histtype='bar', align='mid',
          orientation='vertical', rwidth=None, log=False, color=None,
@@ -1310,7 +1382,8 @@ def hist(x, bins=None, range=None, density=False, weights=None,
 
     Args:
         x: 数据 (一维数组, 或多组数据组成的列表)
-        bins: 分箱数量 (默认 10) 或箱边界列表
+        bins: 分箱数量 (默认 10)、箱边界列表、或策略字符串
+             ('auto'/'sturges'/'fd'/'scott'，numpy.histogram_bin_edges 对齐子集)
         range: 值域范围 (lo, hi)，None 表示使用数据的最小/最大值
         density: 是否归一化为概率密度 (默认 False)
         weights: 每个数据点的权重
@@ -1358,7 +1431,15 @@ def hist(x, bins=None, range=None, density=False, weights=None,
     else:
         weights_arg = None
 
-    # bins: 整数箱数 或 箱边界列表
+    # bins: 字符串策略（'auto'/'sturges'/'fd'/'scott'）→ 先算箱边界（numpy
+    # histogram_bin_edges 对齐纯 Python 实现，#19，2026-12-05）；整数箱数或
+    # 边界列表直传（此前字符串走 int(bins) 必崩）
+    if isinstance(bins, str):
+        if hasattr(x_list, 'tolist'):
+            vals = x_list.tolist()
+        else:
+            vals = [v for sub in x_list for v in sub]
+        bins = _hist_string_bins(bins, vals, range)
     if isinstance(bins, (list, tuple)):
         bins_arg = [float(b) for b in bins]
     elif hasattr(bins, 'tolist'):
@@ -2296,16 +2377,22 @@ def yscale(scale, **kwargs):
     return _rsplotlib.yscale(scale)
 
 
-def margins(x_margin=None, y_margin=None, **kwargs):
-    """设置自动缩放边距（数据范围占比，作用于当前 Axes；P0-13，2026-12-05 落地）。
+def margins(*margins, x=None, y=None, tight=None):
+    """设置或查询自动缩放边距（作用于当前 Axes；mpl margins 完整兼容语义，#18）。
 
-    默认边距：x=0.05、y=0.10（rsplotlib 既有默认；mpl 双轴均 0.05，
-    y 轴差异见审计报告追踪项）。负值使范围向内收缩（zoom in）。
+    - 无参数：返回 (xmargin, ymargin)，不修改任何值（getter 模式，mpl 一致）
+    - 单个位置参数：同时设置 x/y 两轴；两个位置参数：依次设置 x/y
+    - 关键字 x=/y=：设置单轴；位置与关键字混用抛 TypeError（mpl 一致）
+    - margin 必须 > -0.5，否则 ValueError（mpl 一致）；负值向内收缩（zoom in）
+    - tight 参数仅接受不生效（rsplotlib 自动缩放为边距占比惰性计算，
+      无刻度对齐 padding 机制）
+
+    默认边距：x=0.05、y=0.05（与 mpl rcParams axes.xmargin/ymargin 一致；
+    #18 将 y 轴既有的 0.10 不对称对齐到 mpl——用户 2026-12-05 决策）。
     显式 set_xlim/set_ylim 优先，不受边距影响。
-
-    另可用轴方法：ax.margins(x=..., y=...)（mpl Axes 兼容）。
+    另可用轴方法：ax.margins(...)（Axes 方法，同语义）。
     """
-    return _rsplotlib.margins(x_margin, y_margin)
+    return _rsplotlib.margins(*margins, x=x, y=y, tight=tight)
 
 
 def box(on=None):
@@ -2778,43 +2865,33 @@ def twiny():
 
 # ==================== 图形控制 ====================
 
-_FIGURES = {}
-_FIGURE_COUNTER = 1
-
-
 def get_fignums():
-    """返回当前所有图形的编号列表。"""
-    return [num for num, fig in _FIGURES.items() if len(fig.get_axes()) > 0]
+    """返回当前所有打开图形的编号列表（升序；mpl 兼容，#21——2026-12-05）。
+
+    Rust 侧 FIGURE_REGISTRY 注册表为单一事实来源：覆盖全部创建路径
+    （figure()/subplots()/模块函数惰性创建）；close(fig/'all'/编号) 移除。
+    """
+    return _rsplotlib.get_fignums()
 
 
 def figure(num=None, figsize=None, dpi=None, **kwargs):
-    """创建新的 Figure 对象。
+    """创建或获取 Figure 对象（mpl figure 兼容语义，#21——2026-12-05）。
 
     Args:
-        num: 图形编号，如果已存在则返回该图形
+        num: 图形编号——已打开则激活并返回该图（同时设为当前图）；
+             未打开则以该编号创建；None 表示自动分配编号
         figsize: (width, height) 英寸数
         dpi: 分辨率
-        **kwargs: 其他关键字参数
+        **kwargs: 其他关键字参数（layout 等）
 
     Returns:
-        Figure 对象
+        Figure 对象（mpl 兼容：带 .number 属性）
     """
-    global _FIGURE_COUNTER
-
-    if num is not None and num in _FIGURES:
-        return _FIGURES[num]
-
     if figsize is None:
         figsize = tuple(_get_rcparams().get('figure.figsize', DEFAULT_FIGSIZE))
     layout = kwargs.get('layout')
-    fig = _rsplotlib.figure(figsize=figsize, dpi=dpi, layout=layout)
-
-    if num is None:
-        num = _FIGURE_COUNTER
-        _FIGURE_COUNTER += 1
-    _FIGURES[num] = fig
-
-    return fig
+    # 编号查找/创建/注册/激活全部由 Rust 注册表完成（单一事实来源）
+    return _rsplotlib.figure(num=num, figsize=figsize, dpi=dpi, layout=layout)
 
 
 def axes(arg=None, **kwargs):
@@ -2847,8 +2924,9 @@ def savefig(fname, **kwargs):
              对于高清晰度出版物, 使用 300 或更高。
         facecolor: 仅覆盖本次保存的图形背景色（不改变 figure 持久状态）
         bbox_inches: 'tight' → 保存前应用智能紧凑布局；None/'standard' → 原样
-        pad_inches, edgecolor, orientation, transparent: 暂未支持——显式提供时
-            会 UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
+        orientation: 接受但不生效（mpl 仅对 PostScript 打印应用该参数，对齐）
+        pad_inches, edgecolor, transparent: 暂未支持——显式提供时会
+            UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
 
     用法:
         plt.savefig('figure.png')
@@ -2864,11 +2942,19 @@ def savefig(fname, **kwargs):
         warnings.warn("savefig: pad_inches 暂未支持（紧凑布局引擎无 pad 参数），已忽略", stacklevel=2)
     if kwargs.pop('edgecolor', None) is not None:
         warnings.warn("savefig: edgecolor（figure 画布边框）暂未支持，已忽略", stacklevel=2)
-    orientation = kwargs.pop('orientation', None)
-    if orientation is not None and orientation != 'portrait':
-        warnings.warn(f"savefig: orientation={orientation!r} 暂未支持（打印页面方向），已忽略", stacklevel=2)
-    if kwargs.pop('transparent', None):
-        warnings.warn("savefig: transparent 暂未支持（PNG 输出无 alpha 通道），已忽略", stacklevel=2)
+    # orientation：mpl 仅对 PostScript 打印生效（backend_bases.py："Only currently
+    # applies to PostScript printing"），对栅格/矢量输出静默接受——对齐 mpl 行为，
+    # 不告警（#22，2026-12-05）
+    kwargs.pop('orientation', None)
+    transparent = kwargs.pop('transparent', None)
+    if transparent and not str(fname).lower().endswith('.svg'):
+        # SVG 本就不画背景矩形（fill_bg=False）——天然透明，与 mpl 一致；
+        # 位图格式需 RGBA 渲染管线（3 字节 RGB 缓冲深度嵌入热路径/量化器/编码器），
+        # 阶段 3 工程，见审计报告追踪项（#22，2026-12-05）
+        warnings.warn(
+            "savefig: transparent 对位图格式（PNG/JPG）暂未支持（需 RGBA 渲染管线，见审计报告 P0-8 追踪项）；SVG 输出天然透明",
+            stacklevel=2,
+        )
     if bbox_inches not in (None, 'standard', 'tight'):
         warnings.warn(f"savefig: bbox_inches={bbox_inches!r} 仅支持 'tight'/'standard'/None，已忽略", stacklevel=2)
         bbox_inches = None
@@ -2932,12 +3018,15 @@ def clf():
 
 
 def close(fig=None):
-    """关闭当前 Figure。
+    """关闭图形（mpl close 兼容语义，#21——2026-12-05；此前忽略参数恒关当前图）。
 
     Args:
-        fig: 图形或 'all' (兼容 matplotlib)
+        fig: None = 当前图；'all' = 全部打开的图；
+             Figure 对象 = 按身份关闭；编号 = 按编号关闭。
+             关闭当前图后清除当前态（后续模块函数调用会惰性创建新图，
+             编号续增——与 mpl 的自动重建行为近似）。
     """
-    return _rsplotlib.close()
+    return _rsplotlib.close(fig)
 
 
 def axis(arg=None, **kwargs):

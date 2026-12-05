@@ -1145,11 +1145,16 @@ impl Axes {
             is_twin_x: false,
             is_twin_y: false,
             twin_axes: Vec::new(),
-            facecolor: "#FEFEFE".to_string(),
-            // P0-13 默认值 = 原 compute_bounds 硬编码值（视觉零变化）；
-            // mpl 双轴默认均 0.05，y 轴差异见审计报告追踪项。
+            // #20 实证修正（2026-12-05）：mpl rcParams axes.facecolor 默认 = "white"
+            // （原 "#FEFEFE" 为 rsplotlib 特有偏差，视觉差异不可感知；按用户
+            // “与 matplotlib 源码一致”指示对齐）。axes 区域背景填充本身已接线
+            // （render 的 fill_bg 分支：主轴填充 / twin 不填充 / axis_off 透明）。
+            facecolor: "white".to_string(),
+            // #18（2026-12-05，用户决策：与 matplotlib 源码一致）：双轴默认
+            // 均为 mpl rcParams axes.xmargin/ymargin 的 0.05（y 轴原 0.10 为
+            // rsplotlib 特有不对称，已对齐）。
             xmargin: 0.05,
-            ymargin: 0.1,
+            ymargin: 0.05,
             spine_top: true,
             spine_bottom: true,
             spine_left: true,
@@ -2369,23 +2374,68 @@ impl Axes {
         }
     }
 
-    /// 设置自动缩放边距（mpl Axes.margins 兼容，P0-13——2026-12-05，原为 no-op 空壳）。
+    /// 设置或查询自动缩放边距（mpl Axes.margins 完整兼容语义，#18——2026-12-05）。
     ///
-    /// 边距为数据范围占比；负值向内收缩（zoom in）。默认 x=0.05、y=0.10
-    /// （rsplotlib 既有默认；mpl 双轴均 0.05，y 轴差异见审计报告追踪项）。
-    /// 显式 set_xlim/set_ylim 优先，不受边距影响。NaN/Inf 忽略。
-    #[pyo3(signature = (x=None, y=None))]
-    pub fn margins(&mut self, x: Option<f64>, y: Option<f64>) {
-        if let Some(v) = x
-            && v.is_finite()
-        {
-            self.xmargin = v;
+    /// - 无参数：返回 (xmargin, ymargin)，不修改任何值（getter 模式）
+    /// - 单个位置参数：同时设置 x/y 双轴；两个位置参数：依次设置 x/y
+    /// - 关键字 x=/y=：设置单轴；位置与关键字混用抛 TypeError（mpl 一致）
+    /// - margin 必须大于 -0.5，否则 ValueError（mpl set_xmargin/set_ymargin 校验一致）
+    /// - tight 仅接受不生效（rsplotlib 自动缩放为边距占比惰性计算，无刻度对齐
+    ///   padding 机制，tight=True 恒为实际语义）
+    /// - 显式 set_xlim/set_ylim 优先；负值向内收缩（zoom in）
+    #[pyo3(signature = (*margins, x=None, y=None, tight=None))]
+    pub fn margins(
+        &mut self,
+        margins: Vec<f64>,
+        x: Option<f64>,
+        y: Option<f64>,
+        tight: Option<bool>,
+    ) -> PyResult<Option<(f64, f64)>> {
+        let _ = tight; // 仅接受不生效（见 doc）
+        let mut x = x;
+        let mut y = y;
+        if !margins.is_empty() && (x.is_some() || y.is_some()) {
+            return Err(pyo3::exceptions::PyTypeError::new_err(
+                "Cannot pass both positional and keyword arguments for x and/or y.",
+            ));
         }
-        if let Some(v) = y
-            && v.is_finite()
-        {
-            self.ymargin = v;
+        match margins.len() {
+            0 => {}
+            1 => {
+                x = Some(margins[0]);
+                y = Some(margins[0]);
+            }
+            2 => {
+                x = Some(margins[0]);
+                y = Some(margins[1]);
+            }
+            _ => {
+                return Err(pyo3::exceptions::PyTypeError::new_err(
+                    "Must pass a single positional argument for all margins, or one for each margin (x, y).",
+                ));
+            }
         }
+        if x.is_none() && y.is_none() {
+            // 查询模式：返回当前边距（mpl 一致；setter 模式返回 None）
+            return Ok(Some((self.xmargin, self.ymargin)));
+        }
+        if let Some(m) = x {
+            if m <= -0.5 {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "margin must be greater than -0.5",
+                ));
+            }
+            self.xmargin = m;
+        }
+        if let Some(m) = y {
+            if m <= -0.5 {
+                return Err(pyo3::exceptions::PyValueError::new_err(
+                    "margin must be greater than -0.5",
+                ));
+            }
+            self.ymargin = m;
+        }
+        Ok(None)
     }
 
     /// 获取投影类型（matplotlib 兼容）

@@ -58,7 +58,8 @@ def test_unsupported_kwargs_warn(tmp_path):
     plt.figure()
     plt.plot([1, 2], [1, 2])
     path = tmp_path / "warn.png"
-    for kw in ({'pad_inches': 0.5}, {'edgecolor': 'black'}, {'orientation': 'landscape'},
+    # orientation 已对齐 mpl 改为静默接受（单独由 test_orientation_silent_mpl_parity 覆盖）
+    for kw in ({'pad_inches': 0.5}, {'edgecolor': 'black'},
                {'transparent': True}, {'bogus_param': 1}, {'bbox_inches': (0, 0, 1, 1)}):
         with pytest.warns(UserWarning):
             plt.savefig(str(path), **kw)
@@ -72,4 +73,40 @@ def test_default_kwargs_no_warn(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         plt.savefig(str(path), orientation='portrait', bbox_inches='standard')
+    assert path.exists()
+
+
+def test_axes_facecolor_fill_takes_effect(tmp_path):
+    # #20 实证回归：axes 区域背景填充已接线（render fill_bg 分支：主轴填充 /
+    # twin 不填充 / axis_off 透明）——黑底与默认底的 PNG 字节必须不同。
+    # 历史注：曾误判为 no-op（宽 grep 30 条截断未见消费点），像素探针推翻。
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 2])
+    out_default = tmp_path / "ax_fc_default.png"
+    fig.savefig(str(out_default), dpi=60)
+    ax.set_facecolor("black")
+    out_black = tmp_path / "ax_fc_black.png"
+    fig.savefig(str(out_black), dpi=60)
+    assert out_default.read_bytes() != out_black.read_bytes()
+
+
+def test_orientation_silent_mpl_parity(tmp_path):
+    # mpl 仅对 PostScript 打印应用 orientation（backend_bases.py），栅格输出静默接受——对齐（#22）
+    plt.figure()
+    plt.plot([1, 2], [1, 2])
+    path = tmp_path / "orient.png"
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        plt.savefig(str(path), orientation='landscape')
+    assert path.exists()
+
+
+def test_svg_transparent_no_warn(tmp_path):
+    # SVG 输出无背景矩形（fill_bg=False）天然透明——transparent=True 静默通过（#22）
+    plt.figure()
+    plt.plot([1, 2], [1, 2])
+    path = tmp_path / "transparent.svg"
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        plt.savefig(str(path), transparent=True)
     assert path.exists()

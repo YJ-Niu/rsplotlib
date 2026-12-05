@@ -33,10 +33,11 @@ Quick Win 与决策项 D1-D5 已全部落地；P0 关闭 7 项（其中 P0-8 为
 
 ### 新发现（实施过程中暴露，尚未处理）
 
-1. **Axes.facecolor 渲染未接线**：`ax.set_facecolor()` 为静默 no-op（渲染链路零消费该字段，需接线 axes 区域背景填充）——深色主题场景实际无效。Figure 级已修复（1afe7d6），Axes 级为渲染循环改动，另行处理。
-2. **y 轴默认边距 0.10 不对称**：rsplotlib 既有 y_pad=10% vs mpl 双轴均 0.05；P0-13 保持既有外观（视觉零变化），是否对齐 mpl 需单独决策。
-3. **get_fignums() 恒返回 []**：figure 注册表未接通（见头部实证注，较审计描述更严重）——未修。
-4. **hist 字符串 bins 崩溃**：`plt.hist(x, bins='auto')` 走 `int('auto')` 必 TypeError（审计 B4）——未修。
+1. ~~Axes.facecolor 渲染未接线~~ **误报修正（2026-12-05，#20）**：精确复查 + 像素探针证实 axes 区域背景填充**一直已接线**（axes.rs render 的 fill_bg 分支：`parse_color(&self.facecolor)` → `plotting_area().fill()`，规则完整：主轴填充 / twin 不填充避免覆盖主轴 / `axis_off` 透明）——原判断源自宽 grep 在 30 条上限截断、未见消费点（axes.rs:4031），不成立。真实偏差已修复：Axes 默认 facecolor `"#FEFEFE"` → mpl rcsetup 的 `"white"`（rcsetup axes.facecolor default）。**教训：capped grep 结果不构成不存在性证据，关键结论须像素级/运行时探针复核。**
+2. ~~y 轴默认边距 0.10 不对称~~ **已解决（#18，2026-12-05 用户决策：与 matplotlib 源码一致）**：y 边距默认对齐 mpl 0.05（rcParams axes.xmargin/ymargin）；margins 语义同步完整对齐（getter 模式返回 (x,y) / 单位置参数双轴 / 位置+关键字混用 TypeError / `> -0.5` 校验 ValueError）。
+3. ~~get_fignums() 恒返回 []~~ **已解决（#21，2026-12-05）**：Rust `FIGURE_REGISTRY` 注册表接通——单一事实来源，覆盖全部创建路径（figure()/subplots()/模块函数惰性创建）；`close(fig/'all'/编号)` 全形态分发（对象身份/编号匹配、关闭当前图时清当前态）；`figure(num)` get-or-create + 激活；`fig.number` 属性（#[pyo3(get)]，mpl 语义）。Python 侧半接通的 _FIGURES 已移除，conftest 清场循环降级为防御兜底。
+4. ~~hist 字符串 bins 崩溃~~ **已解决（#19，2026-12-05）**：'auto'/'sturges'/'fd'/'scott' 经 `_hist_string_bins` 纯函数按 numpy.histogram_bin_edges 对齐公式计算箱边界；其余 numpy 策略（doane/rice/sqrt/stone）显式 ValueError——不静默错误分箱。
+5. **savefig transparent 位图格式需 RGBA 渲染管线**（#22 评估，2026-12-05）：渲染缓冲为 3 字节 RGB（`RgbBufferBackend`/`BitMapBackend<RGBPixel>`，热路径按 stride×3 直接 blit、八叉树量化器、png/jpeg 编码器均建于其上）——transparent 需全链路 4 字节化 + PNG Rgba8/tRNS，属阶段 3 工程。已对齐：SVG 输出 transparent（SVG 本无背景矩形、天然透明，与 mpl 一致）；orientation（mpl 仅对 PostScript 打印生效——backend_bases.py 原文，栅格输出静默接受，对齐不告警）。
 
 ### 剩余大项（阶段 2/3 路线图，详见下文各节）
 
