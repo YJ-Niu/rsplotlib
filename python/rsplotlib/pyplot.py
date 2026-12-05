@@ -278,7 +278,7 @@ def _resolve_scatter_colors(c_vals, cmap, vmin, vmax):
     if isinstance(first, str):       # 颜色字符串序列
         return [str(v) for v in c_vals], None, None
     vals = [float(v) for v in c_vals]  # 数值 -> 交由 Rust 直接 colormap 上色
-    name = cmap if isinstance(cmap, str) else 'viridis'
+    name = _cmap_name(cmap)
     lo = min(vals) if vmin is None else float(vmin)
     hi = max(vals) if vmax is None else float(vmax)
     return vals, name, (name, lo, hi)
@@ -334,7 +334,7 @@ def _normalize_scatter(x, y, s, c, marker, label, alpha, edgecolor, linewidth, k
             try:
                 lo = _reduce_to_float(c.min()) if vmin is None else float(vmin)
                 hi = _reduce_to_float(c.max()) if vmax is None else float(vmax)
-                cmap_name = cmap if isinstance(cmap, str) else 'viridis'
+                cmap_name = _cmap_name(cmap)
                 c_list = c
                 mappable = (cmap_name, lo, hi)
                 fast_done = True
@@ -3008,9 +3008,38 @@ def colorbar(mappable=None, cax=None, ax=None, **kwargs):
     return None
 
 
+def _cmap_name(cmap):
+    """Colormap 名称归一：字符串直通、Colormap 对象取 .name、其余回退 'viridis'。
+
+    2026-12-05 起 plt.get_cmap 返回 Colormap 对象（mpl 兼容）；渲染链路
+    （Rust 侧）只认名称字符串，这里统一转换。
+    """
+    if isinstance(cmap, str):
+        return cmap
+    name = getattr(cmap, 'name', None)
+    return name if isinstance(name, str) else 'viridis'
+
+
 def get_cmap(name=None, lut=None):
-    """获取颜色映射 (占位实现)。"""
-    return name
+    """获取 Colormap 对象（matplotlib.pyplot.get_cmap 兼容，quick win 10，2026-12-05）。
+
+    返回 cm.Colormap 实例（支持 __call__/.colors/.resampled）；未知名会触发
+    UserWarning 并回退 'viridis'（Rust 后端原本是静默回退，此处显式化）。
+    渲染链路需要名称字符串时用对象的 .name 属性或 _cmap_name() 辅助。
+    """
+    from .cm import Colormap, KNOWN_CMAPS
+    if isinstance(name, Colormap):
+        return name
+    if name is None:
+        name = 'viridis'
+    name = str(name)
+    if name not in KNOWN_CMAPS:
+        warnings.warn(
+            f"'{name}' is not a known colormap; falling back to 'viridis'",
+            stacklevel=2,
+        )
+        name = 'viridis'
+    return Colormap(name, lut if lut else 256)
 
 
 # ==================== Axes 类补丁 ====================

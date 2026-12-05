@@ -262,6 +262,158 @@ class StrMethodFormatter(Formatter):
         return self._impl.__call__(value)
 
 
+# ==================== 2026-12-05 批次 2 补齐的纯 Python 格式化器/定位器 ====================
+# 说明：审计报告曾列 SingleIntervalTicker/SingleIntervalLocator/LogTicker，经与
+# matplotlib-main 核对，mpl.ticker 中并不存在这三个类（任务口误，已从报告清单
+# 移除）；以下三个类在 mpl 中均有真实对应（ticker.py:1617/1404/2676），按纯
+# Python 实现，遵循 tick_values/format_ticks 反射协议（渲染端自动回调，无需改 Rust）。
+
+import math
+
+
+class PercentFormatter(Formatter):
+    """百分比格式化器（mpl ticker.PercentFormatter 兼容子集，2026-12-05）。
+
+    按 x / xmax * 100 把数据值转换为百分比：xmax=100 时数据已是百分比刻度，
+    xmax=1.0 时数据为 0-1 区间。
+
+    Args:
+        xmax: 对应 100% 的数据值（默认 100）
+        decimals: 小数位数；None 时固定 2 位（mpl 会按轴显示范围自适应，
+            rsplotlib 的格式化器未绑定轴，见 format_pct）
+        symbol: 附加到标签的百分号（默认 '%'；None/'' 表示无符号）
+        is_latex: 仅接受，本子集实现不生效
+    """
+
+    def __init__(self, xmax=100, decimals=None, symbol='%', is_latex=False):
+        self.xmax = float(xmax)
+        self.decimals = decimals
+        self.symbol = symbol
+        self.is_latex = is_latex
+
+    def convert_to_pct(self, x):
+        """数据值 → 百分比数值（x / xmax * 100）。"""
+        return float(x) / self.xmax * 100.0
+
+    def format_pct(self, x, display_range=None):
+        """格式化为百分比字符串；display_range 为轴显示范围（decimals=None 时自适应精度用）。"""
+        pct = self.convert_to_pct(x)
+        if self.decimals is not None:
+            decimals = self.decimals
+        elif display_range:
+            scaled = display_range / self.xmax * 100.0
+            if scaled <= 0:
+                decimals = 0
+            else:
+                # mpl 自适应规则（mpl ticker.py:1685-1699）
+                decimals = math.ceil(2.0 - math.log10(2.0 * scaled))
+                decimals = max(0, min(5, decimals))
+        else:
+            # 子集回退：mpl 按轴范围自适应，rsplotlib 格式化器未绑定轴
+            decimals = 2
+        s = f'{pct:.{decimals}f}'
+        if self.symbol:
+            s += self.symbol
+        return s
+
+    def __call__(self, value, pos=None):
+        return self.format_pct(value)
+
+
+class EngFormatter(Formatter):
+    """工程计数法格式化器（mpl ticker.EngFormatter 兼容子集，2026-12-05）。
+
+    用 SI 工程前缀表示 1000 的幂次（如 10 MHz 而非 1e7；sep 位于数值与前缀
+    之间，前缀与单位直接连接——与 mpl 行为一致）。mpl 版继承
+    ScalarFormatter，本子集继承 rsplotlib 的 Formatter。
+
+    Args:
+        unit: 单位符号（默认 ''，如 'Hz'）
+        places: 小数位数（默认 None → '%g' 最多 6 位有效数字，mpl 兼容）
+        sep: 数值与前缀间的分隔符（默认 ' '，如 '10 MHz'）
+    """
+
+    # SI 工程前缀（与 mpl ticker.EngFormatter.ENG_PREFIXES 一致）
+    ENG_PREFIXES = {
+        -30: 'q', -27: 'r', -24: 'y', -21: 'z', -18: 'a', -15: 'f', -12: 'p',
+        -9: 'n', -6: '\N{MICRO SIGN}', -3: 'm', 0: '', 3: 'k', 6: 'M', 9: 'G',
+        12: 'T', 15: 'P', 18: 'E', 21: 'Z', 24: 'Y', 27: 'R', 30: 'Q',
+    }
+
+    def __init__(self, unit='', places=None, sep=' '):
+        self.unit = unit or ''
+        self.places = places
+        self.sep = sep
+
+    def __call__(self, value, pos=None):
+        v = float(value)
+        if v == 0.0:
+            return f'0{self.unit}'
+        exp = math.floor(math.log10(abs(v)))
+        exp3 = 3 * (exp // 3)  # 对齐到 3 的倍数（Python 地板除法对负数正确）
+        mant = v / (10.0 ** exp3)
+        prefix = self.ENG_PREFIXES.get(exp3, f'1e{exp3}')
+        mant_str = f'{mant:g}' if self.places is None else f'{mant:.{self.places}f}'
+        return f'{mant_str}{self.sep}{prefix}{self.unit}'
+
+
+class SymmetricalLogLocator(Locator):
+    """对称对数定位器（mpl ticker.SymmetricalLogLocator 兼容子集，2026-12-05）。
+
+    刻度布点：±linthresh 内线性间隔，阈值外按 linthresh·base^k 量级布点。
+
+    .. warning:: rsplotlib 尚未实现 symlog 轴尺度（审计报告 P0-14：
+        xscale('symlog') 当前静默按线性渲染）；本定位器的刻度值按 symlog
+        语义计算，与其他功能配合使用时需注意。
+
+    Args:
+        transform: 仅接受不生效（rsplotlib 无 transform 对象模型）
+        subs: 仅接受不生效（不支持次刻度细分）
+        linthresh: 线性区半宽（默认 1.0）
+        base: 对数基（默认 10.0）
+    """
+
+    def __init__(self, transform=None, subs=None, linthresh=None, base=None):
+        self.transform = transform
+        self.subs = subs
+        self.linthresh = 1.0 if linthresh is None else float(linthresh)
+        self.base = 10.0 if base is None else float(base)
+
+    def tick_values(self, vmin, vmax):
+        lt = self.linthresh
+        base = self.base
+        if base <= 1 or lt <= 0:
+            return []
+        ticks = []
+        # 线性区：复用 Rust MaxNLocator 取 nice 刻度
+        lo_lin = max(vmin, -lt)
+        hi_lin = min(vmax, lt)
+        if lo_lin < hi_lin:
+            try:
+                ticks.extend(_rs.MaxNLocator(4).tick_values(lo_lin, hi_lin))
+            except Exception:
+                pass
+            if vmin <= 0.0 <= vmax:
+                ticks.append(0.0)
+        elif vmin <= 0.0 <= vmax:
+            ticks.append(0.0)
+        # 对数区：阈值之外的量级刻度
+        a_lo = min(abs(vmin), abs(vmax))
+        a_hi = max(abs(vmin), abs(vmax))
+        if a_hi > lt:
+            if vmin <= 0.0 <= vmax:
+                k_lo = 0
+            else:
+                k_lo = max(0, math.floor(math.log(max(a_lo, lt) / lt, base)))
+            k_hi = math.ceil(math.log(a_hi / lt, base))
+            for k in range(int(k_lo), int(k_hi) + 1):
+                mag = lt * (base ** k)
+                for t in (mag, -mag):
+                    if vmin <= t <= vmax:
+                        ticks.append(t)
+        return sorted(set(ticks))
+
+
 # ==================== 便捷函数 ====================
 
 def auto_locator():
