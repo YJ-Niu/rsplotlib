@@ -379,9 +379,25 @@ impl Figure {
             .collect()
     }
 
-    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg\n    dpi: 可选分辨率, 默认与创建时一致"]
-    #[pyo3(signature = (filename, dpi=None))]
-    fn savefig(&self, py: Python, filename: &str, dpi: Option<f64>) -> PyResult<()> {
+    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）"]
+    #[pyo3(signature = (filename, dpi=None, facecolor=None))]
+    fn savefig(
+        &mut self,
+        py: Python,
+        filename: &str,
+        dpi: Option<f64>,
+        facecolor: Option<String>,
+    ) -> PyResult<()> {
+        // P0-8（2026-12-05）：facecolor 仅覆盖本次保存，渲染完成后恢复原值
+        let saved = facecolor.map(|new_color| std::mem::replace(&mut self.facecolor, new_color));
+        let result = self.savefig_impl(py, filename, dpi);
+        if let Some(old) = saved {
+            self.facecolor = old;
+        }
+        result
+    }
+
+    fn savefig_impl(&self, py: Python, filename: &str, dpi: Option<f64>) -> PyResult<()> {
         let used_dpi = dpi.unwrap_or(self.dpi);
         // dpi 只决定输出分辨率(清晰度)，不改变字体/线宽/布局相对图形的观感。
         // figure 自身像素尺寸 self.width×self.height = figsize×self.dpi 是「基准画布」，
@@ -739,10 +755,13 @@ impl Figure {
         let pad2 = (2.0 * ss).round() as u32;
         let title_gap = (4.0 * ss).round() as u32;
 
-        // 仅位图后端填充白色背景，避免在SVG中产生额外的背景rect，
-        // 保持与matplotlib的SVG输出一致（matplotlib SVG仅在axes区域内有白色背景）
+        // 仅位图后端填充背景，避免在SVG中产生额外的背景rect，
+        // 保持与matplotlib的SVG输出一致（matplotlib SVG仅在axes区域内有白色背景）。
+        // 背景色读取 Figure.facecolor（P0-8 修复 2026-12-05：此前硬编码 WHITE，
+        // set_facecolor 与 savefig(facecolor=) 均为静默 no-op）；不可识别回退白色。
         if fill_bg {
-            let _ = root.fill(&WHITE);
+            let bg = crate::core::colors::parse_bg_color(&self.facecolor);
+            let _ = root.fill(&bg);
         }
 
         if self.axes_list.is_empty() {

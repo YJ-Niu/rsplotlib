@@ -1303,13 +1303,16 @@ pub fn plot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (filename, dpi=None))]
-pub fn savefig(py: Python, filename: &str, dpi: Option<f64>) -> PyResult<()> {
+#[pyo3(signature = (filename, dpi=None, facecolor=None))]
+pub fn savefig(
+    py: Python,
+    filename: &str,
+    dpi: Option<f64>,
+    facecolor: Option<String>,
+) -> PyResult<()> {
     let fig = get_current_figure(py)?;
-    match dpi {
-        Some(d) => fig.call_method1("savefig", (filename, d))?,
-        None => fig.call_method1("savefig", (filename,))?,
-    };
+    // Option 实现 ToPyObject：None → None、Some → 值（P0-8 facecolor 扩展，2026-12-05）
+    fig.call_method1("savefig", (filename, dpi, facecolor))?;
     Ok(())
 }
 
