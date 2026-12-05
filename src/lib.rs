@@ -392,6 +392,7 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(utils::font_stack::debug_select_family, m)?)?;
     m.add_function(wrap_pyfunction!(figure::figure::get_default_figsize, m)?)?;
     m.add_function(wrap_pyfunction!(figure::figure::get_default_dpi, m)?)?;
+    m.add_function(wrap_pyfunction!(core::colors::color_to_rgba, m)?)?;
 
     ticks::ticker::register(py, m)?;
     layout::gridspec::register(py, m)?;
