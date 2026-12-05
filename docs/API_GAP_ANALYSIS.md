@@ -6,6 +6,42 @@
 >
 > **实证校验注（2026-12-05）**：P0 各项已在 dev@f7651c9 的构建产物（cp314 wheel + .venv）上逐一做运行时探针核对。确认：P0-3（`ax.text()` 返回 None）、P0-5（`_ColorConverter` 连 `to_rgba` 方法都没有，直接 AttributeError）、P0-6（`get_cmap` 返回 str）、P0-9（`plt.legend` 双参形式直接 TypeError，非静默丢弃）、P0-10（plot 静默丢弃 alpha）、P0-13（plt.margins no-op）、P0-15（close(fig) 忽略参数，**且 get_fignums() 恒返回 []——比审计描述更严重，注册表完全未接通**）、set_aspect(数值) 抛 TypeError。**修正：P0-4——`ax.xaxis`/`ax.yaxis` 属性实际存在**（Rust Axis pyclass，含 set/get_major_locator、set/get_major_formatter、set_minor_locator、grid），详见下方划线标注。另实证发现审计未覆盖的缺失：Axes 级 get_patch/get_spines/get_facecolor/add_line/get_children/savefig/margins 等（已补入 2.2/2.3 相关行）；顶层 `rsplotlib.violinplot/hexbin/contour/contourf` 亦不存在（core/api 定义了但未进 `__all__`）。
 
+## 落地状态更新（2026-12-05，审计后实施）
+
+Quick Win 与决策项 D1-D5 已全部落地；P0 关闭 7 项（其中 P0-8 为部分实现，其余未支持参数改为显式告警）。测试套件 11 → **80 项**（testing/，CI main 分支构建 wheel 后自动运行）；debug/ 17 个脚本分诊，3 个迁移为正式回归。性能基线与脚手架见 `benchmarks/`。提交链见 dev 分支 git log。
+
+### 已关闭项
+
+| 审计项 | 落地内容 | 提交 |
+|---|---|---|
+| P0-1/P0-2 顶层 hlines/vlines 必 TypeError、plot 不支持 fmt（双轨分叉） | core/api.py 顶层导出重绑定到 pyplot 实现，约 20 处分叉一次性消除（双轨统一） | 1c02055 |
+| P0-5 color_to_rgba 缺失、colorConverter 静默黑回退 | Rust `color_to_rgba` 严格解析导出（未知色 ValueError）+ colors.py to_rgba/to_rgb/to_hex/is_color_like 全套接线 | 6b466e5 |
+| P0-6 get_cmap 返回 str、ScalarMappable.to_rgba 恒黑 | Colormap 对象（\_\_call\_\_/.colors/.resampled）+ get_cmap 返回对象（未知名 UserWarning 回退 viridis）+ to_rgba 接线 colormap | 3005b38 |
+| P0-8 savefig 参数差距（部分实现） | facecolor（仅本次保存临时覆盖）/bbox_inches='tight' 落地；pad_inches/edgecolor/orientation/transparent 与未知参数显式告警不再静默丢弃；**附带修复 Figure facecolor 渲染未接线（set_facecolor 静默 no-op，画布背景硬编码 WHITE）** | 1afe7d6 |
+| P0-9 plt.legend 双参形式 TypeError | legend 支持 handles/labels 位置与关键字形式；**附带修复 Axes 级 handles 路径既有越界 bug**（位置 17 参 vs Rust 16 参签名必 TypeError） | 1c02055 |
+| P0-13 margins no-op 空壳 | Axes xmargin/ymargin 字段 + `margins(x, y)`（pyclass 与模块级双入口）；负值向内收缩、显式 set_xlim/set_ylim 优先；默认保持既有外观 x=5%/y=10%（视觉零变化） | eb2fa27 |
+| Quick Win 2/3/4/12 | legend 双参 / 双轨统一 / plt.polar 入口 / add_patch 未知类型显式报错 | 1c02055 |
+| Quick Win 6/7/8/9/10 | ticker 三类（PercentFormatter/EngFormatter/SymmetricalLogLocator）、Path 常量+get_extents/interpolated/to_polygons、rcParams 扩表 18 键+未知键 KeyError+find/reset、date2num+8 个日期定位器、Colormap 对象 | 3005b38 |
+| D1/D2/D3/D5 + set_aspect | 画布 6.4×4.8、scatter 默认 s=36、默认字号 10、set_aspect 数值签名、13 个分类 colormap（tab10/tab20*/Set*/Paired/Pastel*/Dark2/Accent/okabe_ito） | 1d1aaaf |
+| D4 | PYPI.md 撤下未实现的 scikit-rf 集成宣称 | 1c02055 |
+| 性能（方向三） | scatter 快分支优化：100k 点逐点着色 115ms→4.6ms（**25×**）；benchmarks/ 脚手架（11 工作负载）+ 首次基线与评估 | 1df5d39、e00a869 |
+
+### 实证修正（审计口误）
+
+- `SingleIntervalTicker`/`SingleIntervalLocator`/`LogTicker` 经与 matplotlib-main 核对**并不存在**于 mpl.ticker（系任务点名、子代理未独立核实）；已从 2.3 清单移除，未实现。
+- P0-4 修正见头部实证校验注：`ax.xaxis`/`ax.yaxis` 属性实际存在。
+
+### 新发现（实施过程中暴露，尚未处理）
+
+1. **Axes.facecolor 渲染未接线**：`ax.set_facecolor()` 为静默 no-op（渲染链路零消费该字段，需接线 axes 区域背景填充）——深色主题场景实际无效。Figure 级已修复（1afe7d6），Axes 级为渲染循环改动，另行处理。
+2. **y 轴默认边距 0.10 不对称**：rsplotlib 既有 y_pad=10% vs mpl 双轴均 0.05；P0-13 保持既有外观（视觉零变化），是否对齐 mpl 需单独决策。
+3. **get_fignums() 恒返回 []**：figure 注册表未接通（见头部实证注，较审计描述更严重）——未修。
+4. **hist 字符串 bins 崩溃**：`plt.hist(x, bins='auto')` 走 `int('auto')` 必 TypeError（审计 B4）——未修。
+
+### 剩余大项（阶段 2/3 路线图，详见下文各节）
+
+Text 句柄对象模型（P0-3）、数据 Patch 渲染通道（P0-12）、symlog 轴尺度（P0-14）、Axes.facecolor 接线、savefig orientation/transparent/pad_inches 完整实现、colorbar API、Annotation 对象化、get_fignums 注册表、hist bins 字符串语义等。
+
 ## 0. 总体判断
 
 差距按危害分四类（严重度降序）：
