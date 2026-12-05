@@ -27,6 +27,12 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `conftest.py` | 图状态隔离 fixture：每个用例前后尽力关闭所有 figure |
 | `test_smoke.py` | 基础渲染管线冒烟（移植自 `ci/smoke_test.py`，补了断言） |
 | `test_api_surface.py` | API 面回归守卫：审计确认已存在的能力不得被误删/改名 |
+| `test_mpl_defaults.py` | matplotlib 基准对齐回归（D1 画布 / D2 scatter / D3 字号 / set_aspect / D5 分类 colormap） |
+| `test_pyplot_api.py` | pyplot 接口回归（legend 双参 / 双轨统一 / plt.polar / add_patch 报错 / hlines-vlines 告警） |
+| `test_python_batch2.py` | 批次 2 补齐回归（ticker 三类 / Path / rcParams 扩表 / 日期定位器 / Colormap 对象） |
+| `test_legend_params.py` | 图例增强参数渲染回归（迁移自 `debug/test_legend_enhanced.py`） |
+| `test_tick_text_params.py` | 刻度/文本参数渲染回归（迁移自 `debug/test_tick_text_fixes.py`） |
+| `test_legend_layout.py` | 图例布局行为契约（迁移自 `debug/test_legend_orient.py`，锁定"legend 不改轴范围"的 mpl 兼容行为） |
 
 ## 约定
 
