@@ -834,9 +834,10 @@ pub fn text(
     dx: Option<f64>,
     dy: Option<f64>,
     bbox: Option<Bound<'_, PyAny>>,
-) -> PyResult<()> {
+) -> PyResult<Py<crate::figure::axes::Text>> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
+    // P0-3（2026-12-05）：透传 Text 句柄返回（mpl plt.text 兼容；此前丢弃返回恒 None）
     Axes::text(
         &mut ax_ref,
         py,
@@ -853,8 +854,7 @@ pub fn text(
         dx,
         dy,
         bbox,
-    );
-    Ok(())
+    )
 }
 
 #[pyfunction]
@@ -888,32 +888,36 @@ pub fn axvline(
 }
 
 #[pyfunction]
-#[pyo3(signature = (y, color=None, linestyle=None, linewidth=None))]
+#[pyo3(signature = (y, xmin=None, xmax=None, color=None, linestyle=None, linewidth=None))]
 pub fn hlines(
     py: Python,
     y: Bound<'_, PyAny>,
+    xmin: Option<Bound<'_, PyAny>>,
+    xmax: Option<Bound<'_, PyAny>>,
     color: Option<String>,
     linestyle: Option<String>,
     linewidth: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .hlines(py, y, color, linestyle, linewidth)?;
+        .hlines(py, y, xmin, xmax, color, linestyle, linewidth)?;
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, color=None, linestyle=None, linewidth=None))]
+#[pyo3(signature = (x, ymin=None, ymax=None, color=None, linestyle=None, linewidth=None))]
 pub fn vlines(
     py: Python,
     x: Bound<'_, PyAny>,
+    ymin: Option<Bound<'_, PyAny>>,
+    ymax: Option<Bound<'_, PyAny>>,
     color: Option<String>,
     linestyle: Option<String>,
     linewidth: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .vlines(py, x, color, linestyle, linewidth)?;
+        .vlines(py, x, ymin, ymax, color, linestyle, linewidth)?;
     Ok(())
 }
 
@@ -1248,14 +1252,16 @@ pub fn subplots<'a>(
     projection: Option<&'a str>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     let total = nrows * ncols;
-    let dpi_val = dpi.unwrap_or(DEFAULT_DPI);
-    let (width, height) = if let Some((w, h)) = figsize {
-        ((w * dpi_val).round() as u32, (h * dpi_val).round() as u32)
-    } else {
-        let w = (DEFAULT_FIGSIZE.0 * dpi_val).round() as u32;
-        let h = (DEFAULT_FIGSIZE.1 * dpi_val).round() as u32;
-        (w, h)
-    };
+    // P0-7：显式参数 > 样式 override（style.use 推入注册表）> mpl 默认——
+    // 与 figure()/Figure::new 种子语义一致
+    let dpi_val = dpi
+        .or_else(|| crate::utils::style::style_override_f64("figure.dpi"))
+        .unwrap_or(DEFAULT_DPI);
+    let (fw, fh) = figsize
+        .or_else(|| crate::utils::style::style_override_pair("figure.figsize"))
+        .unwrap_or(DEFAULT_FIGSIZE);
+    let width = (fw * dpi_val).round() as u32;
+    let height = (fh * dpi_val).round() as u32;
 
     let proj_str = projection.unwrap_or("rectilinear").to_string();
 
@@ -1327,7 +1333,7 @@ pub fn subplots<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, fmt=None, label=None, color=None, linestyle=None, marker=None, linewidth=None, lw=None, c=None, ls=None, markersize=None, markeredgewidth=None, markerfacecolor=None, markeredgecolor=None, solid_capstyle=None))]
+#[pyo3(signature = (x, y, fmt=None, label=None, color=None, linestyle=None, marker=None, linewidth=None, lw=None, c=None, ls=None, markersize=None, markeredgewidth=None, markerfacecolor=None, markeredgecolor=None, solid_capstyle=None, alpha=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn plot<'a>(
     py: Python<'a>,
@@ -1347,6 +1353,7 @@ pub fn plot<'a>(
     markerfacecolor: Option<String>,
     markeredgecolor: Option<String>,
     solid_capstyle: Option<String>,
+    alpha: Option<f64>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         ax.plot(
@@ -1358,7 +1365,9 @@ pub fn plot<'a>(
             color,
             &linestyle.unwrap_or_else(|| "-".to_string()),
             marker,
-            linewidth.unwrap_or(1.5),
+            // P0-7：linewidth Option 直通（None → Axes.plot 侧解析
+            // lines.linewidth override → mpl 默认 1.5）
+            linewidth,
             lw,
             c,
             ls,
@@ -1367,6 +1376,8 @@ pub fn plot<'a>(
             markerfacecolor,
             markeredgecolor,
             solid_capstyle,
+            // P0-10：alpha 转发（None → 1.0 不透明，与 Axes.plot 默认一致）
+            alpha.unwrap_or(1.0),
         )?;
     })
 }
@@ -1408,14 +1419,16 @@ pub fn figure(
         set_current_figure(existing.clone_ref(py));
         return Ok(existing);
     }
-    let dpi_val = dpi.unwrap_or(DEFAULT_DPI);
-    let (width, height) = if let Some((w, h)) = figsize {
-        ((w * dpi_val).round() as u32, (h * dpi_val).round() as u32)
-    } else {
-        let w = (DEFAULT_FIGSIZE.0 * dpi_val).round() as u32;
-        let h = (DEFAULT_FIGSIZE.1 * dpi_val).round() as u32;
-        (w, h)
-    };
+    // P0-7：显式参数 > 样式 override（style.use 推入注册表）> mpl 默认——
+    // 本函数覆写 width/height/dpi，故需自行解析（与 Figure::new 种子语义一致）
+    let dpi_val = dpi
+        .or_else(|| crate::utils::style::style_override_f64("figure.dpi"))
+        .unwrap_or(DEFAULT_DPI);
+    let (fw, fh) = figsize
+        .or_else(|| crate::utils::style::style_override_pair("figure.figsize"))
+        .unwrap_or(DEFAULT_FIGSIZE);
+    let width = (fw * dpi_val).round() as u32;
+    let height = (fh * dpi_val).round() as u32;
     let mut fig = Figure::new();
     fig.width = width.max(100);
     fig.height = height.max(100);
@@ -1468,78 +1481,11 @@ pub fn barh<'a>(
     })
 }
 
-#[pyfunction]
-#[pyo3(signature = (x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None))]
-#[allow(clippy::too_many_arguments)]
-pub fn semilogx<'a>(
-    py: Python<'a>,
-    x: Bound<'a, PyAny>,
-    y: Bound<'a, PyAny>,
-    label: Option<String>,
-    color: Option<String>,
-    linestyle: Option<String>,
-    marker: Option<String>,
-    linewidth: Option<f64>,
-) -> PyResult<Bound<'a, PyTuple>> {
-    make_fig_ax!(py, |ax| {
-        ax.set_xscale("log");
-        let ls = linestyle.as_deref().unwrap_or("-");
-        let lw = linewidth.unwrap_or(1.5);
-        ax.plot(
-            py, x, y, None, label, color, ls, marker, lw, None, None, None, None, None, None, None,
-            None,
-        )?;
-    })
-}
-
-#[pyfunction]
-#[pyo3(signature = (x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None))]
-#[allow(clippy::too_many_arguments)]
-pub fn semilogy<'a>(
-    py: Python<'a>,
-    x: Bound<'a, PyAny>,
-    y: Bound<'a, PyAny>,
-    label: Option<String>,
-    color: Option<String>,
-    linestyle: Option<String>,
-    marker: Option<String>,
-    linewidth: Option<f64>,
-) -> PyResult<Bound<'a, PyTuple>> {
-    make_fig_ax!(py, |ax| {
-        ax.set_yscale("log");
-        let ls = linestyle.as_deref().unwrap_or("-");
-        let lw = linewidth.unwrap_or(1.5);
-        ax.plot(
-            py, x, y, None, label, color, ls, marker, lw, None, None, None, None, None, None, None,
-            None,
-        )?;
-    })
-}
-
-#[pyfunction]
-#[pyo3(signature = (x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None))]
-#[allow(clippy::too_many_arguments)]
-pub fn loglog<'a>(
-    py: Python<'a>,
-    x: Bound<'a, PyAny>,
-    y: Bound<'a, PyAny>,
-    label: Option<String>,
-    color: Option<String>,
-    linestyle: Option<String>,
-    marker: Option<String>,
-    linewidth: Option<f64>,
-) -> PyResult<Bound<'a, PyTuple>> {
-    make_fig_ax!(py, |ax| {
-        ax.set_xscale("log");
-        ax.set_yscale("log");
-        let ls = linestyle.as_deref().unwrap_or("-");
-        let lw = linewidth.unwrap_or(1.5);
-        ax.plot(
-            py, x, y, None, label, color, ls, marker, lw, None, None, None, None, None, None, None,
-            None,
-        )?;
-    })
-}
+// semilogx/semilogy/loglog 模块级函数已移除（2026-12-05）：固定子集签名
+// 不转发 plot 全 kwargs（fmt/alpha/markersize 等静默丢弃）、第 3 位置参数
+// 语义与 mpl 相悖、且 make_fig_ax! 会向已有 figure 追加多余 axes。Python
+// 层 pyplot.py 按 mpl Axes.semilogx 原文语义实现（xscale('log') + plot 全
+// kwargs 直通），core/api 经 _rebind_to_pyplot 统一——分叉轨消除。
 
 #[pyfunction]
 pub fn use_(_backend: String) {}
@@ -1550,17 +1496,33 @@ pub fn gcf(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 }
 
 #[pyfunction]
-pub fn xscale(py: Python<'_>, scale: &str) -> PyResult<()> {
+#[pyo3(signature = (scale, linthresh=None, base=None, linscale=None))]
+pub fn xscale(
+    py: Python<'_>,
+    scale: &str,
+    linthresh: Option<f64>,
+    base: Option<f64>,
+    linscale: Option<f64>,
+) -> PyResult<()> {
     let ax = get_current_axes(py)?;
-    ax.borrow_mut(py).set_xscale(scale);
-    Ok(())
+    // P0-14：symlog 参数转发 + 校验（mpl pyplot.xscale(value, **kwargs)）
+    ax.borrow_mut(py)
+        .set_xscale(scale, linthresh, base, linscale)
 }
 
 #[pyfunction]
-pub fn yscale(py: Python<'_>, scale: &str) -> PyResult<()> {
+#[pyo3(signature = (scale, linthresh=None, base=None, linscale=None))]
+pub fn yscale(
+    py: Python<'_>,
+    scale: &str,
+    linthresh: Option<f64>,
+    base: Option<f64>,
+    linscale: Option<f64>,
+) -> PyResult<()> {
     let ax = get_current_axes(py)?;
-    ax.borrow_mut(py).set_yscale(scale);
-    Ok(())
+    // P0-14：symlog 参数转发 + 校验（mpl pyplot.yscale(value, **kwargs)）
+    ax.borrow_mut(py)
+        .set_yscale(scale, linthresh, base, linscale)
 }
 
 #[pyfunction]
@@ -1633,17 +1595,18 @@ pub fn axvspan(
 }
 
 #[pyfunction]
-#[pyo3(signature = (xy1, xy2, color=None, linestyle=None, linewidth=None))]
+#[pyo3(signature = (xy1, xy2=None, slope=None, color=None, linestyle=None, linewidth=None))]
 pub fn axline(
     py: Python<'_>,
     xy1: (f64, f64),
-    xy2: (f64, f64),
+    xy2: Option<(f64, f64)>,
+    slope: Option<f64>,
     color: Option<String>,
     linestyle: Option<String>,
     linewidth: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .axline(xy1, xy2, color, linestyle, linewidth);
+        .axline(xy1, xy2, slope, color, linestyle, linewidth)?;
     Ok(())
 }

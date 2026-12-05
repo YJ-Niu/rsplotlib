@@ -317,7 +317,7 @@ impl SpineDict {
     }
 }
 
-#[pyclass(skip_from_py_object)]
+#[pyclass]
 pub struct Spine {
     pub name: String,
     pub visible: bool,

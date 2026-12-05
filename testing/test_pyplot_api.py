@@ -6,7 +6,7 @@
 - add_patch 未知类型显式报错（此前静默丢弃）
 - 双轨统一：顶层 rsplotlib.* 与 rsplotlib.pyplot.* 同一实现
   （此前顶层 hlines/vlines 必 TypeError、plot 不支持 fmt 等）
-- hlines/vlines 不支持的裁剪参数显式告警（不再静默丢弃）
+- hlines/vlines 裁剪参数接线（第二批 2026-12-05：mpl 线段语义，此前告警并忽略）
 """
 
 import pytest
@@ -111,11 +111,16 @@ def test_top_level_plot_accepts_fmt(tmp_path):
     assert out.stat().st_size > 0
 
 
-def test_hlines_warns_on_clip_args():
-    # 不再静默丢弃：不支持的 xmin/xmax 必须告警
+def test_hlines_clip_args_wired():
+    # 第二批（2026-12-05）：xmin/xmax 从「告警并忽略」改为 mpl 线段语义
+    # 接线——不再告警、端点真实生效（详细回归见 test_hlines_vlines_segments.py）
+    import warnings
+
     _, ax = plt.subplots()
-    with pytest.warns(UserWarning):
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', UserWarning)  # 任何 UserWarning → 错误
         rsplotlib.hlines([1.0], xmin=0, xmax=1)
+        rsplotlib.vlines([1.0], ymin=0, ymax=1)
 
 
 def test_ax_legend_handles_labels(tmp_path):

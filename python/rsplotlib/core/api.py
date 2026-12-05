@@ -707,50 +707,11 @@ def close():
 
 
 # ==================== 对数坐标 ====================
-
-def semilogx(x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None):
-    """x 轴对数坐标折线图
-
-    Args:
-        x: x 轴数据
-        y: y 轴数据
-        label: 图例标签 (默认: None)
-        color: 颜色 (默认: None)
-        linestyle: 线型 (默认: None)
-        marker: 标记样式 (默认: None)
-        linewidth: 线宽 (默认: None)
-    """
-    return _rsplotlib.semilogx(_to_list(x), _to_list(y), label, color, linestyle, marker, linewidth)
-
-
-def semilogy(x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None):
-    """y 轴对数坐标折线图
-
-    Args:
-        x: x 轴数据
-        y: y 轴数据
-        label: 图例标签 (默认: None)
-        color: 颜色 (默认: None)
-        linestyle: 线型 (默认: None)
-        marker: 标记样式 (默认: None)
-        linewidth: 线宽 (默认: None)
-    """
-    return _rsplotlib.semilogy(_to_list(x), _to_list(y), label, color, linestyle, marker, linewidth)
-
-
-def loglog(x, y, label=None, color=None, linestyle=None, marker=None, linewidth=None):
-    """双对数坐标折线图
-
-    Args:
-        x: x 轴数据
-        y: y 轴数据
-        label: 图例标签 (默认: None)
-        color: 颜色 (默认: None)
-        linestyle: 线型 (默认: None)
-        marker: 标记样式 (默认: None)
-        linewidth: 线宽 (默认: None)
-    """
-    return _rsplotlib.loglog(_to_list(x), _to_list(y), label, color, linestyle, marker, linewidth)
+# semilogx/semilogy/loglog 统一走模块末尾 _rebind_to_pyplot() 重绑定到
+# pyplot 实现（双轨统一模式，quick win 3）：mpl 语义 = 设置尺度 + plot
+# 全 kwargs 直通（fmt 字符串/alpha/markersize 等）；旧的固定子集签名会
+# 静默丢参并把第 3 位置参数当 label（mpl 视为 fmt）。Rust 模块级同名
+# 函数已移除（分叉轨）——实现见 pyplot.py。
 
 
 # ==================== 样式控制 ====================

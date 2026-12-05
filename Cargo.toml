@@ -8,11 +8,11 @@ name = "rsplotlib"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = "0.29.0"
+pyo3 = "0.30.1"
 plotters = { version = "0.3.7", default-features = false, features = ["svg_backend", "bitmap_backend", "bitmap_encoder", "ab_glyph", "line_series", "point_series"] }
 png = "0.18.1"
 owned_ttf_parser = "0.25.1"
-jpeg-encoder = "0.7.0"
+jpeg-encoder = "0.7.1"
 jpeg-decoder = "0.3.2"
 # 与 plotters 0.3.7 相同版本的 ab_glyph / plotters-backend（均已在 Cargo.lock 锁定，
 # 不引入新下载）：glyph 缓存需直接引用 ab_glyph 光栅化器与后端 trait 类型。

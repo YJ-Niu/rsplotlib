@@ -7,7 +7,7 @@ pub mod utils;
 use plotters::style::register_font;
 use pyo3::prelude::*;
 
-use crate::figure::axes::{Axes, Line2D};
+use crate::figure::axes::{Axes, Line2D, Text};
 use crate::figure::axis::{Axis, Patch, Spine, SpineDict};
 use crate::figure::figure::Figure;
 
@@ -318,6 +318,7 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Figure>()?;
     m.add_class::<Axes>()?;
     m.add_class::<Line2D>()?;
+    m.add_class::<Text>()?;
     m.add_class::<Axis>()?;
     m.add_class::<Patch>()?;
     m.add_class::<SpineDict>()?;
@@ -328,9 +329,7 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(utils::pyfuncs::savefig, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::show, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::figure, m)?)?;
-    m.add_function(wrap_pyfunction!(utils::pyfuncs::semilogx, m)?)?;
-    m.add_function(wrap_pyfunction!(utils::pyfuncs::semilogy, m)?)?;
-    m.add_function(wrap_pyfunction!(utils::pyfuncs::loglog, m)?)?;
+
     m.add_function(wrap_pyfunction!(utils::pyfuncs::gca, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::clf, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::barh, m)?)?;
@@ -398,6 +397,10 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     ticks::ticker::register(py, m)?;
     layout::gridspec::register(py, m)?;
     utils::style::register(py, m)?;
+    // P0-7：样式 override 注册表（style.use 推入 / Rust 消费点读取 / context 读回）
+    m.add_function(wrap_pyfunction!(utils::style::set_style_overrides, m)?)?;
+    m.add_function(wrap_pyfunction!(utils::style::clear_style_overrides, m)?)?;
+    m.add_function(wrap_pyfunction!(utils::style::get_style_overrides, m)?)?;
     utils::font_resolver::register(py, m)?;
     Ok(())
 }

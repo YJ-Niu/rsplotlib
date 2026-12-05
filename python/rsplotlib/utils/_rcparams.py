@@ -38,6 +38,19 @@ _DEFAULT_RC = {
     'text.color': 'black',
     'savefig.dpi': 'figure',
     'savefig.format': 'png',
+    # --- P0-7 样式接线键（2026-12-05；默认 = rsplotlib 当前生效值）---
+    'axes.xmargin': 0.05,   # #18 mpl 对齐（Axes::new 种子消费）
+    'axes.ymargin': 0.05,
+    'axes.linewidth': 0.8,       # spine 线宽（渲染端生效默认）
+    'grid.color': '#999999',     # 153,153,153（渲染端生效默认）
+    'grid.linestyle': '-',
+    'grid.linewidth': 0.8,
+    'xtick.color': 'black',     # 刻度线+标签（mpl 单色语义，两字段共施）
+    'ytick.color': 'black',
+    'axes.labelcolor': 'black',  # xlabel/ylabel 颜色
+    'image.cmap': 'viridis',    # imshow/imsave 默认（Python 侧消费）
+    'axes.prop_cycle': ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',
+                        '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf'],  # = Rust DEFAULT_COLORS (tab10)
 }
 
 

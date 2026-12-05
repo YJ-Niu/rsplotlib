@@ -89,26 +89,21 @@ fn measure_label_px(label: &str, font_size: f64) -> f64 {
 /// 当 X 轴自动刻度的标签较长而绘图区较窄时，按「绘图区像素宽 / 单个标签所需间距」上限
 /// 减少刻度数量（增大间距），避免刻度值水平重叠。
 ///
-/// `plot_px_w` 为绘图区像素宽，`font_size` 为刻度值渲染像素字号，`xlog` 决定标签格式
-/// （log 轴用科学计数 `{:.1e}`）。返回稀释后的刻度；无需稀释时原样返回。
+/// `plot_px_w` 为绘图区像素宽，`font_size` 为刻度值渲染像素字号，
+/// `xscale` 决定标签格式（P0-14 format_tick_value：linear/log/symlog）。返回稀释后的刻度；无需稀释时原样返回。
 fn thin_x_ticks(
     ticks: Vec<f64>,
     x_min: f64,
     x_max: f64,
     plot_px_w: f64,
     font_size: f64,
-    xlog: bool,
+    xscale: crate::figure::scale::AxisScale,
 ) -> Vec<f64> {
     if ticks.len() <= 2 || plot_px_w < 1.0 || font_size <= 0.0 {
         return ticks;
     }
-    let fmt = |v: f64| -> String {
-        if xlog {
-            format!("{:.1e}", 10f64.powf(v))
-        } else {
-            format_linear_tick(v)
-        }
-    };
+    // P0-14：统一尺度标签格式化（linear/log/symlog）
+    let fmt = |v: f64| -> String { crate::figure::scale::format_tick_value(&xscale, v) };
     let max_w = ticks
         .iter()
         .map(|&v| measure_label_px(&fmt(v), font_size))
@@ -167,7 +162,7 @@ pub fn compute_ticks(
     minor_grid_y_visible: bool,
     minor_grid_visible: bool,
     x_tick_font_size: f64,
-    xlog: bool,
+    xscale: crate::figure::scale::AxisScale,
 ) -> TicksInfo {
     // locator 优先于 xticks_val（与 matplotlib 行为一致）：
     // locator 是动态的（基于数据范围），xticks_val 是固定的。
@@ -193,7 +188,7 @@ pub fn compute_ticks(
             x_max,
             plot_pixel_width as f64,
             x_tick_font_size,
-            xlog,
+            xscale,
         )
     } else {
         xticks
