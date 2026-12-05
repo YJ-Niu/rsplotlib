@@ -2297,7 +2297,14 @@ def yscale(scale, **kwargs):
 
 
 def margins(x_margin=None, y_margin=None, **kwargs):
-    """设置自动缩放的边距。"""
+    """设置自动缩放边距（数据范围占比，作用于当前 Axes；P0-13，2026-12-05 落地）。
+
+    默认边距：x=0.05、y=0.10（rsplotlib 既有默认；mpl 双轴均 0.05，
+    y 轴差异见审计报告追踪项）。负值使范围向内收缩（zoom in）。
+    显式 set_xlim/set_ylim 优先，不受边距影响。
+
+    另可用轴方法：ax.margins(x=..., y=...)（mpl Axes 兼容）。
+    """
     return _rsplotlib.margins(x_margin, y_margin)
 
 

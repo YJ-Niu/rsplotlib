@@ -27,6 +27,8 @@ fn log_transform(val: f64) -> f64 {
 /// - `xlim`: 用户显式设置的 X 范围（None 表示自动计算）
 /// - `ylim`: 用户显式设置的 Y 范围（None 表示自动计算）
 /// - `xlog`/`ylog`: 是否对数刻度
+/// - `x_margin`/`y_margin`: 自动缩放边距（数据范围占比；P0-13，2026-12-05——
+///   原硬编码 0.05/0.10，现由 Axes.margins 注入；负值向内收缩）
 ///
 /// # 返回
 /// `((x_min, x_max), (y_min, y_max))`
@@ -36,6 +38,8 @@ pub fn compute_bounds(
     ylim: Option<(f64, f64)>,
     xlog: bool,
     ylog: bool,
+    x_margin: f64,
+    y_margin: f64,
 ) -> ((f64, f64), (f64, f64)) {
     let mut x_min = f64::INFINITY;
     let mut x_max = f64::NEG_INFINITY;
@@ -668,12 +672,12 @@ pub fn compute_bounds(
     let x_pad = if x_range.abs() < 1e-10 {
         1.0
     } else {
-        x_range * 0.05
+        x_range * x_margin
     };
     let y_pad = if y_range.abs() < 1e-10 {
         1.0
     } else {
-        y_range * 0.1
+        y_range * y_margin
     };
 
     if let Some((l, r)) = xlim {
