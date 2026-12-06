@@ -3316,7 +3316,12 @@ def _apply_colorbar(target, kwargs):
         label=str(label) if label is not None else None,
         extend=str(extend) if extend is not None else None,
         ticks=ticks_list,
-        format=fmt if isinstance(fmt, str) else None,
+        # 第十二批：format 原样直通（mpl format = str 或 Formatter 实例——
+        # callable duck——Rust duck 判定：str → 格式串路径；callable →
+        # enable 期刻度标签预计算；falsy → None；其余 truthy → Rust
+        # TypeError 严格——旧 isinstance str filter 静默丢弃 Formatter/
+        # callable——修复）。
+        format=(None if not fmt else fmt),
     )
 
 
@@ -3529,17 +3534,19 @@ def _patch_figure_add_subplot():
 
     _rs.Figure.add_subplot = _add_subplot
 
+    # 第十二批：保存 Rust Figure.colorbar 方法（委派目标——与
+    # _orig_add_subplot 同款模式——Rust 方法实实现后 stub 不再重复
+    # 目标解析 + _apply_colorbar 旧路径）。
+    _orig_fig_colorbar = _rs.Figure.colorbar
+
     def _fig_colorbar(self, mappable=None, cax=None, ax=None, use_gridspec=True, **kwargs):
-        """在目标子图上启用颜色条。优先用显式 ax，其次用 mappable 记录的 Axes，最后
-        回退到当前 Axes。支持 location/orientation/shrink/aspect/pad/fraction/label/
-        extend/ticks/format 等参数（见 `_apply_colorbar`）。"""
-        target = ax
-        if target is None and mappable is not None:
-            target = getattr(mappable, 'axes', None)
-        if target is None:
-            target = _get_axes()
-        _apply_colorbar(target, kwargs)
-        return None
+        """在目标子图上启用颜色条（第十二批：委派 Rust Figure.colorbar——
+        目标解析 ax > mappable.axes > 当前轴 + 返回 ColorbarHandle（mpl
+        返回 Colorbar）；cax/use_gridspec 吸收——未接线——记录；
+        location/orientation/shrink/aspect/pad/fraction/label/extend/ticks/
+        format 直通——format 支持 str 或 callable/Formatter（enable 期刻度
+        标签预计算）。"""
+        return _orig_fig_colorbar(self, mappable=mappable, ax=ax, **kwargs)
 
     _rs.Figure.colorbar = _fig_colorbar
 

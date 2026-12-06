@@ -5,7 +5,7 @@ use pyo3::types::PyAny;
 use std::fs::File;
 use std::sync::Mutex;
 
-use crate::figure::axes::Axes;
+use crate::figure::axes::{Axes, ColorbarHandle};
 use crate::utils::font_stack;
 use crate::utils::pyfuncs::{BASE_HSPACE, BASE_WSPACE, track_edges};
 // colors not needed directly in this module
@@ -267,6 +267,80 @@ impl Figure {
     fn suptitle(&mut self, text: String, pad: f64) {
         self.suptitle = text;
         self.suptitle_pad = pad;
+    }
+
+    /// mpl Figure.colorbar（第十二批，2026-12-06）：`fig.colorbar(im, ...)`
+    /// 入口——目标解析 ax > mappable.axes（getattr——rsplotlib imshow 返回
+    /// () 故 mappable.axes 实际不存在——mappable 仅 API 兼容——记录）>
+    /// 当前轴（axes_list[current]——rsplotlib 实用兜底——mpl 强制
+    /// mappable/ax——记录）；kwargs = 显式参数（mpl 关键字直通——不支持的
+    /// mpl kwargs（cax/use_gridspec/drawedges/boundaries…）→ pyo3 TypeError
+    /// 显式——子集）；返回 ColorbarHandle（mpl 返回 Colorbar）。
+    ///
+    /// 未接线（记录）：cax（colorbar 无独立轴模型——仍忽略）、use_gridspec、
+    /// on-the-fly Colorizer；format 与 enable_colorbar_ex 同款 duck（str/
+    /// callable——callable → enable 期刻度标签预计算）。
+    #[pyo3(signature = (mappable=None, ax=None, location=None, orientation=None,
+        shrink=None, aspect=None, pad=None, fraction=None, label=None, extend=None,
+        ticks=None, format=None))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn colorbar(
+        &self,
+        py: Python<'_>,
+        mappable: Option<&Bound<'_, PyAny>>,
+        ax: Option<&Bound<'_, PyAny>>,
+        location: Option<String>,
+        orientation: Option<String>,
+        shrink: Option<f64>,
+        aspect: Option<f64>,
+        pad: Option<f64>,
+        fraction: Option<f64>,
+        label: Option<String>,
+        extend: Option<String>,
+        ticks: Option<Vec<f64>>,
+        format: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<ColorbarHandle> {
+        // 目标解析：ax > mappable.axes（getattr——失败宽松 fall-through 当前
+        // 轴）> 当前轴（实用兜底——记录）。
+        let target: Bound<'_, Axes> = if let Some(ax_b) = ax {
+            ax_b.cast::<Axes>()?.into()
+        } else if let Some(m) = mappable {
+            match m.getattr("axes") {
+                Ok(o) => o.cast::<Axes>()?.into(),
+                Err(_) => {
+                    if self.axes_list.is_empty() {
+                        return Err(PyRuntimeError::new_err(
+                            "Figure has no axes (cannot resolve colorbar target)",
+                        ));
+                    }
+                    let idx = self.current_axes_index.min(self.axes_list.len() - 1);
+                    self.axes_list[idx].bind(py).into()
+                }
+            }
+        } else {
+            if self.axes_list.is_empty() {
+                return Err(PyRuntimeError::new_err(
+                    "Figure has no axes (cannot resolve colorbar target)",
+                ));
+            }
+            let idx = self.current_axes_index.min(self.axes_list.len() - 1);
+            self.axes_list[idx].bind(py).into()
+        };
+        let mut ax_mut = target.borrow_mut();
+        let handle = ax_mut.enable_colorbar_ex(
+            py,
+            location,
+            orientation,
+            shrink,
+            aspect,
+            pad,
+            fraction,
+            label,
+            extend,
+            ticks,
+            format,
+        )?;
+        Ok(handle)
     }
 
     #[pyo3(signature = (left=None, right=None, bottom=None, top=None, wspace=None, hspace=None))]
@@ -1195,16 +1269,22 @@ impl Figure {
                         crate::figure::axes_mesh::nice_ticks(spec.vmin, spec.vmax)
                     });
                     let (lo, hi) = (spec.vmin.min(spec.vmax), spec.vmin.max(spec.vmax));
-                    let labels: Vec<String> = ticks
-                        .iter()
-                        .filter(|&&v| v >= lo - 1e-9 && v <= hi + 1e-9)
-                        .map(|&v| {
-                            crate::figure::axes_colorbar::fmt_colorbar_tick(
-                                v,
-                                spec.format.as_deref(),
-                            )
-                        })
-                        .collect();
+                    // 第十二批：tick_labels 预计算优先（format callable——
+                    // enable 期计算——布局宽度实测与绘制标签一致）。
+                    let labels: Vec<String> = if let Some(pre) = &spec.tick_labels {
+                        pre.clone()
+                    } else {
+                        ticks
+                            .iter()
+                            .filter(|&&v| v >= lo - 1e-9 && v <= hi + 1e-9)
+                            .map(|&v| {
+                                crate::figure::axes_colorbar::fmt_colorbar_tick(
+                                    v,
+                                    spec.format.as_deref(),
+                                )
+                            })
+                            .collect()
+                    };
                     measure_max_text_width(&labels, cb_font) as f64
                 };
                 let label_col = if spec.label.is_empty() {

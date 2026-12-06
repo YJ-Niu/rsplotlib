@@ -2157,6 +2157,11 @@ pub struct ColorbarSpec {
     pub extend: String,
     pub ticks: Option<Vec<f64>>,
     pub format: Option<String>,
+    /// 第十一批 #6 之后第十二批：预计算刻度标签（format callable/Formatter
+    /// ——enable 期 colorbar_tick_values 序列逐值调用预计算——渲染零 py
+    /// 依赖（colorbar_ticks_labels + figure.rs 布局点优先消费）；None =
+    /// 格式串/默认路径）。
+    pub tick_labels: Option<Vec<String>>,
     /// "linear" | "log"：对数时刻度取 10 的幂、按对数位置排布。
     pub norm: String,
 }
@@ -2189,6 +2194,7 @@ impl ColorbarSpec {
             extend: "neither".to_string(),
             ticks: None,
             format: None,
+            tick_labels: None,
             norm,
         }
     }
@@ -3539,8 +3545,8 @@ impl Axes {
         label: Option<String>,
         extend: Option<String>,
         ticks: Option<Vec<f64>>,
-        format: Option<String>,
-    ) -> ColorbarHandle {
+        format: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<ColorbarHandle> {
         let (cmap, vmin, vmax, norm) = self
             .mappable
             .clone()
@@ -3593,13 +3599,36 @@ impl Axes {
             spec.extend = e;
         }
         spec.ticks = ticks.filter(|v| !v.is_empty());
-        spec.format = format;
+        // 第十二批：format = 格式串或 callable/Formatter 实例（mpl format
+        // ——Formatter.__call__(x) duck）——**enable 期预计算**：刻度序列 =
+        // colorbar_tick_values（显式 ticks 优先；自动 = log decade/linear
+        // nice_ticks——确定性）；callable(x) 逐刻度 → str → tick_labels
+        // （渲染零 py 依赖——colorbar_ticks_labels + figure.rs 布局点优先
+        // 消费）；非 str → pyo3 TypeError 传播（call1 不可调用——严格——
+        // P0-10 先例）；Formatter pos 参不传（单参调用——子集记录）。
+        if let Some(f) = &format {
+            if let Ok(fmt_s) = f.extract::<String>() {
+                spec.format = Some(fmt_s);
+            } else {
+                let tick_vals = crate::figure::axes_colorbar::colorbar_tick_values(&spec);
+                let mut labels = Vec::with_capacity(tick_vals.len());
+                for v in &tick_vals {
+                    let r = f.call1((*v,))?;
+                    labels
+                        .push(r.extract::<String>().map_err(|_| {
+                            PyTypeError::new_err("format callable must return str")
+                        })?);
+                }
+                spec.tick_labels = Some(labels);
+            }
+        }
         self.colorbar = Some(spec);
         // 第七批：返回句柄（mpl Figure.colorbar 返回 Colorbar——parent =
         // Axes 引用；colorbar 每 Axes 单一故无需索引）。
-        ColorbarHandle {
+        // 第十二批：PyResult（format callable call1/map_err ? —— 可失败性）。
+        Ok(ColorbarHandle {
             parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
-        }
+        })
     }
 
     #[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None))]

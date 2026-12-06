@@ -98,21 +98,35 @@ fn bar_frac(v: f64, vmin: f64, vmax: f64, is_log: bool) -> f64 {
     }
 }
 
-/// 颜色条刻度值与其显示标签：对数模式取 10 的幂并用对数标签，否则线性 nice_ticks。
-/// 用户显式 ticks / format 优先。
-fn colorbar_ticks_labels(spec: &ColorbarSpec) -> Vec<(f64, String)> {
+/// 颜色条刻度值序列（第十二批提取为 pub——enable_colorbar_ex format
+/// callable 预计算共用确定性序列）：显式 ticks 优先；自动 = log decade /
+/// linear nice_ticks。
+pub fn colorbar_tick_values(spec: &ColorbarSpec) -> Vec<f64> {
     let is_log = spec.is_log();
-    let ticks = spec.ticks.clone().unwrap_or_else(|| {
+    spec.ticks.clone().unwrap_or_else(|| {
         if is_log {
             log_decade_ticks(spec.vmin, spec.vmax)
         } else {
             nice_ticks(spec.vmin, spec.vmax)
         }
-    });
+    })
+}
+
+/// 颜色条刻度值与其显示标签：对数模式取 10 的幂并用对数标签，否则线性 nice_ticks。
+/// 用户显式 ticks / format 优先；第十二批：tick_labels 预计算优先（format
+/// callable/Formatter——enable 期计算——渲染零 py 依赖）。
+fn colorbar_ticks_labels(spec: &ColorbarSpec) -> Vec<(f64, String)> {
+    let is_log = spec.is_log();
+    let ticks = colorbar_tick_values(spec);
     ticks
         .into_iter()
-        .map(|v| {
-            let label = if is_log && spec.format.is_none() {
+        .enumerate()
+        .map(|(i, v)| {
+            let label = if let Some(lbls) = &spec.tick_labels
+                && let Some(l) = lbls.get(i)
+            {
+                l.clone()
+            } else if is_log && spec.format.is_none() {
                 fmt_log_tick(v)
             } else {
                 fmt_colorbar_tick(v, spec.format.as_deref())
