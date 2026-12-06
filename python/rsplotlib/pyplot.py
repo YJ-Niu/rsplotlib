@@ -4180,27 +4180,47 @@ def _patch_axes():
         return 'black'
 
     def _add_collection(self, collection, autolim=True):
+        # 第九批：LineCollection Rust 批量入口（mpl add_collection@_base.py:
+        # 2335 "return the collection"——旧 patch 返 None——修复）。旧逐段
+        # Python plot() 循环 + except pass 静默吞 + colors 列表恒黑 +
+        # linewidths 列表静默不绘——改单次 Rust 调用 → N 个 Line 元素
+        # （复用 Line 全链：AA 渲染/linestyle/alpha/bounds——外观与旧一致）。
+        # autolim 忽略（bounds 恒参与——Line 机制——记录）。
         from rsplotlib.collections import LineCollection
-        if isinstance(collection, LineCollection):
-            segments = collection.segments
-            if segments is None:
-                return
-            color = _to_color_string(collection.colors) if collection.colors else 'black'
-            linewidth = collection.linewidths if collection.linewidths else 1.0
-            linestyle = collection.linestyle if collection.linestyle else '-'
-            alpha = collection.alpha if collection.alpha else None
-            
-            if hasattr(segments, 'tolist'):
-                segments = segments.tolist()
-            
-            for i, seg in enumerate(segments):
-                if len(seg) >= 2:
-                    x = [float(p[0]) for p in seg]
-                    y = [float(p[1]) for p in seg]
-                    try:
-                        self.plot(x, y, color=color, linewidth=linewidth, linestyle=linestyle, alpha=alpha)
-                    except Exception:
-                        pass
+        if not isinstance(collection, LineCollection):
+            # PathCollection 等仍丢弃（旧行为——gap 行 168 PathCollection
+            # 部分仍开放——记录）；返回 collection（mpl 契约）。
+            return collection
+        segments = collection.segments
+        if segments is None:
+            return collection
+        if hasattr(segments, 'tolist'):
+            segments = segments.tolist()
+        else:
+            segments = [s.tolist() if hasattr(s, 'tolist') else s for s in segments]
+        # colors 转换：颜色串序列 / RGB 序列 / 单色（旧 bug：列表 →
+        # _to_color_string n≠3/4 → 'black'——修复）。
+        colors_seq = None
+        colors_raw = collection.colors
+        if colors_raw:
+            first = colors_raw[0] if isinstance(colors_raw, (list, tuple)) else None
+            if isinstance(first, str):
+                colors_seq = [str(c) for c in colors_raw]
+            elif isinstance(first, (list, tuple)):
+                colors_seq = [_to_color_string(c) for c in colors_raw]
+            else:
+                colors_seq = [_to_color_string(colors_raw)]
+        # linewidths：标量→wrap / 列表→原样 / None→None（Rust 广播
+        # n-or-1——错长度 ValueError）。
+        lw_raw = collection.linewidths
+        lw_seq = None
+        if lw_raw is not None:
+            lw_seq = list(lw_raw) if isinstance(lw_raw, (list, tuple)) else [float(lw_raw)]
+        # linestyle/alpha：单值（容器字段语义——旧一致）。
+        linestyle_val = collection.linestyle if collection.linestyle else None
+        alpha_val = float(collection.alpha) if collection.alpha is not None else None
+        self.add_line_collection(segments, colors_seq, lw_seq, linestyle_val, alpha_val)
+        return collection
 
     _rs.Axes.add_collection = _add_collection
 

@@ -55,6 +55,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_boxplot_params.py` | boxplot 扩参 + dict 句柄回归（第六批：positions/widths/whis/showfliers 字节+bounds/vert=False 水平 swap/默认零变化守卫/dict 键与长度/BoxPlotHandle 颜色·线宽·visible 往返/medians NotImplementedError/cla 失效/bar-after-boxplot 索引漂移回归/模块级 dict 返回） |
 | `test_colorbar_handle.py` | colorbar 句柄对象化回归（第七批：plt.colorbar/enable_colorbar(_ex) 句柄返回/label·ticks 往返+字节/默认 None 语义/set_ticks labels TypeError/remove 失效+读 None/kwargs 流/共享 spec/单一 colorbar 语义/全链路 smoke） |
 | `test_annotation_handle.py` | Annotation 句柄对象化回归（第八批：ax/plt 双路径句柄返回/Text 族往返+字节/position·xy 语义/visible 渲染跳过/remove 失效/cla 失效/patch kwargs 流/mathtext/arrow smoke） |
+| `test_linecollection_batch.py` | LineCollection Rust 批量入口回归（第九批：返回 collection 契约/样式通道字节差异/colors 三形态+恒黑 bug 修复/广播 ValueError/静默吞修复 malformed→TypeError/短段跳过/bounds 参与/大批量 smoke/PathCollection 丢弃） |
 
 ## 约定
 
