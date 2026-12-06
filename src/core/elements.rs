@@ -202,10 +202,33 @@ pub enum PlotElement {
     Pie {
         x: Vec<f64>,
         labels: Option<Vec<String>>,
-        colors: Option<Vec<String>>,
-        autopct: Option<String>,
+        /// 逐 wedge 填充色（第五批：Option → 恒满长度空串 vec——空串=未设置，
+        /// 渲染 parse_color("") 宽松回退 default_color 与原 None 分支视觉
+        /// 相同；WedgeHandle set_color 逐柱可写——第四批约定同款）。
+        colors: Vec<String>,
+        /// autopct 预计算字符串（第五批：格式串启发式 / callable(pct) 逐 wedge
+        /// 调用均在创建期计算——渲染优先用此；None = 无 autopct。旧 autopct
+        /// 格式串字段删除：预计算统一两路径，单一事实来源）。
+        autopct_labels: Option<Vec<String>>,
         startangle: f64,
-        explode: Option<Vec<f64>>,
+        /// 逐 wedge explode 比例（Option → 恒满长度零 vec——半径的分数，mpl
+        /// explode 语义；WedgeHandle set_explode 逐柱可写）。
+        explode: Vec<f64>,
+        /// 整体半径（mpl radius——默认 1.0；渲染/标签/bounds 按比例缩放）。
+        radius: f64,
+        /// 圆心（mpl center 数据坐标——默认 (0,0)；bounds 绕其对称外扩）。
+        center: (f64, f64),
+        /// 逆时针（mpl counterclock——默认 true；false = 顺时针）。
+        counterclock: bool,
+        /// autopct 径向距离（mpl pctdistance——rsplotlib 保持现默认 0.7，
+        /// mpl 默认 0.6——偏差记录；随 radius 比例）。
+        pctdistance: f64,
+        /// 标签径向距离（rsplotlib 保持现默认 1.3，mpl labeldistance≈1.1——
+        /// 偏差记录；随 radius 比例）。
+        labeldistance: f64,
+        /// 逐 wedge 可见性（WedgeHandle set_visible——false = 跳过多边形；
+        /// label/autopct 为独立艺术家（mpl 语义）仍绘制）。
+        wedge_visible: Vec<bool>,
     },
     FillBetween {
         x: Vec<f64>,

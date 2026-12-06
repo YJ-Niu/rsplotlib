@@ -421,18 +421,34 @@ pub fn compute_bounds(
                     y_fb_requested = true;
                 }
             }
-            PlotElement::Pie { .. } => {
-                if x_min > -1.5 {
-                    x_min = -1.5;
+            PlotElement::Pie {
+                radius,
+                center,
+                explode,
+                labeldistance,
+                ..
+            } => {
+                // 第五批：pie bounds = center ± extent——extent 覆盖
+                // radius × (1 + max_explode, labeldistance) + 边距；默认
+                //（radius=1、无 explode、labeldistance=1.3）→ max(1.0, 1.3)
+                // + 0.2 = 1.5 精确保持现状；显式 center/radius/explode 参与
+                //（此前恒 ±1.5——center=(2,0) 会令饼图落在视口外）。
+                let max_exp = explode.iter().cloned().fold(0.0f64, f64::max).max(0.0);
+                let extent = radius * (1.0 + max_exp).max(*labeldistance) + 0.2;
+                let (cx, cy) = *center;
+                // min 侧 = 最小化语义（x_min 初始化 +inf——候选更低才更新；
+                // max 侧 = 最大化（x_max 初始化 -inf）——方向勿反）。
+                if cx - extent < x_min {
+                    x_min = cx - extent;
                 }
-                if x_max < 1.5 {
-                    x_max = 1.5;
+                if cx + extent > x_max {
+                    x_max = cx + extent;
                 }
-                if y_min > -1.5 {
-                    y_min = -1.5;
+                if cy - extent < y_min {
+                    y_min = cy - extent;
                 }
-                if y_max < 1.5 {
-                    y_max = 1.5;
+                if cy + extent > y_max {
+                    y_max = cy + extent;
                 }
             }
             PlotElement::FillBetween {
