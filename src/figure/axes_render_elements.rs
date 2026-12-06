@@ -292,6 +292,28 @@ where
         return Ok(());
     }
 
+    // 第十四批：arc3 曲线采样（mpl Arc3@patches.py:3010——二次 Bézier；
+    // 控制点 C = 中点 + rad×剩余长×垂直——mpl 公式 + 像素 y 翻转补偿推导
+    // （perp = (-uy,ux) 既有约定——与 mpl 视觉曲线方向一致）。rad None/|rad|
+    // ≤1e-9 → None（现有直线路径字节一致）。N=24 采样端点精确。
+    let curve_samples: Option<Vec<(f64, f64)>> = spec.arc_rad.filter(|r| r.abs() > 1e-9).map(|r| {
+        let mid_x = (ax + bx) / 2.0;
+        let mid_y = (ay + by) / 2.0;
+        let c_x = mid_x + r * rem * perp_x;
+        let c_y = mid_y + r * rem * perp_y;
+        let n = 24usize;
+        (0..n)
+            .map(|i| {
+                let t = i as f64 / (n - 1) as f64;
+                let u = 1.0 - t;
+                (
+                    u * u * ax + 2.0 * u * t * c_x + t * t * bx,
+                    u * u * ay + 2.0 * u * t * c_y + t * t * by,
+                )
+            })
+            .collect()
+    });
+
     let stroke_rgb = parse_color(&spec.color, 0).unwrap_or(text_color);
     let fill_rgb = match &spec.face_color {
         Some(fc) => parse_color(fc, 0).unwrap_or(stroke_rgb),
@@ -303,11 +325,70 @@ where
 
     if is_simple {
         // 实心多边形箭头：矩形杆 + 三角头，尖端在 B。
+        // 第十四批：arc3 曲线 = 曲线偏移带多边形 + 切线头三角（双多边形
+        // 叠加——同填充色接缝不可见）；rad None/0 = 现有直线多边形
+        // （字节一致守卫）。
         let w = (spec.width * font_scale).max(1.0);
         let hwid = (spec.head_width * font_scale).max(w);
         let hlen = (spec.head_length * font_scale).max(1.0).min(rem * 0.98);
-        let neck = (bx - ux * hlen, by - uy * hlen); // 杆与头的分界
         let (hw2, hh2) = (w / 2.0, hwid / 2.0);
+        let fill_style = to_plotters_color(fill_rgb).mix(spec.alpha).filled();
+        if let Some(samples) = &curve_samples {
+            let n = samples.len();
+            // 曲线带：逐采样数值切线 → 垂直偏移 ±w/2（上行正 + 下行反
+            // 闭合带）。
+            let mut upper: Vec<(f64, f64)> = Vec::with_capacity(n);
+            let mut lower: Vec<(f64, f64)> = Vec::with_capacity(n);
+            for i in 0..n {
+                let (t_dx, t_dy) = if i == 0 {
+                    (samples[1].0 - samples[0].0, samples[1].1 - samples[0].1)
+                } else if i == n - 1 {
+                    (
+                        samples[n - 1].0 - samples[n - 2].0,
+                        samples[n - 1].1 - samples[n - 2].1,
+                    )
+                } else {
+                    (
+                        samples[i + 1].0 - samples[i - 1].0,
+                        samples[i + 1].1 - samples[i - 1].1,
+                    )
+                };
+                let tl = (t_dx * t_dx + t_dy * t_dy).sqrt().max(1e-9);
+                let (nx, ny) = (-t_dy / tl, t_dx / tl);
+                upper.push((samples[i].0 + nx * hw2, samples[i].1 + ny * hw2));
+                lower.push((samples[i].0 - nx * hw2, samples[i].1 - ny * hw2));
+            }
+            let mut band: Vec<(f64, f64)> = upper;
+            band.extend(lower.into_iter().rev());
+            let band_data: Vec<(f64, f64)> = band.iter().map(|&(x, y)| to_data(x, y)).collect();
+            chart
+                .draw_series(std::iter::once(Polygon::new(band_data, fill_style)))
+                .map_err(|e| {
+                    PyRuntimeError::new_err(format!("annotate arrow curve band: {}", e))
+                })?;
+            // 切线头三角：neck = B - tangent_B×hlen（尖端 B——与直线款同款）。
+            let (ex, ey) = (
+                samples[n - 1].0 - samples[n - 2].0,
+                samples[n - 1].1 - samples[n - 2].1,
+            );
+            let el = (ex * ex + ey * ey).sqrt().max(1e-9);
+            let (tbx, tby) = (ex / el, ey / el);
+            let (pbx, pby) = (-tby, tbx);
+            let neck_c = (bx - tbx * hlen, by - tby * hlen);
+            let head_px = [
+                (neck_c.0 + pbx * hh2, neck_c.1 + pby * hh2),
+                (bx, by),
+                (neck_c.0 - pbx * hh2, neck_c.1 - pby * hh2),
+            ];
+            let head_data: Vec<(f64, f64)> = head_px.iter().map(|&(x, y)| to_data(x, y)).collect();
+            chart
+                .draw_series(std::iter::once(Polygon::new(head_data, fill_style)))
+                .map_err(|e| {
+                    PyRuntimeError::new_err(format!("annotate arrow curve head: {}", e))
+                })?;
+            return Ok(());
+        }
+        let neck = (bx - ux * hlen, by - uy * hlen); // 杆与头的分界
         let poly_px = [
             (ax + perp_x * hw2, ay + perp_y * hw2),
             (neck.0 + perp_x * hw2, neck.1 + perp_y * hw2),
@@ -318,14 +399,13 @@ where
             (ax - perp_x * hw2, ay - perp_y * hw2),
         ];
         let poly: Vec<(f64, f64)> = poly_px.iter().map(|&(x, y)| to_data(x, y)).collect();
-        let fill_style = to_plotters_color(fill_rgb).mix(spec.alpha).filled();
         chart
             .draw_series(std::iter::once(Polygon::new(poly, fill_style)))
             .map_err(|e| PyRuntimeError::new_err(format!("annotate arrow: {}", e)))?;
         return Ok(());
     }
 
-    // 「花式」箭头：直杆 + 端点头。
+    // 「花式」箭头：杆（直线/arc3 曲线采样）+ 端点头（切线）。
     let head_len = (spec.mutation_scale * font_scale * 0.5).clamp(4.0, rem * 0.6);
     let head_half = head_len * 0.5;
     let start_open = style == "<-" || style == "<->";
@@ -333,22 +413,56 @@ where
     let start_fill = style == "<|-" || style == "<|-|>";
     let end_fill = style == "-|>" || style == "<|-|>";
 
-    let (adx, ady) = to_data(ax, ay);
-    let (bdx, bdy) = to_data(bx, by);
-    draw_single_line(
-        chart,
-        adx,
-        ady,
-        bdx,
-        bdy,
-        stroke_rgb,
-        spec.linewidth,
-        font_scale,
-    )?;
+    if let Some(samples) = &curve_samples {
+        // 第十四批：曲线杆——Bézier 采样折线（PathElement 与
+        // draw_single_line 同原语——stroke 宽公式一致——数据坐标换算）。
+        let pts: Vec<(f64, f64)> = samples.iter().map(|&(px, py)| to_data(px, py)).collect();
+        let lw_px = (spec.linewidth * font_scale).max(1.0).round() as u32;
+        let stroke_w = (lw_px as i32 - 1).max(1) as u32;
+        let shaft_style = to_plotters_color(stroke_rgb).stroke_width(stroke_w);
+        chart
+            .draw_series(std::iter::once(PathElement::new(pts, shaft_style)))
+            .map_err(|e| PyRuntimeError::new_err(format!("annotate arrow curve shaft: {}", e)))?;
+    } else {
+        let (adx, ady) = to_data(ax, ay);
+        let (bdx, bdy) = to_data(bx, by);
+        draw_single_line(
+            chart,
+            adx,
+            ady,
+            bdx,
+            bdy,
+            stroke_rgb,
+            spec.linewidth,
+            font_scale,
+        )?;
+    }
 
-    let dir = (ux, uy);
-    let rdir = (-ux, -uy);
-    let perp = (perp_x, perp_y);
+    // 第十四批：头部方向——曲线端点切线（数值差分）；直线退化为既有
+    // (ux,uy)/(-ux,-uy)/(-uy,ux) 同款公式（字节一致守卫——perp 符号对
+    // 对称三角头无影响）。
+    let tangent_end: (f64, f64) = match &curve_samples {
+        Some(s) if s.len() >= 2 => {
+            let (dx, dy) = (
+                s[s.len() - 1].0 - s[s.len() - 2].0,
+                s[s.len() - 1].1 - s[s.len() - 2].1,
+            );
+            let len = (dx * dx + dy * dy).sqrt().max(1e-9);
+            (dx / len, dy / len)
+        }
+        _ => (ux, uy),
+    };
+    let tangent_start: (f64, f64) = match &curve_samples {
+        Some(s) if s.len() >= 2 => {
+            let (dx, dy) = (s[1].0 - s[0].0, s[1].1 - s[0].1);
+            let len = (dx * dx + dy * dy).sqrt().max(1e-9);
+            (dx / len, dy / len)
+        }
+        _ => (ux, uy),
+    };
+    let dir = tangent_end;
+    let rdir = (-tangent_start.0, -tangent_start.1);
+    let perp = (-dir.1, dir.0);
     if end_open {
         draw_arrow_head(
             chart,

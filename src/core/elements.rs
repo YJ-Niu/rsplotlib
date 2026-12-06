@@ -33,6 +33,10 @@ pub struct ArrowSpec {
     pub head_width: f64,
     /// 「简单」箭头：头部长度（points）。
     pub head_length: f64,
+    /// 第十四批：connectionstyle 'arc3,rad=X' 曲率（mpl Arc3 二次 Bézier
+    /// ——None = 直线；解析 parse_arrowprops——渲染曲线采样
+    /// draw_annotation_arrow）。
+    pub arc_rad: Option<f64>,
 }
 
 #[derive(Clone)]

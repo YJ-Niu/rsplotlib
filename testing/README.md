@@ -60,6 +60,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_style_mplstyle.py` | 外部 .mplstyle 加载回归（第十一批：解析器单元/路径形态 str·Path/MPLCONFIGDIR·cwd 双目录扫描/OSError/别名 mpl15·mpl20/available 合并+排序+_私有排除/plt.style 暴露成员/context 恢复/URL·dotted 不支持） |
 | `test_colorbar_format_figure.py` | colorbar 余量回归（第十二批：format callable 字节差异/等价格式串字节一致证明/auto ticks/Formatter duck/非 str 非 callable TypeError/plt 直通 + Figure.colorbar 入口 basic/mappable.axes getattr/ax 参/kwarg 流/cax 吸收/不支持 kwarg TypeError/无轴 RuntimeError/handle remove） |
 | `test_axes_position.py` | Axes.get/set_position 回归（第十三批：get_position 5 创建注入——单轴全幅/多轴网格边/add_axes 直接/twin 继承/add_subplot 宽松 + set_position both 双写/active-original 分离/ValueError×2/tuple/渲染字节级决定性/cla 保持 + add_axes 双形态（rect+四参兼容）） |
+| `test_annotation_connectionstyle.py` | connectionstyle arc3 曲线箭头回归（第十四批：解析守卫×4（曲线差异/裸 arc3/rad=0/angle 忽略——对照组 arrowprops={}）/rad sign 两侧/双分支独立/fancy 9 样式×曲线/shrink·offset points·yaxis_transform 交互/plt 直通/混合多注） |
 
 ## 约定
 
