@@ -1887,6 +1887,40 @@ def loglog(*args, **kwargs):
     return plot(*args, **kwargs)
 
 
+# 第二十批：ax.semilogx/semilogy/loglog OO 族（mpl _axes.py:1804/1858/1905
+# ——三方法均 *args/**kwargs——plt 级 1844/1865/1876 已存在——OO gap（第十九
+# 批测试 ax.semilogx AttributeError 发现）——patch 镜像 plt 体（pop scale
+# kwargs + set_xscale/yscale + plot 直通——set_xscale/yscale Rust 5344/5356
+# 命名参 linthresh/base/linscale——scale_kwargs ∈ {base}/{} 兼容——零 Rust
+# 改动——_rsplotlib.Axes 属性赋值 = add_collection patch 先例）。
+def _oo_semilogx(self, *args, **kwargs):
+    """x 轴对数刻度绘图（mpl Axes.semilogx——OO patch——语义同 plt.semilogx）。"""
+    scale_kwargs = _pop_semilog_scale_kwargs('semilogx', kwargs, _SEMILOG_X_SCALE_KWARGS)
+    self.set_xscale('log', **scale_kwargs)
+    return self.plot(*args, **kwargs)
+
+
+def _oo_semilogy(self, *args, **kwargs):
+    """y 轴对数刻度绘图（mpl Axes.semilogy——OO patch——语义同 plt.semilogy）。"""
+    scale_kwargs = _pop_semilog_scale_kwargs('semilogy', kwargs, _SEMILOG_Y_SCALE_KWARGS)
+    self.set_yscale('log', **scale_kwargs)
+    return self.plot(*args, **kwargs)
+
+
+def _oo_loglog(self, *args, **kwargs):
+    """双轴对数刻度绘图（mpl Axes.loglog——OO patch——语义同 plt.loglog）。"""
+    scale_kwargs = _pop_semilog_scale_kwargs(
+        'loglog', kwargs, _SEMILOG_X_SCALE_KWARGS + _SEMILOG_Y_SCALE_KWARGS)
+    self.set_xscale('log', **scale_kwargs)
+    self.set_yscale('log', **scale_kwargs)
+    return self.plot(*args, **kwargs)
+
+
+_rsplotlib.Axes.semilogx = _oo_semilogx
+_rsplotlib.Axes.semilogy = _oo_semilogy
+_rsplotlib.Axes.loglog = _oo_loglog
+
+
 # ==================== 辅助元素 ====================
 
 def text(x, y, s, fontdict=None, **kwargs):
