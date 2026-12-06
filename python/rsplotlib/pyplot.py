@@ -1623,7 +1623,7 @@ def fill_betweenx(y, x1, x2=0.0, color=None, alpha=0.3, label=None, **kwargs):
     return _route_to_ax('fill_betweenx', _rsplotlib.fill_betweenx, y, x1, x2, color, alpha, label)
 
 
-def errorbar(x, y, yerr=None, xerr=None, fmt='o', color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, **kwargs):
+def errorbar(x, y, yerr=None, xerr=None, fmt='', color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, **kwargs):
     """绘制带误差棒的图。
 
     用法:
@@ -2040,10 +2040,10 @@ def axline(xy1, xy2=None, *, slope=None, **kwargs):
 
 # annotate 默认字号：基准 12.0 随其余默认字号一并放大 DEFAULT_FONT_SCALE(=2.0) 倍。
 # 与 axes.rs 中默认字号在调用点乘以 DEFAULT_FONT_SCALE 的约定保持一致。
-_DEFAULT_ANNOTATE_FONTSIZE = 12.0 * 2.0
 
 
-def annotate(text, xy, xytext=None, fontsize=None, color='black', arrowprops=None, **kwargs):
+
+def annotate(text, xy, xytext=None, fontsize=None, color=None, arrowprops=None, **kwargs):
     """在指定坐标添加文本标注, 可选带箭头。
 
     用法:
@@ -2054,8 +2054,9 @@ def annotate(text, xy, xytext=None, fontsize=None, color='black', arrowprops=Non
         text: 标注文本内容
         xy: 被标注点的坐标 (数据坐标)
         xytext: 文本放置位置 (数据坐标)。默认与 xy 相同
-        fontsize: 字体大小 (默认 None, 采用放大后的默认字号 24.0)
-        color: 文本颜色
+        fontsize: 字体大小 (默认 None — Rust 侧 font.size 消费（回退 10.0
+            ——第十五批 D3 同款——旧 24.0 放大为离群修正）)
+        color: 文本颜色 (默认 None — Rust 侧 text.color 消费，回退 'black')
         arrowprops: 箭头属性字典。None 表示不画箭头; 提供 (哪怕空 dict) 则从
             xytext 绘制箭头指向 xy。支持简单箭头 (width/headwidth/headlength/
             shrink) 与花式箭头 (arrowstyle/connectionstyle/mutation_scale/
@@ -4087,16 +4088,16 @@ def _patch_axes():
     _orig_annotate = _rs.Axes.annotate
 
     def _annotate(self, text, xy, xytext=None, fontsize=None,
-                  color="black", arrowprops=None, xycoords='data',
+                  color=None, arrowprops=None, xycoords='data',
                   textcoords=None, ha=None, family=None, **kwargs):
         # 支持坐标系 (xycoords/textcoords)、水平对齐 (ha/horizontalalignment)、
         # 字体族 (family/fontfamily)；其余未支持参数 (如 va) 被 **kwargs 吸收后丢弃。
         if isinstance(text, str):
             text = _render_mathtext(text)
-        # 未显式指定 fontsize 时，默认字号随其余默认字号一并放大 DEFAULT_FONT_SCALE 倍；
-        # 用户显式传入 fontsize 则保持原值不放大。
-        if fontsize is None:
-            fontsize = _DEFAULT_ANNOTATE_FONTSIZE
+        # 第十五批：fontsize None 直通（Rust 侧 font.size 消费——D3/text
+        # 同款——旧 _DEFAULT_ANNOTATE_FONTSIZE=24.0 为离群（text=10.0、
+        # mpl=font.size——放大因子 2.0 vs 1.1 不一致实证旧值）——修正）；
+        # 显式 fontsize 保持原值。
         if ha is None:
             ha = kwargs.get('horizontalalignment', 'center')
         if family is None:

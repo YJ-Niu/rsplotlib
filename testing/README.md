@@ -61,6 +61,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_colorbar_format_figure.py` | colorbar 余量回归（第十二批：format callable 字节差异/等价格式串字节一致证明/auto ticks/Formatter duck/非 str 非 callable TypeError/plt 直通 + Figure.colorbar 入口 basic/mappable.axes getattr/ax 参/kwarg 流/cax 吸收/不支持 kwarg TypeError/无轴 RuntimeError/handle remove） |
 | `test_axes_position.py` | Axes.get/set_position 回归（第十三批：get_position 5 创建注入——单轴全幅/多轴网格边/add_axes 直接/twin 继承/add_subplot 宽松 + set_position both 双写/active-original 分离/ValueError×2/tuple/渲染字节级决定性/cla 保持 + add_axes 双形态（rect+四参兼容）） |
 | `test_annotation_connectionstyle.py` | connectionstyle arc3 曲线箭头回归（第十四批：解析守卫×4（曲线差异/裸 arc3/rad=0/angle 忽略——对照组 arrowprops={}）/rad sign 两侧/双分支独立/fancy 9 样式×曲线/shrink·offset points·yaxis_transform 交互/plt 直通/混合多注） |
+| `test_quickwin2_pack.py` | 快速收益包 #2 回归（第十五批：errorbar fmt 默认无标记/''≡默认/fmt 串路径 + linewidth 默认≠1.0/style override/显式优先 + axline dash≠实线/'-'≡默认守卫/dotted·dashdot/dashes= 编码/linewidth style + annotate 默认≠24/默认≡显式 10 字节级决定性守卫/默认色≡black/font.size·text.color style/显式>override/plt 直通——autouse style 复位防污染） |
 
 ## 约定
 
