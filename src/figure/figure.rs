@@ -1,5 +1,5 @@
 use plotters::prelude::*;
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyAny;
 use std::fs::File;
@@ -482,6 +482,9 @@ impl Figure {
             .unwrap_or_else(|| "rectilinear".to_string());
         let mut ax = Axes::new();
         ax.projection = projection;
+        // 第十三批：spec-based 位置注入（get_position——original 分配位置；
+        // 渲染照旧网格/axes_positions 分支——零变化）。
+        ax.position = Some((left, bottom, right - left, top - bottom));
 
         // 继承已有 axes 的样式
         if !self.axes_list.is_empty() {
@@ -509,19 +512,50 @@ impl Figure {
         Ok(ax_py)
     }
 
-    #[doc = "按图内相对位置直接添加子图。\n\nleft/bottom/width/height 均为 [0,1] 使用区（去除四周边距后的绘图区）分数，\n与 matplotlib Figure.add_axes([left, bottom, width, height]) 语义一致。\nsubplot_mosaic 等自定义布局据此放置带间距的跨格子图。"]
-    #[pyo3(signature = (left, bottom, width, height, projection=None))]
+    #[doc = "按图内相对位置直接添加子图。\n\n第十三批：mpl rect 形态 add_axes([left, bottom, width, height])（list/tuple\n单参——mpl Figure.add_axes 单参语义）+ rsplotlib 既有四参形态向后兼容。\n均为 [0,1] 使用区（去除四周边距后的绘图区）分数。\nsubplot_mosaic 等自定义布局据此放置带间距的跨格子图。"]
+    #[pyo3(signature = (left, bottom=None, width=None, height=None, projection=None))]
     fn add_axes(
         &mut self,
         py: Python,
-        left: f64,
-        bottom: f64,
-        width: f64,
-        height: f64,
+        left: &Bound<'_, PyAny>,
+        bottom: Option<f64>,
+        width: Option<f64>,
+        height: Option<f64>,
         projection: Option<String>,
     ) -> PyResult<Py<Axes>> {
+        // 第十三批：形态判别——mpl rect 形态（[l,b,w,h] 单参——bottom/
+        // width/height 全 None）vs 既有四参形态（pyplot.py:2941 调用点——
+        // 向后兼容）；混合/部分给定 → TypeError 显式。
+        let (left, bottom, width, height) = match (bottom, width, height) {
+            (None, None, None) => {
+                let rect: Vec<f64> = left.extract().map_err(|_| PyTypeError::new_err(
+                    "add_axes() rect must be a sequence of 4 numbers [left, bottom, width, height]",
+                ))?;
+                if rect.len() != 4 {
+                    return Err(PyValueError::new_err(format!(
+                        "rect must be [left, bottom, width, height] (4 elements), got {}",
+                        rect.len()
+                    )));
+                }
+                (rect[0], rect[1], rect[2], rect[3])
+            }
+            (Some(b), Some(w), Some(h)) => {
+                let l: f64 = left.extract().map_err(|_| {
+                    PyTypeError::new_err("add_axes() takes rect [l,b,w,h] or 4 positional numbers")
+                })?;
+                (l, b, w, h)
+            }
+            _ => {
+                return Err(PyTypeError::new_err(
+                    "add_axes() takes rect [left, bottom, width, height] or 4 positional arguments",
+                ));
+            }
+        };
         let mut ax = Axes::new();
         ax.projection = projection.unwrap_or_else(|| "rectilinear".to_string());
+        // 第十三批：add_axes 直接注入（left/bottom/width/height mpl 语义——
+        // get_position 读；渲染照旧 axes_positions 分支——零变化）。
+        ax.position = Some((left, bottom, width, height));
         let ax_py = Py::new(py, ax)?;
         crate::utils::pyfuncs::init_axes_self_py(&ax_py, py);
         self.axes_list.push(ax_py.clone_ref(py));
@@ -1164,7 +1198,12 @@ impl Figure {
             }
 
             let ax = ax_py.borrow(py);
-            let (left, right, bottom, top) = if is_regular_grid {
+            // 第十三批：position_override 优先（set_position 显式——mpl
+            // 'active' 语义——(l,b,w,h) → (left,right,bottom,top) 换算）；
+            // None = 现有分支不变（创建注入 position 不参与渲染——零风险）。
+            let (left, right, bottom, top) = if let Some((pl, pb, pw, ph)) = ax.position_override {
+                (pl, pl + pw, pb, pb + ph)
+            } else if is_regular_grid {
                 let (col_start, col_size) = col_edges[i % self.ncols];
                 let (row_start, row_size) = row_edges[i / self.ncols];
                 let top = 1.0 - row_start;

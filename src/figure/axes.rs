@@ -2311,6 +2311,13 @@ pub struct Axes {
     pub y_tick_labelpad: Option<f64>,
     pub axis_off: bool,
     pub self_py: Option<Py<PyAny>>,
+    /// 第十三批：轴位置（mpl get_position/set_position）——(left, bottom,
+    /// width, height) figure 分数——创建期注入（original 分配位置——
+    /// get_position 读；渲染不消费——零变化——仅 get_position 兜底）。
+    pub position: Option<(f64, f64, f64, f64)>,
+    /// 第十三批：active 位置 override（set_position——渲染优先消费——
+    /// mpl 'active' 语义；None = 网格/axes_positions 分支照旧）。
+    pub position_override: Option<(f64, f64, f64, f64)>,
     pub xaxis_major_locator: Option<Py<PyAny>>,
     pub xaxis_minor_locator: Option<Py<PyAny>>,
     pub yaxis_major_locator: Option<Py<PyAny>>,
@@ -2434,6 +2441,8 @@ impl Clone for Axes {
             y_tick_labelpad: self.y_tick_labelpad,
             axis_off: self.axis_off,
             self_py: None,
+            position: None,
+            position_override: None,
             xaxis_major_locator: None,
             xaxis_minor_locator: None,
             yaxis_major_locator: None,
@@ -2667,6 +2676,8 @@ impl Axes {
             y_tick_labelpad: None,
             axis_off: false,
             self_py: None,
+            position: None,
+            position_override: None,
             xaxis_major_locator: None,
             xaxis_minor_locator: None,
             yaxis_major_locator: None,
@@ -5370,10 +5381,66 @@ impl Axes {
         self.ytick_labels = Some(labels);
     }
 
+    /// mpl Axes.get_position@1152——轴在 figure 中的位置（[left, bottom,
+    /// width, height] list——rsplotlib 子集：list 而非 Bbox——可索引/可
+    /// 迭代——记录）。original=True → 分配位置（position——创建期注入）；
+    /// False/None（默认）→ active 位置（position_override 优先——
+    /// set_position——mpl 'active' 语义——rsplotlib 无 aspect 调整
+    /// active——记录）。创建期恒注入（subplots/add_axes/add_subplot/
+    /// twin 继承）→ 通常非 None（防御 None → py None）。
+    #[pyo3(signature = (original=None))]
+    pub fn get_position(&self, original: Option<bool>) -> Option<Vec<f64>> {
+        let pos = if original.unwrap_or(false) {
+            self.position
+        } else {
+            self.position_override.or(self.position)
+        };
+        pos.map(|(l, b, w, h)| vec![l, b, w, h])
+    }
+
+    /// mpl Axes.set_position@1176——设置轴位置（pos = [left, bottom,
+    /// width, height]——list/tuple 4 元素——非 4 ValueError；Bbox 对象
+    /// 不支持——子集）。which：'both'（默认——original+active 双写）/
+    /// 'original'（仅写 position——注意 active 未显式设置时 get_position()
+    /// 跟随 position——mpl 独立 active 需创建注入→渲染风险——务实取舍
+    /// ——记录）/ 'active'（仅写 position_override——渲染优先消费）/
+    /// 无效值 ValueError。
+    #[pyo3(signature = (pos, which=None))]
+    pub fn set_position(&mut self, pos: Vec<f64>, which: Option<String>) -> PyResult<()> {
+        if pos.len() != 4 {
+            return Err(PyValueError::new_err(format!(
+                "pos must be [left, bottom, width, height] (4 elements), got {}",
+                pos.len()
+            )));
+        }
+        let p = (pos[0], pos[1], pos[2], pos[3]);
+        match which.as_deref() {
+            None | Some("both") => {
+                self.position = Some(p);
+                self.position_override = Some(p);
+            }
+            Some("active") => {
+                self.position_override = Some(p);
+            }
+            Some("original") => {
+                self.position = Some(p);
+            }
+            Some(other) => {
+                return Err(PyValueError::new_err(format!(
+                    "which must be 'both'/'original'/'active', got {other:?}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub fn twinx(&mut self, py: Python) -> PyResult<Py<Axes>> {
         let mut twin = Axes::new();
         twin.xlim = self.xlim;
         twin.is_twin_x = true;
+        // 第十三批：twin 继承主轴位置（mpl twin 同位置——get_position
+        // 一致；override 不继承——新 twin 无显式设置）。
+        twin.position = self.position;
         let twin_py = Py::new(py, twin)?;
         crate::utils::pyfuncs::init_axes_self_py(&twin_py, py);
         // 存活引用（与返回给 Python 的对象同一份），使后续在 twin 上的 plot/legend
@@ -5386,6 +5453,8 @@ impl Axes {
         let mut twin = Axes::new();
         twin.ylim = self.ylim;
         twin.is_twin_y = true;
+        // 第十三批：twin 继承主轴位置（同 twinx）。
+        twin.position = self.position;
         let twin_py = Py::new(py, twin)?;
         crate::utils::pyfuncs::init_axes_self_py(&twin_py, py);
         self.twin_axes.push(twin_py.clone_ref(py));
@@ -5441,6 +5510,10 @@ impl Axes {
         let axis_off = self.axis_off;
         let facecolor = std::mem::take(&mut self.facecolor);
         let projection = std::mem::take(&mut self.projection);
+        // 第十三批：mpl cla 不移动轴——position（original/active）跨
+        // clear 保持（Option<(f64×4)> Copy——直接复制）。
+        let position = self.position;
+        let position_override = self.position_override;
         *self = Axes::new();
         self.self_py = self_py;
         self.twin_axes = twin_axes;
@@ -5448,6 +5521,8 @@ impl Axes {
         self.is_twin_y = is_twin_y;
         self.facecolor = facecolor;
         self.projection = projection;
+        self.position = position;
+        self.position_override = position_override;
         // mpl stash：轴可见性跨 clear 保留——rsplotlib 的 off 状态是
         // 分布式的（_axis_off 设 axis_off + spine/刻度标签/grid 隐藏 +
         // 背景透明），重施整份状态；仅保 axis_off 标志不够（spine/刻度
