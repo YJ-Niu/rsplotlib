@@ -63,6 +63,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_annotation_connectionstyle.py` | connectionstyle arc3 曲线箭头回归（第十四批：解析守卫×4（曲线差异/裸 arc3/rad=0/angle 忽略——对照组 arrowprops={}）/rad sign 两侧/双分支独立/fancy 9 样式×曲线/shrink·offset points·yaxis_transform 交互/plt 直通/混合多注） |
 | `test_quickwin2_pack.py` | 快速收益包 #2 回归（第十五批：errorbar fmt 默认无标记/''≡默认/fmt 串路径 + linewidth 默认≠1.0/style override/显式优先 + axline dash≠实线/'-'≡默认守卫/dotted·dashdot/dashes= 编码/linewidth style + annotate 默认≠24/默认≡显式 10 字节级决定性守卫/默认色≡black/font.size·text.color style/显式>override/plt 直通——autouse style 复位防污染） |
 | `test_linecollection_array.py` | LineCollection 数组数据源回归（第十六批：cmap 查色字节差异/默认 cmap（image.cmap）/clim 归一差异/clip 决定性守卫（超界≡边界字节一致）/span 0 渲染/长度 ValueError/array 优先于 colors/零变化守卫/viridis_r 反转/post-add setter 子集/折线线段+array） |
+| `test_boxplot_2d.py` | boxplot 2D 列箱修正回归（第十七批：箱数决定性（2×3→3=cols 非 rows 2）/2D≡显式列 list 字节一致/≠行箱偏差证明/list 行箱守卫/1D 单箱/3D ValueError/positions·labels·vert=False/plt 直通——FakeArray 手工 __array_interface__（.venv 无 numpy）） |
 
 ## 约定
 

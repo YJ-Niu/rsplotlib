@@ -4895,7 +4895,28 @@ impl Axes {
         whis: f64,
         showfliers: bool,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let data = py_to_vec_vec_f64(&x)?;
+        let mut data = py_to_vec_vec_f64(&x)?;
+        // 第十七批：mpl _reshape_2D@cbook.py:1426-1454——**类型判别**：
+        // 2D ndarray → X.transpose() → 列箱（转置后行遍历 = 原列）；
+        // Python list/sequence → 行箱（asanyarray 逐元素 = 1 箱——sequence
+        // 语义——现状零变化）；1D → 单箱（py_to_vec_vec_f64 [_] 臂 ✓）。
+        // 旧行箱对 2D ndarray 为偏差（type-based 转置修复——array_interface_flat
+        // shape[2] 判别——py_to_vec_vec_f64 零改动）。
+        if let Some((shape, _)) = array_interface_flat(&x)
+            && shape.len() == 2
+            && !data.is_empty()
+        {
+            let cols = data[0].len();
+            if cols > 0 && data.iter().all(|r| r.len() == cols) {
+                let mut t: Vec<Vec<f64>> = vec![Vec::with_capacity(data.len()); cols];
+                for row in data.iter() {
+                    for (j, &v) in row.iter().enumerate() {
+                        t[j].push(v);
+                    }
+                }
+                data = t;
+            }
+        }
         let n = data.len();
         // positions/widths 广播（默认 1..n / 0.6——零视觉变化）；恒满长度
         // vec 约定（第四批）：句柄写入必落。
