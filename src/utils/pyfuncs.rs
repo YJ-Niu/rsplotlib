@@ -356,7 +356,8 @@ pub fn colormap_hex(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, height, width=0.8, color=None, label=None))]
+#[pyo3(signature = (x, height, width=0.8, color=None, label=None, bottom=None, edgecolor=None, linewidth=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn bar<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -364,9 +365,14 @@ pub fn bar<'a>(
     width: f64,
     color: Option<Bound<'a, PyAny>>,
     label: Option<String>,
+    bottom: Option<Bound<'a, PyAny>>,
+    edgecolor: Option<Bound<'a, PyAny>>,
+    linewidth: Option<Bound<'a, PyAny>>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.bar(py, x, height, width, color, label)?;
+        ax.bar(
+            py, x, height, width, color, label, bottom, edgecolor, linewidth,
+        )?;
     })
 }
 
@@ -465,7 +471,8 @@ pub fn stackplot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="o", color=None, label=None, capsize=3.0))]
+#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="o", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn errorbar<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -476,9 +483,14 @@ pub fn errorbar<'a>(
     color: Option<String>,
     label: Option<String>,
     capsize: f64,
+    ecolor: Option<String>,
+    elinewidth: Option<f64>,
+    capthick: Option<f64>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.errorbar(py, x, y, yerr, xerr, fmt, color, label, capsize)?;
+        ax.errorbar(
+            py, x, y, yerr, xerr, fmt, color, label, capsize, ecolor, elinewidth, capthick,
+        )?;
     })
 }
 
@@ -1467,7 +1479,8 @@ pub fn clf(py: Python) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (y, width, height=0.8, color=None, label=None))]
+#[pyo3(signature = (y, width, height=0.8, color=None, label=None, left=None, edgecolor=None, linewidth=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn barh<'a>(
     py: Python<'a>,
     y: Bound<'a, PyAny>,
@@ -1475,9 +1488,14 @@ pub fn barh<'a>(
     height: f64,
     color: Option<Bound<'a, PyAny>>,
     label: Option<String>,
+    left: Option<Bound<'a, PyAny>>,
+    edgecolor: Option<Bound<'a, PyAny>>,
+    linewidth: Option<Bound<'a, PyAny>>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.barh(py, y, width, height, color, label)?;
+        ax.barh(
+            py, y, width, height, color, label, left, edgecolor, linewidth,
+        )?;
     })
 }
 

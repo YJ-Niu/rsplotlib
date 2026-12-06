@@ -217,17 +217,41 @@ fn collect_data_points(elements: &[PlotElement]) -> Vec<(f64, f64)> {
                 }
             }
             PlotElement::Bar {
-                x, height, width, ..
+                x,
+                height,
+                widths,
+                bottoms,
+                bottom_explicit,
+                ..
             } => {
-                for (xc, h) in x.iter().zip(height.iter()) {
-                    push_rect(&mut pts, xc - width / 2.0, xc + width / 2.0, 0.0, *h);
+                // 第四批：逐柱宽度/基线（默认 width/2、0——视觉零变化）。
+                for (i, (xc, h)) in x.iter().zip(height.iter()).enumerate() {
+                    let hw = widths.get(i).copied().unwrap_or(0.8) / 2.0;
+                    let b = if *bottom_explicit {
+                        bottoms.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    push_rect(&mut pts, xc - hw, xc + hw, b, b + *h);
                 }
             }
             PlotElement::BarH {
-                y, width, height, ..
+                y,
+                width,
+                heights,
+                lefts,
+                left_explicit,
+                ..
             } => {
-                for (yc, w) in y.iter().zip(width.iter()) {
-                    push_rect(&mut pts, 0.0, *w, yc - height / 2.0, yc + height / 2.0);
+                // 第四批：逐柱厚度/起点（默认 0.8/0——视觉零变化）。
+                for (i, (yc, w)) in y.iter().zip(width.iter()).enumerate() {
+                    let h = heights.get(i).copied().unwrap_or(0.8);
+                    let x0 = if *left_explicit {
+                        lefts.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    push_rect(&mut pts, x0, x0 + *w, yc - h / 2.0, yc + h / 2.0);
                 }
             }
             PlotElement::Hist {

@@ -502,8 +502,9 @@ def _route_to_ax(ax_method_name, module_method, *args, **kwargs):
     ax = _get_axes()
     if ax is not None and hasattr(ax, ax_method_name):
         method = getattr(ax, ax_method_name)
-        method(*args, **kwargs)
-        return _get_figure()
+        # 第四批（2026-12-06）：直接返回方法结果（mpl 语义——plt.bar 返回
+        # BarHandle 列表等 artist；此前恒返 figure 丢弃 artist 返回值）。
+        return method(*args, **kwargs)
     return module_method(*args, **kwargs)
 
 
@@ -1252,7 +1253,7 @@ def scatter(x, y, s=None, c=None, marker=None, cmap=None, norm=None,
     return result
 
 
-def bar(x, height, width=0.8, color=None, label=None):
+def bar(x, height, width=0.8, color=None, label=None, bottom=None, edgecolor=None, linewidth=None):
     """绘制柱状图。
 
     Args:
@@ -1261,10 +1262,17 @@ def bar(x, height, width=0.8, color=None, label=None):
         width: 柱子的宽度 (默认 0.8)
         color: 柱子的颜色字符串
         label: 图例标签
+        bottom: 基线（标量或逐柱序列广播——mpl 语义；显式 bottom 影响自动缩放）
+        edgecolor: 描边色（标量或逐柱序列）
+        linewidth: 描边线宽（标量或逐柱序列）
 
     用法:
         plt.bar([0, 1, 2], [1, 2, 3])
         plt.bar(["A", "B", "C"], [1, 2, 3])  # 字符串 x 作为类别标签
+
+    Returns:
+        BarHandle 列表（mpl BarContainer 子集——逐柱 get/set；mpl 返回容器
+        对象，容器级方法未接线记录）。
     """
     x = _to_list(x)
     height = _to_seq(height)
@@ -1273,13 +1281,13 @@ def bar(x, height, width=0.8, color=None, label=None):
     if isinstance(x, (list, tuple)) and any(isinstance(v, str) for v in x):
         tick_labels = [str(v) for v in x]
         x = list(range(len(x)))
-    result = _route_to_ax('bar', _rsplotlib.bar, x, height, width, color, label)
+    result = _route_to_ax('bar', _rsplotlib.bar, x, height, width, color, label, bottom, edgecolor, linewidth)
     if tick_labels is not None:
         xticks(x, tick_labels)
     return result
 
 
-def barh(y, width, height=0.8, color=None, label=None):
+def barh(y, width, height=0.8, color=None, label=None, left=None, edgecolor=None, linewidth=None):
     """绘制水平柱状图。
 
     Args:
@@ -1288,6 +1296,12 @@ def barh(y, width, height=0.8, color=None, label=None):
         height: 柱子的高度 (y 方向, 默认 0.8)
         color: 颜色
         label: 图例标签
+        left: 起点 (标量或逐柱序列广播——对应 bar 的 bottom)
+        edgecolor: 描边色（标量或逐柱序列）
+        linewidth: 描边线宽（标量或逐柱序列）
+
+    Returns:
+        BarHandle 列表（与 bar 对称）。
     """
     y = _to_list(y)
     width = _to_seq(width)
@@ -1296,7 +1310,7 @@ def barh(y, width, height=0.8, color=None, label=None):
     if isinstance(y, (list, tuple)) and any(isinstance(v, str) for v in y):
         tick_labels = [str(v) for v in y]
         y = list(range(len(y)))
-    result = _route_to_ax('barh', _rsplotlib.barh, y, width, height, color, label)
+    result = _route_to_ax('barh', _rsplotlib.barh, y, width, height, color, label, left, edgecolor, linewidth)
     if tick_labels is not None:
         yticks(y, tick_labels)
     return result
@@ -1575,7 +1589,7 @@ def fill_betweenx(y, x1, x2=0.0, color=None, alpha=0.3, label=None, **kwargs):
     return _route_to_ax('fill_betweenx', _rsplotlib.fill_betweenx, y, x1, x2, color, alpha, label)
 
 
-def errorbar(x, y, yerr=None, xerr=None, fmt='o', color=None, label=None, capsize=3.0, **kwargs):
+def errorbar(x, y, yerr=None, xerr=None, fmt='o', color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, **kwargs):
     """绘制带误差棒的图。
 
     用法:
@@ -1590,12 +1604,18 @@ def errorbar(x, y, yerr=None, xerr=None, fmt='o', color=None, label=None, capsiz
         color: 颜色
         label: 图例标签
         capsize: 误差棒末端横线长度 (默认 3.0)
+        ecolor: 误差棒颜色 (None 随 color——mpl 语义)
+        elinewidth: 误差棒线宽 (None=1.0——mpl elinewidth)
+        capthick: 端帽线宽 (None 随 elinewidth——mpl capthick)
+
+    子集记录: barsabove/lolims/errorevery/elinestyle 及 **kwargs 的 Text 属性
+    未接线（既有行为）；mpl 返回 errorbar 容器——rsplotlib 返回 None。
     """
     x = _to_seq(x)
     y = _to_seq(y)
     yerr = _to_seq(yerr)
     xerr = _to_seq(xerr)
-    return _route_to_ax('errorbar', _rsplotlib.errorbar, x, y, yerr, xerr, fmt, color, label, capsize)
+    return _route_to_ax('errorbar', _rsplotlib.errorbar, x, y, yerr, xerr, fmt, color, label, capsize, ecolor, elinewidth, capthick)
 
 
 def stem(x, y, linefmt=None, markerfmt=None, label=None, **kwargs):
@@ -3774,7 +3794,7 @@ def _patch_axes():
     _orig_bar = _rs.Axes.bar
     _orig_barh = _rs.Axes.barh
 
-    def _bar(self, x, height, width=0.8, color=None, label=None, **kwargs):
+    def _bar(self, x, height, width=0.8, color=None, label=None, bottom=None, edgecolor=None, linewidth=None, **kwargs):
         x = _to_list(x)
         tick_labels = None
         if isinstance(x, (list, tuple)) and any(isinstance(v, str) for v in x):
@@ -3782,12 +3802,14 @@ def _patch_axes():
             x = list(range(len(x)))
         if isinstance(label, str):
             label = _render_mathtext(label)
-        result = _orig_bar(self, x, height, width, color, label)
+        # 第四批：新 Rust 参位置转发（签名同步陷阱——位置错位会令 bottom 
+        # 串流入 color 参数；转发序与 Rust 签名严格一致）。
+        result = _orig_bar(self, x, height, width, color, label, bottom, edgecolor, linewidth)
         if tick_labels is not None:
             self.set_xticks(list(range(len(tick_labels))), tick_labels)
         return result
 
-    def _barh(self, y, width, height=0.8, color=None, label=None, **kwargs):
+    def _barh(self, y, width, height=0.8, color=None, label=None, left=None, edgecolor=None, linewidth=None, **kwargs):
         y = _to_list(y)
         tick_labels = None
         if isinstance(y, (list, tuple)) and any(isinstance(v, str) for v in y):
@@ -3795,7 +3817,8 @@ def _patch_axes():
             y = list(range(len(y)))
         if isinstance(label, str):
             label = _render_mathtext(label)
-        result = _orig_barh(self, y, width, height, color, label)
+        # 第四批：新 Rust 参位置转发（与 _bar 对称；转发序与 Rust 签名一致）。
+        result = _orig_barh(self, y, width, height, color, label, left, edgecolor, linewidth)
         if tick_labels is not None:
             self.set_yticks(list(range(len(tick_labels))), tick_labels)
         return result

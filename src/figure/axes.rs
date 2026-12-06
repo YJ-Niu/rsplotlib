@@ -4,7 +4,7 @@ use plotters::prelude::*;
 use plotters::style::ShapeStyle;
 use plotters::style::text_anchor::{HPos, Pos, VPos};
 use pyo3::buffer::PyBuffer;
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyBytes, PyDict, PyList, PyTuple};
 
@@ -816,6 +816,334 @@ fn parse_bbox_props(bbox_obj: &Bound<'_, PyAny>) -> crate::core::elements::BBox 
         edge_color,
         pad,
         alpha,
+    }
+}
+
+/// mpl BarContainer 逐柱句柄（第四批，2026-12-06）：引用父 Axes 中的柱元素
+/// （Bar/BarH）+ 柱内位置，支持事后修改（`bars[0].set_color('r')` 等）——与
+/// Text/Line2D 同款 parent+index 模式 + bar_idx（多句柄对应同一元素，逐柱）。
+///
+/// 子集限制：mpl 返回 BarContainer（list-like 容器对象，含容器级 set_*）；
+/// rsplotlib 返回 Python list（len/index/迭代等价——容器级方法未接线记录）。
+/// mpl Rectangle 几何语义从之：get_x/get_y = 左下角（非中心/基线）；
+/// set_xy/set_bounds/hatch/zorder 未接线。句柄在父 Axes 元素被移除后失效
+/// （set_*/get_* 均 no-op——Text 同款）。
+#[pyclass]
+pub struct BarHandle {
+    pub parent: Option<Py<PyAny>>,
+    /// elements 索引（所属 Bar/BarH 元素）。
+    pub index: usize,
+    /// 柱内位置（0-based）。
+    pub bar_idx: usize,
+}
+
+/// 有效颜色 hex（'#rrggbb'——未解析/空回退 default_color，与渲染路径
+/// 回退语义完全一致）。
+fn bar_eff_hex(color_idx: usize, raw: Option<&String>, bar_idx: usize) -> String {
+    let col = match raw {
+        // 空串 = 未设置（colors 恒满长度 vec 后空串常见——回退
+        // default_color(color_idx) 与渲染臂完全一致）。
+        Some(s) if !s.is_empty() => parse_color(s, color_idx + bar_idx)
+            .unwrap_or_else(|_| default_color(color_idx + bar_idx)),
+        _ => default_color(color_idx),
+    };
+    format!("#{:02x}{:02x}{:02x}", col.0, col.1, col.2)
+}
+
+impl BarHandle {
+    fn with_bar<F: FnOnce(&mut PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(elem) = ax.elements.get_mut(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    fn read_bar<F: FnOnce(&PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(elem) = ax.elements.get(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    /// 有效填充色 hex（colors[bar_idx] 空/未解析 → default_color 回退）。
+    fn facecolor_hex(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar {
+                colors, color_idx, ..
+            }
+            | PlotElement::BarH {
+                colors, color_idx, ..
+            } => {
+                out = Some(bar_eff_hex(
+                    *color_idx,
+                    colors.get(self.bar_idx),
+                    self.bar_idx,
+                ));
+            }
+            _ => {}
+        });
+        out
+    }
+}
+
+#[pymethods]
+impl BarHandle {
+    /// mpl Rectangle.get_height（Bar = 高度，BarH = 厚度）。
+    fn get_height(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar { height, .. } => out = height.get(self.bar_idx).copied(),
+            PlotElement::BarH { heights, .. } => out = heights.get(self.bar_idx).copied(),
+            _ => {}
+        });
+        out
+    }
+
+    fn set_height(&self, py: Python<'_>, height: f64) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { height: h, .. } => {
+                if let Some(slot) = h.get_mut(self.bar_idx) {
+                    *slot = height;
+                }
+            }
+            PlotElement::BarH { heights, .. } => {
+                if let Some(slot) = heights.get_mut(self.bar_idx) {
+                    *slot = height;
+                }
+            }
+            _ => {}
+        });
+    }
+
+    /// mpl Rectangle.get_width（水平 extent——Bar/BarH 同语义）。
+    fn get_width(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar { widths, .. } => out = widths.get(self.bar_idx).copied(),
+            PlotElement::BarH { width, .. } => out = width.get(self.bar_idx).copied(),
+            _ => {}
+        });
+        out
+    }
+
+    fn set_width(&self, py: Python<'_>, width: f64) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { widths, .. } => {
+                if let Some(slot) = widths.get_mut(self.bar_idx) {
+                    *slot = width;
+                }
+            }
+            PlotElement::BarH { width: hw, .. } => {
+                if let Some(slot) = hw.get_mut(self.bar_idx) {
+                    *slot = width;
+                }
+            }
+            _ => {}
+        });
+    }
+
+    /// mpl Rectangle.get_x = 左下角 x（Bar = 中心 - 宽/2；BarH = left）。
+    fn get_x(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar { x, widths, .. } => {
+                out = match (x.get(self.bar_idx), widths.get(self.bar_idx)) {
+                    (Some(xi), Some(w)) => Some(xi - w / 2.0),
+                    _ => None,
+                };
+            }
+            PlotElement::BarH { lefts, .. } => out = lefts.get(self.bar_idx).copied(),
+            _ => {}
+        });
+        out
+    }
+
+    fn set_x(&self, py: Python<'_>, x: f64) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { x: xs, widths, .. } => {
+                if let (Some(xi), Some(w)) = (xs.get_mut(self.bar_idx), widths.get(self.bar_idx)) {
+                    *xi = x + w / 2.0; // mpl 语义：xy = 左下角 → 中心 = 左 + w/2
+                }
+            }
+            PlotElement::BarH { lefts, .. } => {
+                if let Some(l) = lefts.get_mut(self.bar_idx) {
+                    *l = x;
+                }
+            }
+            _ => {}
+        });
+    }
+
+    /// mpl Rectangle.get_y = 左下角 y（Bar = 基线 bottom；BarH = 中心 - 厚/2）。
+    fn get_y(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar { bottoms, .. } => out = bottoms.get(self.bar_idx).copied(),
+            PlotElement::BarH { y, heights, .. } => {
+                out = match (y.get(self.bar_idx), heights.get(self.bar_idx)) {
+                    (Some(yi), Some(h)) => Some(yi - h / 2.0),
+                    _ => None,
+                };
+            }
+            _ => {}
+        });
+        out
+    }
+
+    fn set_y(&self, py: Python<'_>, y: f64) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar {
+                bottoms,
+                bottom_explicit,
+                ..
+            } => {
+                // 物化显式：默认隐含 0 → bottom_explicit 置位（sticky 语义
+                // 解除——与显式 bottom 参数一致）
+                if !*bottom_explicit {
+                    *bottom_explicit = true;
+                }
+                if let Some(b) = bottoms.get_mut(self.bar_idx) {
+                    *b = y;
+                }
+            }
+            PlotElement::BarH { y: ys, heights, .. } => {
+                if let (Some(yi), Some(h)) = (ys.get_mut(self.bar_idx), heights.get(self.bar_idx)) {
+                    *yi = y + h / 2.0;
+                }
+            }
+            _ => {}
+        });
+    }
+
+    /// mpl Rectangle.get_color —— get_facecolor 别名（超集兼容）。
+    fn get_color(&self, py: Python<'_>) -> Option<String> {
+        self.facecolor_hex(py)
+    }
+
+    /// mpl Rectangle.get_facecolor（有效色 hex——回退语义与渲染一致）。
+    fn get_facecolor(&self, py: Python<'_>) -> Option<String> {
+        self.facecolor_hex(py)
+    }
+
+    /// mpl Rectangle.set_facecolor（存原始色串——渲染路径解析；未解析回退
+    /// default_color，与创建路径语义一致）。
+    fn set_facecolor(&self, py: Python<'_>, color: &str) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { colors, .. } | PlotElement::BarH { colors, .. } => {
+                if let Some(slot) = colors.get_mut(self.bar_idx) {
+                    *slot = color.to_string();
+                }
+            }
+            _ => {}
+        });
+    }
+
+    /// mpl 语义 set_color = 同设填充与描边（belt-and-suspenders——两种
+    /// 解读均覆盖；tick_params color 先例一致）。
+    fn set_color(&self, py: Python<'_>, color: &str) {
+        self.set_facecolor(py, color);
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { edgecolors, .. } | PlotElement::BarH { edgecolors, .. } => {
+                if let Some(slot) = edgecolors.get_mut(self.bar_idx) {
+                    *slot = color.to_string();
+                }
+            }
+            _ => {}
+        });
+    }
+
+    /// mpl Rectangle.set_edgecolor（空串 = 不描边——恢复默认外观）。
+    fn set_edgecolor(&self, py: Python<'_>, color: &str) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { edgecolors, .. } | PlotElement::BarH { edgecolors, .. } => {
+                if let Some(slot) = edgecolors.get_mut(self.bar_idx) {
+                    *slot = color.to_string();
+                }
+            }
+            _ => {}
+        });
+    }
+
+    /// mpl Rectangle.get_edgecolor——未设置时回退填充色（mpl 默认
+    /// edge≈fill 视觉等价）。
+    fn get_edgecolor(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar {
+                edgecolors,
+                colors,
+                color_idx,
+                ..
+            }
+            | PlotElement::BarH {
+                edgecolors,
+                colors,
+                color_idx,
+                ..
+            } => {
+                let ec = edgecolors.get(self.bar_idx).filter(|s| !s.is_empty());
+                out = Some(match ec {
+                    Some(s) => bar_eff_hex(*color_idx, Some(s), self.bar_idx),
+                    None => bar_eff_hex(*color_idx, colors.get(self.bar_idx), self.bar_idx),
+                });
+            }
+            _ => {}
+        });
+        out
+    }
+
+    /// mpl Rectangle.set_linewidth。
+    fn set_linewidth(&self, py: Python<'_>, lw: f64) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { linewidths, .. } | PlotElement::BarH { linewidths, .. } => {
+                if let Some(slot) = linewidths.get_mut(self.bar_idx) {
+                    *slot = lw;
+                }
+            }
+            _ => {}
+        });
+    }
+
+    fn get_linewidth(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar { linewidths, .. } | PlotElement::BarH { linewidths, .. } => {
+                out = linewidths.get(self.bar_idx).copied();
+            }
+            _ => {}
+        });
+        out
+    }
+
+    /// mpl Artist.set_visible（Bar/BarH 渲染跳过——bounds/legend 不受影响，
+    /// Text.set_visible 同款子集）。
+    fn set_visible(&self, py: Python<'_>, visible: bool) {
+        self.with_bar(py, |elem| match elem {
+            PlotElement::Bar { visible: v, .. } | PlotElement::BarH { visible: v, .. } => {
+                *v = visible;
+            }
+            _ => {}
+        });
+    }
+
+    fn get_visible(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_bar(py, |elem| match elem {
+            PlotElement::Bar { visible, .. } | PlotElement::BarH { visible, .. } => {
+                out = Some(*visible);
+            }
+            _ => {}
+        });
+        out
     }
 }
 
@@ -1796,29 +2124,56 @@ impl Axes {
         Ok(())
     }
 
-    #[pyo3(signature = (x, height, width=0.8, color=None, label=None))]
+    /// mpl Axes.bar（第四批扩参 2026-12-06）：bottom（标量或序列广播——
+    /// 显式影响 sticky 基线/margin 语义）、edgecolor/linewidth（逐柱描边——
+    /// mpl kwargs 子集）；返回 BarHandle 列表（mpl BarContainer 子集——
+    /// list-like 逐柱 get/set，容器级方法未接线记录）。
+    #[pyo3(signature = (x, height, width=0.8, color=None, label=None, bottom=None, edgecolor=None, linewidth=None))]
+    #[allow(clippy::too_many_arguments)]
     pub fn bar(
         &mut self,
-        _py: Python<'_>,
+        py: Python<'_>,
         x: Bound<'_, PyAny>,
         height: Bound<'_, PyAny>,
         width: f64,
         color: Option<Bound<'_, PyAny>>,
         label: Option<String>,
-    ) -> PyResult<()> {
+        bottom: Option<Bound<'_, PyAny>>,
+        edgecolor: Option<Bound<'_, PyAny>>,
+        linewidth: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<BarHandle>> {
         let x_vec = py_to_vec_f64(&x)?;
         let height_vec = py_to_vec_f64(&height)?;
+        let n = x_vec.len();
         let idx = self.element_count;
         self.element_count += 1;
-        // color 可为单色字符串或每柱一色的列表；None 时留空，渲染回退到默认色。
+        // color 可为单色字符串或每柱一色的列表；None → 逐柱空串（恒满长度
+        // vec——句柄 set_color/set_facecolor 逐柱可写；渲染空串 → 回退默认色
+        // 不变——第四批回归实测：此前空 vec 致句柄写入静默落空）。
         let colors_vec = match &color {
-            Some(c) => Self::parse_color_list(c, x_vec.len())?,
-            None => Vec::new(),
+            Some(c) => Self::parse_color_list(c, n)?,
+            None => vec![String::new(); n],
         };
+        // 第四批（2026-12-06）：mpl 扩参——bottom 广播（显式影响 sticky
+        // 基线）、edgecolor 逐柱描边（空串=不描边——mpl 默认 edge≈fill 视觉
+        // 等价）、linewidth 逐柱描边宽（默认 1.0）。
+        let bottoms = Self::broadcast_f64(bottom.as_ref(), 0.0, n)?;
+        let bottom_explicit = bottom.is_some();
+        let widths = vec![width; n];
+        let edgecolors = match &edgecolor {
+            Some(ec) => Self::parse_color_list(ec, n)?,
+            None => vec![String::new(); n],
+        };
+        let linewidths = Self::broadcast_f64(linewidth.as_ref(), 1.0, n)?;
         self.elements.push(PlotElement::Bar {
             x: x_vec,
             height: height_vec,
-            width,
+            widths,
+            bottoms,
+            bottom_explicit,
+            edgecolors,
+            linewidths,
+            visible: true,
             colors: colors_vec.clone(),
             label: label.clone(),
             color_idx: idx,
@@ -1831,32 +2186,64 @@ impl Axes {
             self.legend_labels
                 .push((lbl, col, "-".to_string(), None, 1.5, 1.0));
         }
-        Ok(())
+        // BarHandle 列表（mpl BarContainer 子集：len/index/迭代 + 逐柱 get/set）。
+        (0..n)
+            .map(|i| {
+                Ok(BarHandle {
+                    parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                    index: idx,
+                    bar_idx: i,
+                })
+            })
+            .collect()
     }
 
-    #[pyo3(signature = (y, width, height=0.8, color=None, label=None))]
+    /// mpl Axes.barh（第四批扩参——left 对应 bar 的 bottom，对称；返回
+    /// BarHandle 列表）。
+    #[pyo3(signature = (y, width, height=0.8, color=None, label=None, left=None, edgecolor=None, linewidth=None))]
+    #[allow(clippy::too_many_arguments)]
     pub fn barh(
         &mut self,
-        _py: Python<'_>,
+        py: Python<'_>,
         y: Bound<'_, PyAny>,
         width: Bound<'_, PyAny>,
         height: f64,
         color: Option<Bound<'_, PyAny>>,
         label: Option<String>,
-    ) -> PyResult<()> {
+        left: Option<Bound<'_, PyAny>>,
+        edgecolor: Option<Bound<'_, PyAny>>,
+        linewidth: Option<Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<BarHandle>> {
         let y_vec = py_to_vec_f64(&y)?;
         let width_vec = py_to_vec_f64(&width)?;
+        let n = y_vec.len();
         let idx = self.element_count;
         self.element_count += 1;
-        // color 可为单色字符串或每柱一色的列表；None 时留空，渲染回退到默认色。
+        // color 可为单色字符串或每柱一色的列表；None → 逐柱空串（恒满长度
+        // vec——与 bar 对称，句柄逐柱可写）。
         let colors_vec = match &color {
             Some(c) => Self::parse_color_list(c, y_vec.len())?,
-            None => Vec::new(),
+            None => vec![String::new(); n],
         };
+        // 第四批（2026-12-06）：left 广播（显式影响 sticky 基线）、
+        // edgecolor/linewidth 逐柱描边——与 bar 对称。
+        let lefts = Self::broadcast_f64(left.as_ref(), 0.0, n)?;
+        let left_explicit = left.is_some();
+        let heights = vec![height; n];
+        let edgecolors = match &edgecolor {
+            Some(ec) => Self::parse_color_list(ec, n)?,
+            None => vec![String::new(); n],
+        };
+        let linewidths = Self::broadcast_f64(linewidth.as_ref(), 1.0, n)?;
         self.elements.push(PlotElement::BarH {
             y: y_vec,
             width: width_vec,
-            height,
+            heights,
+            lefts,
+            left_explicit,
+            edgecolors,
+            linewidths,
+            visible: true,
             colors: colors_vec.clone(),
             label: label.clone(),
             color_idx: idx,
@@ -1869,7 +2256,16 @@ impl Axes {
             self.legend_labels
                 .push((lbl, col, "-".to_string(), None, 1.5, 1.0));
         }
-        Ok(())
+        // BarHandle 列表（与 bar 对称）。
+        (0..n)
+            .map(|i| {
+                Ok(BarHandle {
+                    parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                    index: idx,
+                    bar_idx: i,
+                })
+            })
+            .collect()
     }
 
     #[pyo3(signature = (x, bins=None, range=None, density=false, weights=None, cumulative=0, bottom=None, histtype=None, align=None, orientation=None, rwidth=None, log=false, color=None, facecolor=None, label=None, stacked=false, alpha=1.0))]
@@ -3322,7 +3718,13 @@ impl Axes {
         Ok(())
     }
 
-    #[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="o", color=None, label=None, capsize=3.0))]
+    /// mpl Axes.errorbar（第四批扩参——mpl 签名 (…, fmt, ecolor, elinewidth,
+    /// capsize, …, capthick)；rsplotlib 顺序偏差系既有，新参 append 尾部）：
+    /// ecolor（误差棒色——None 随 color）、elinewidth（误差棒线宽——None=1.0）、
+    /// capthick（端帽线宽——None 随 elinewidth）。barsabove/lolims/errorevery/
+    /// elinestyle 未接线（子集记录）。返回 None（mpl 返回 errorbar 容器——
+    /// 子集记录）。
+    #[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="o", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn errorbar(
         &mut self,
@@ -3335,6 +3737,9 @@ impl Axes {
         color: Option<String>,
         label: Option<String>,
         capsize: f64,
+        ecolor: Option<String>,
+        elinewidth: Option<f64>,
+        capthick: Option<f64>,
     ) -> PyResult<()> {
         let x_vec = py_to_vec_f64(&x)?;
         let y_vec = py_to_vec_f64(&y)?;
@@ -3366,6 +3771,9 @@ impl Axes {
             color: color_val.clone(),
             label: label.clone(),
             capsize,
+            ecolor,
+            elinewidth,
+            capthick,
         });
         if let Some(lbl) = label {
             let col =
@@ -5415,6 +5823,41 @@ impl Axes {
             }
         } else {
             Ok((0..expected_len).map(default_color_str).collect())
+        }
+    }
+
+    /// 标量或序列广播（numpy 语义：序列长度须 expected_len 或 1，否则
+    /// ValueError——hlines 端点广播同款模式）。None → vec![default;
+    /// expected_len]（未显式给出——调用方据此判定 explicit/implicit）。
+    /// 第四批（2026-12-06）：bar bottom / barh left / linewidth 逐柱参数共用。
+    fn broadcast_f64(
+        obj: Option<&Bound<'_, PyAny>>,
+        default: f64,
+        expected_len: usize,
+    ) -> PyResult<Vec<f64>> {
+        match obj {
+            None => Ok(vec![default; expected_len]),
+            Some(o) => {
+                if let Ok(v) = o.extract::<f64>() {
+                    Ok(vec![v; expected_len])
+                } else if let Ok(lst) = o.extract::<Vec<f64>>() {
+                    if lst.len() == 1 {
+                        Ok(vec![lst[0]; expected_len])
+                    } else if lst.len() == expected_len {
+                        Ok(lst)
+                    } else {
+                        Err(PyValueError::new_err(format!(
+                            "cannot broadcast sequence of length {} to bar count {}",
+                            lst.len(),
+                            expected_len
+                        )))
+                    }
+                } else {
+                    Err(PyTypeError::new_err(
+                        "expected scalar or sequence of float (bar parameter)",
+                    ))
+                }
+            }
         }
     }
 }

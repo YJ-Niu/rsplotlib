@@ -1834,68 +1834,141 @@ where
             PlotElement::Bar {
                 x,
                 height,
-                width,
+                widths,
+                bottoms,
+                bottom_explicit,
+                edgecolors,
+                linewidths,
+                visible,
                 colors,
                 color_idx,
                 ..
             } => {
-                for (i, (&xv, &h)) in x.iter().zip(height.iter()).enumerate() {
-                    let col = match colors.get(i) {
-                        Some(s) if !s.is_empty() => {
-                            parse_color(s, *color_idx + i).unwrap_or(default_color(*color_idx + i))
+                if *visible {
+                    for (i, (&xv, &h)) in x.iter().zip(height.iter()).enumerate() {
+                        let col = match colors.get(i) {
+                            Some(s) if !s.is_empty() => parse_color(s, *color_idx + i)
+                                .unwrap_or(default_color(*color_idx + i)),
+                            _ => default_color(*color_idx),
+                        };
+                        let fill_style: ShapeStyle = to_plotters_color(col).filled();
+                        // 第四批：逐柱描边（edgecolor 非空 = 显式描边——填充层上
+                        // 叠加轮廓；默认空串 = 不描边，视觉零变化）
+                        let stroke_style: Option<ShapeStyle> = edgecolors.get(i).and_then(|s| {
+                            if s.is_empty() {
+                                None
+                            } else {
+                                let ec = parse_color(s, *color_idx + i)
+                                    .unwrap_or_else(|_| default_color(*color_idx + i));
+                                Some(to_plotters_color(ec).stroke_width(
+                                    (linewidths.get(i).copied().unwrap_or(1.0).round().max(1.0))
+                                        as u32,
+                                ))
+                            }
+                        });
+                        let txv = tx(xv);
+                        // 第四批：bottom 基线——显式 = bottoms[i]（无 sticky）；
+                        // 默认 = P0-14 sticky 逻辑（零视觉变化）
+                        let base = if *bottom_explicit {
+                            bottoms.get(i).copied().unwrap_or(0.0)
+                        } else {
+                            0.0
+                        };
+                        let y0 = if *bottom_explicit {
+                            ty(base)
+                        } else if matches!(yscale, crate::figure::scale::AxisScale::Log { .. }) {
+                            f64::NEG_INFINITY
+                        } else {
+                            0.0f64.max(y_min)
+                        };
+                        let th = ty(base + h); // 顶 = 基线 + 高度（默认 base=0 → ty(h) 兼容）
+                        if txv.is_finite() && th.is_finite() {
+                            let w = widths.get(i).copied().unwrap_or(0.8);
+                            let corners = [(txv - w / 2.0, y0), (txv + w / 2.0, th)];
+                            chart
+                                .draw_series(std::iter::once(Rectangle::new(corners, fill_style)))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("Failed to draw bar: {}", e))
+                                })?;
+                            if let Some(st) = &stroke_style {
+                                chart
+                                    .draw_series(std::iter::once(Rectangle::new(corners, *st)))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!(
+                                            "Failed to draw bar edge: {}",
+                                            e
+                                        ))
+                                    })?;
+                            }
                         }
-                        _ => default_color(*color_idx),
-                    };
-                    let fill_style: ShapeStyle = to_plotters_color(col).filled();
-                    let txv = tx(xv);
-                    let th = ty(h);
-                    // P0-14：bar 基线——Log 轴 0 不可表示（-inf 延伸到绘图区底，裁剪）；
-                    // Linear/symlog 0 可表示 → 粘附基线 0（clamp 到可见范围）
-                    let y0 = if matches!(yscale, crate::figure::scale::AxisScale::Log { .. }) {
-                        f64::NEG_INFINITY
-                    } else {
-                        0.0f64.max(y_min)
-                    };
-                    if txv.is_finite() && th.is_finite() {
-                        chart
-                            .draw_series(std::iter::once(Rectangle::new(
-                                [(txv - width / 2.0, y0), (txv + width / 2.0, th)],
-                                fill_style,
-                            )))
-                            .map_err(|e| {
-                                PyRuntimeError::new_err(format!("Failed to draw bar: {}", e))
-                            })?;
                     }
                 }
             }
             PlotElement::BarH {
                 y,
                 width,
-                height,
+                heights,
+                lefts,
+                left_explicit,
+                edgecolors,
+                linewidths,
+                visible,
                 colors,
                 color_idx,
                 ..
             } => {
-                for (i, (&yv, &wv)) in y.iter().zip(width.iter()).enumerate() {
-                    let col = match colors.get(i) {
-                        Some(s) if !s.is_empty() => {
-                            parse_color(s, *color_idx + i).unwrap_or(default_color(*color_idx + i))
+                if *visible {
+                    for (i, (&yv, &wv)) in y.iter().zip(width.iter()).enumerate() {
+                        let col = match colors.get(i) {
+                            Some(s) if !s.is_empty() => parse_color(s, *color_idx + i)
+                                .unwrap_or(default_color(*color_idx + i)),
+                            _ => default_color(*color_idx),
+                        };
+                        let fill_style: ShapeStyle = to_plotters_color(col).filled();
+                        // 第四批：逐柱描边（与 Bar 对称）
+                        let stroke_style: Option<ShapeStyle> = edgecolors.get(i).and_then(|s| {
+                            if s.is_empty() {
+                                None
+                            } else {
+                                let ec = parse_color(s, *color_idx + i)
+                                    .unwrap_or_else(|_| default_color(*color_idx + i));
+                                Some(to_plotters_color(ec).stroke_width(
+                                    (linewidths.get(i).copied().unwrap_or(1.0).round().max(1.0))
+                                        as u32,
+                                ))
+                            }
+                        });
+                        // 第四批：起点——显式 = lefts[i]；默认 = 0（sticky 基线
+                        // x——视觉零变化）
+                        let x0_data = if *left_explicit {
+                            lefts.get(i).copied().unwrap_or(0.0)
+                        } else {
+                            0.0
+                        };
+                        let h = heights.get(i).copied().unwrap_or(0.8);
+                        let tyv = ty(yv);
+                        // mpl：left..left+width（默认 x0=0 → tx(wv) 兼容）
+                        let tx0 = tx(x0_data);
+                        let tx1 = tx(x0_data + wv);
+                        let bar_y0 = tyv - h / 2.0;
+                        let bar_y1 = tyv + h / 2.0;
+                        let corners = [(tx0, bar_y0), (tx1, bar_y1)];
+                        chart
+                            .draw_series(std::iter::once(Rectangle::new(corners, fill_style)))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("Failed to draw barh: {}", e))
+                            })?;
+                        if let Some(st) = &stroke_style {
+                            chart
+                                .draw_series(std::iter::once(Rectangle::new(corners, *st)))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!(
+                                        "Failed to draw barh edge: {}",
+                                        e
+                                    ))
+                                })?;
                         }
-                        _ => default_color(*color_idx),
-                    };
-                    let fill_style: ShapeStyle = to_plotters_color(col).filled();
-                    let tyv = ty(yv);
-                    let twv = tx(wv);
-                    let bar_y0 = tyv - height / 2.0;
-                    let bar_y1 = tyv + height / 2.0;
-                    chart
-                        .draw_series(std::iter::once(Rectangle::new(
-                            [(0.0, bar_y0), (twv, bar_y1)],
-                            fill_style,
-                        )))
-                        .map_err(|e| {
-                            PyRuntimeError::new_err(format!("Failed to draw barh: {}", e))
-                        })?;
+                    }
                 }
             }
             PlotElement::Hist {
@@ -2635,13 +2708,28 @@ where
                 xerr,
                 fmt,
                 color,
+                ecolor,
+                elinewidth,
+                capthick,
                 capsize,
                 ..
             } => {
                 let idx = 0;
                 let col = parse_color(color, idx).unwrap_or(default_color(idx));
                 let rgb = to_plotters_color(col);
-                let line_style: ShapeStyle = rgb.stroke_width(1);
+                // 第四批：误差棒色/线宽/端帽线宽（mpl ecolor/elinelinewidth/
+                // capthick；默认随原外观——color/1.0/1.0）。line_style 现为
+                // 误差线样式；marker 仍用主线色 rgb。
+                let err_rgb = match ecolor.as_ref() {
+                    Some(s) => to_plotters_color(
+                        parse_color(s, idx).unwrap_or_else(|_| default_color(idx)),
+                    ),
+                    None => to_plotters_color(col),
+                };
+                let elw = elinewidth.unwrap_or(1.0);
+                let line_style: ShapeStyle = err_rgb.stroke_width((elw.round().max(1.0)) as u32);
+                let cap_style: ShapeStyle =
+                    err_rgb.stroke_width((capthick.unwrap_or(elw).round().max(1.0)) as u32);
                 let cap_half = capsize / 2.0;
                 for (i, (&xv, &yv)) in x.iter().zip(y.iter()).enumerate() {
                     let txv = tx(xv);
@@ -2674,7 +2762,7 @@ where
                             chart
                                 .draw_series(std::iter::once(PathElement::new(
                                     vec![(txv - cap_half, ty_lo), (txv + cap_half, ty_lo)],
-                                    line_style,
+                                    cap_style,
                                 )))
                                 .map_err(|e| {
                                     PyRuntimeError::new_err(format!("ErrorBar cap: {}", e))
@@ -2682,7 +2770,7 @@ where
                             chart
                                 .draw_series(std::iter::once(PathElement::new(
                                     vec![(txv - cap_half, ty_hi), (txv + cap_half, ty_hi)],
-                                    line_style,
+                                    cap_style,
                                 )))
                                 .map_err(|e| {
                                     PyRuntimeError::new_err(format!("ErrorBar cap: {}", e))
@@ -2704,7 +2792,7 @@ where
                             chart
                                 .draw_series(std::iter::once(PathElement::new(
                                     vec![(tx_lo, tyv - cap_half), (tx_lo, tyv + cap_half)],
-                                    line_style,
+                                    cap_style,
                                 )))
                                 .map_err(|e| {
                                     PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
@@ -2712,7 +2800,7 @@ where
                             chart
                                 .draw_series(std::iter::once(PathElement::new(
                                     vec![(tx_hi, tyv - cap_half), (tx_hi, tyv + cap_half)],
-                                    line_style,
+                                    cap_style,
                                 )))
                                 .map_err(|e| {
                                     PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
