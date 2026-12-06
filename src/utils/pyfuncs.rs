@@ -1346,6 +1346,9 @@ pub fn subplots<'a>(
     if total == 1 {
         let mut ax = Axes::new();
         ax.projection = proj_str.clone();
+        // 第十三批：单轴全幅注入（get_position——渲染照旧 (0,1,0,1) 分支——
+        // 零变化）。
+        ax.position = Some((0.0, 0.0, 1.0, 1.0));
         if proj_str == "polar" {
             ax.aspect = Some(1.0);
         }
@@ -1378,6 +1381,10 @@ pub fn subplots<'a>(
                 let (row_start, row_size) = row_edges[k / ncols];
                 let top = 1.0 - row_start;
                 let pos = (col_start, col_start + col_size, top - row_size, top);
+                // 第十三批：网格边位置注入（track_edges 含 wspace/hspace/
+                // ratios——与渲染 is_regular_grid 分支同源——get_position
+                // 读；ax 已移入 Py::new 故 borrow_mut 回写）。
+                ax_py.borrow_mut(py).position = Some((pos.0, pos.2, pos.1 - pos.0, pos.3 - pos.2));
                 fig_ref.axes_list.push(ax_py.clone_ref(py));
                 fig_ref.axes_positions.push(pos);
                 py_axes.push(ax_py.bind(py).as_any().clone());
