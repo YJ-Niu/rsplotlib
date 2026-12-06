@@ -57,6 +57,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_annotation_handle.py` | Annotation 句柄对象化回归（第八批：ax/plt 双路径句柄返回/Text 族往返+字节/position·xy 语义/visible 渲染跳过/remove 失效/cla 失效/patch kwargs 流/mathtext/arrow smoke） |
 | `test_linecollection_batch.py` | LineCollection Rust 批量入口回归（第九批：返回 collection 契约/样式通道字节差异/colors 三形态+恒黑 bug 修复/广播 ValueError/静默吞修复 malformed→TypeError/短段跳过/bounds 参与/大批量 smoke/PathCollection 丢弃） |
 | `test_quickwin_pack.py` | 快速收益包回归（第十批：axhline/axvline axes-fraction 字节+bounds 不变+单端默认补齐/hlines 数据端点回归/set_title fontdict·y 字节+y=1.0≡默认零变化守卫+family 修复 smoke+plt.title y 直通/grid which minor≠major≡默认+minorticks_on 接线一致+无效值忽略/模块层） |
+| `test_style_mplstyle.py` | 外部 .mplstyle 加载回归（第十一批：解析器单元/路径形态 str·Path/MPLCONFIGDIR·cwd 双目录扫描/OSError/别名 mpl15·mpl20/available 合并+排序+_私有排除/plt.style 暴露成员/context 恢复/URL·dotted 不支持） |
 
 ## 约定
 
