@@ -29,6 +29,8 @@ use crate::utils::mathtext::{self, HAlign, VAlign};
 /// - `title_pad`: 标题与数据区顶部的间距（数据范围比例，默认 0.01）
 /// - `x_min`, `x_max`: X 轴数据范围（用于计算标题水平位置）
 /// - `y_min`, `y_max`: Y 轴数据范围（用于计算标题垂直位置）
+/// - `title_y_frac`: 第十批——标题 y 位置（mpl set_title y——axes
+///   fraction；None = y_max 现状）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_title<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
@@ -41,8 +43,9 @@ pub fn draw_title<DB: DrawingBackend>(
     title_pad: f64,
     x_min: f64,
     x_max: f64,
-    _y_min: f64,
+    y_min: f64,
     y_max: f64,
+    title_y_frac: Option<f64>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -55,7 +58,12 @@ where
         "right" => (x_max, HAlign::Right),
         _ => ((x_min + x_max) / 2.0, HAlign::Center),
     };
-    let title_y = y_max;
+    // 第十批：title_y_frac（mpl set_title y——axes fraction——渲染期
+    // against bounds 解析；None = y_max 现状零变化）。
+    let title_y = match title_y_frac {
+        Some(f) => y_min + f * (y_max - y_min),
+        None => y_max,
+    };
     let title_size = if title_fontsize > 0.0 {
         title_fontsize
     } else {
@@ -84,7 +92,7 @@ where
             None,
             x_min,
             x_max,
-            _y_min,
+            y_min,
             y_max,
         )?;
     }

@@ -2270,6 +2270,7 @@ where
                 y,
                 x_min: seg_x0,
                 x_max: seg_x1,
+                x_frac,
                 color,
                 linewidth,
                 color_idx,
@@ -2280,11 +2281,16 @@ where
                     continue;
                 }
                 let col = parse_color(color, *color_idx).unwrap_or(RgbColor(0, 0, 0));
-                // 端点：None = 全幅（axhline）；Some = 数据坐标 → 图表
-                // 坐标（tx 变换）；log 轴非正端点 → mask 跳过（与 rsplotlib
-                // log 语义一致；mpl 默认 nonpositive='clip' 为 clip 到轴底）
-                let (cx0, cx1) = match (seg_x0, seg_x1) {
-                    (Some(x0), Some(x1)) => {
+                // 端点：x_frac（第十批——mpl axhline xmin/xmax axes
+                // fraction——渲染期 against bounds 解析——draw-time 语义）
+                // 优先；数据端点（Some）→ tx 变换；None = 全幅（axhline
+                // 现状）；log 轴非正端点 → mask 跳过（与 rsplotlib log 语义
+                // 一致；mpl 默认 nonpositive='clip' 为 clip 到轴底）
+                let (cx0, cx1) = match (x_frac, seg_x0, seg_x1) {
+                    (Some((f0, f1)), _, _) => {
+                        (x_min + f0 * (x_max - x_min), x_min + f1 * (x_max - x_min))
+                    }
+                    (_, Some(x0), Some(x1)) => {
                         let (tx0, tx1) = (tx(*x0), tx(*x1));
                         if !tx0.is_finite() || !tx1.is_finite() {
                             continue;
@@ -2299,6 +2305,7 @@ where
                 x,
                 y_min: seg_y0,
                 y_max: seg_y1,
+                y_frac,
                 color,
                 linewidth,
                 color_idx,
@@ -2309,9 +2316,13 @@ where
                     continue;
                 }
                 let col = parse_color(color, *color_idx).unwrap_or(RgbColor(0, 0, 0));
-                // 端点语义同 HLine（ty 变换；None = 全幅 axvline）
-                let (cy0, cy1) = match (seg_y0, seg_y1) {
-                    (Some(y0), Some(y1)) => {
+                // 端点语义同 HLine（y_frac（第十批）优先；数据端点 ty 变换；
+                // None = 全幅 axvline 现状）
+                let (cy0, cy1) = match (y_frac, seg_y0, seg_y1) {
+                    (Some((f0, f1)), _, _) => {
+                        (y_min + f0 * (y_max - y_min), y_min + f1 * (y_max - y_min))
+                    }
+                    (_, Some(y0), Some(y1)) => {
                         let (ty0, ty1) = (ty(*y0), ty(*y1));
                         if !ty0.is_finite() || !ty1.is_finite() {
                             continue;
