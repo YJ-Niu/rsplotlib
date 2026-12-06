@@ -4839,6 +4839,102 @@ impl Axes {
         }
     }
 
+    /// mpl LineCollection Rust 批量入口（第九批，2026-12-06）：单次调用 →
+    /// Rust 循环 → N 个 Line 元素（复用 Line 全链：AA 渲染/linestyle 解码/
+    /// alpha 合成/bounds autoscale——外观与旧逐段 plot() 路径一致；性能：
+    /// 单次 Python 调用替代 N 次调用开销）。colors/linewidths 广播（严格
+    /// n-or-1——否则 ValueError——numpy 语义——bar 先例）。**旧偏差修复**：
+    /// 逐段 Python plot() 循环 + except pass 静默吞（malformed → 异常传播）
+    /// + colors 列表恒黑（_to_color_string n≠3/4 → 'black'）+ linewidths
+    /// 列表静默不绘。
+    ///
+    /// 未接线（记录）：cmap/vmin/vmax（无数组数据源——set_cmap/set_clim
+    /// 写字段仍不参与渲染）、antialiaseds/zorder（无 zorder 基础设施）、
+    /// label（旧亦忽略——图例不含 collection）；PathCollection 仍丢弃
+    /// （patch else 分支——旧行为）。
+    #[pyo3(signature = (segments, colors=None, linewidths=None, linestyle=None, alpha=None))]
+    pub fn add_line_collection(
+        &mut self,
+        segments: Vec<Vec<Vec<f64>>>,
+        colors: Option<Vec<String>>,
+        linewidths: Option<Vec<f64>>,
+        linestyle: Option<String>,
+        alpha: Option<f64>,
+    ) -> PyResult<()> {
+        let n = segments.len();
+        // 广播（严格 n-or-1——numpy 语义）；默认 black/1.0/'-'（与旧逐段
+        // plot() 一致——零外观变化）。
+        let colors_vec: Vec<String> = match &colors {
+            Some(c) if c.len() == n => c.clone(),
+            Some(c) if c.len() == 1 => vec![c[0].clone(); n],
+            Some(c) => {
+                return Err(PyValueError::new_err(format!(
+                    "colors has wrong length — expected {} or 1, got {}",
+                    n,
+                    c.len()
+                )));
+            }
+            None => vec!["black".to_string(); n],
+        };
+        let linewidths_vec: Vec<f64> = match &linewidths {
+            Some(w) if w.len() == n => w.clone(),
+            Some(w) if w.len() == 1 => vec![w[0]; n],
+            Some(w) => {
+                return Err(PyValueError::new_err(format!(
+                    "linewidths has wrong length — expected {} or 1, got {}",
+                    n,
+                    w.len()
+                )));
+            }
+            None => vec![1.0; n],
+        };
+        let linestyle_s = linestyle.unwrap_or_else(|| "-".to_string());
+        let alpha_v = alpha.unwrap_or(1.0);
+        // 预校验（all-or-nothing——避免错误时已 push 部分元素的不一致态）：
+        // len<2 段跳过（旧判定一致）；其余段点须 len=2 (x, y)——
+        // Vec<f64> 提取对 list/tuple 序列约定均兼容。
+        for seg in &segments {
+            if seg.len() >= 2 && seg.iter().any(|pt| pt.len() != 2) {
+                return Err(PyValueError::new_err(
+                    "segment points must have 2 coordinates (x, y)",
+                ));
+            }
+        }
+        for (i, seg) in segments.iter().enumerate() {
+            if seg.len() < 2 {
+                // len<2 段 = 无线（旧 len(seg)>=2 判定一致）。
+                continue;
+            }
+            let xs: Vec<f64> = seg.iter().map(|pt| pt[0]).collect();
+            let ys: Vec<f64> = seg.iter().map(|pt| pt[1]).collect();
+            // 镜像 plot()：color_idx = element_count + 递增（旧逐段 plot()
+            // 语义一致——后续元素循环色槽不漂移）。
+            let idx = self.element_count;
+            self.element_count += 1;
+            self.elements.push(PlotElement::Line {
+                x: xs,
+                y: ys,
+                label: None,
+                color: colors_vec
+                    .get(i)
+                    .cloned()
+                    .unwrap_or_else(|| "black".to_string()),
+                linestyle: linestyle_s.clone(),
+                marker: None,
+                linewidth: linewidths_vec.get(i).copied().unwrap_or(1.0),
+                alpha: alpha_v,
+                color_idx: idx,
+                solid_capstyle: "butt".to_string(),
+                markersize: None,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markevery: None,
+                visible: true,
+            });
+        }
+        Ok(())
+    }
+
     #[doc = "散点图 (支持每个点独立颜色和大小, Rust 层批量实现)\n\n参数:\n    x: x 坐标列表\n    y: y 坐标列表\n    s: 每个点的大小 (列表), 或 None 用默认\n    c: 每个点的颜色 (颜色字符串列表), 或数值列表配合 cmap 经 colormap 上色, 或 None 用默认\n    marker: 标记形状 ('o', 's', '^', 'D', '*', 'x', '+', 'v', '<', '>')\n    label: 图例标签\n    alpha: 透明度 (0.0-1.0)\n    cmap/vmin/vmax: 当 c 为数值列表时, 用该 colormap 与归一化范围直接求逐点 RGB"]
     #[pyo3(signature = (x, y, s=None, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None, cmap=None, vmin=None, vmax=None))]
     #[allow(clippy::too_many_arguments)]
