@@ -1502,7 +1502,7 @@ def hist(x, bins=None, range=None, density=False, weights=None,
     return _rsplotlib.hist(x_list, **hist_kwargs)
 
 
-def pie(x, labels=None, colors=None, autopct=False, startangle=0.0, explode=None, **kwargs):
+def pie(x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None, radius=1.0, center=None, counterclock=True, pctdistance=None, labeldistance=None, **kwargs):
     """绘制饼图。
 
     用法:
@@ -1512,20 +1512,40 @@ def pie(x, labels=None, colors=None, autopct=False, startangle=0.0, explode=None
         x: 数据列表 (各部分数值)
         labels: 每部分的标签列表
         colors: 每部分的颜色列表
-        autopct: 百分比格式字符串 (如 '%1.1f%%'), 或布尔值 True
+        autopct: 百分比格式字符串 (如 '%1.1f%%')、callable(pct) 或布尔值 True
+            (第五批：callable 直通——此前被搅成默认格式串)
         startangle: 起始角度 (度), 默认从 x 轴正方向逆时针画起
         explode: 各扇形沿半径方向向外偏移的比例列表 (如 (0, 0.1, 0, 0))
+        radius: 整体半径 (mpl — 默认 1.0)
+        center: 圆心数据坐标 (mpl — 默认 (0, 0))
+        counterclock: 逆时针 (mpl — 默认 True; False = 顺时针)
+        pctdistance: autopct 径向距离 (rsplotlib 默认 0.7 — mpl 0.6)
+        labeldistance: 标签径向距离 (rsplotlib 默认 1.3 — mpl ≈1.1)
         **kwargs: 其他关键字参数
+
+    Returns:
+        (wedges, texts, autotexts) 三元组句柄列表 (mpl 经典契约——现代版 mpl
+        返回 pc 容器对象; rsplotlib 子集用元组——记录)。子集未接线 (TypeError):
+        shadow/wedgeprops/textprops/frame/rotatelabels/normalize/hatch/
+        wedge_labels。
     """
     x = _to_list(x)
-    if autopct and isinstance(autopct, str):
-        autopct_str = autopct
+    # 第五批修复：callable 直通（此前被 elif autopct 分支搅成 '%1.1f%%'）；
+    # False/None → None；True → mpl 常用默认格式。
+    if autopct is None or autopct is False:
+        autopct_arg = None
+    elif isinstance(autopct, str):
+        autopct_arg = autopct
+    elif callable(autopct):
+        autopct_arg = autopct
     elif autopct:
-        autopct_str = "%1.1f%%"
+        autopct_arg = "%1.1f%%"
     else:
-        autopct_str = None
+        autopct_arg = None
     explode_list = _to_list(explode) if explode is not None else None
-    return _route_to_ax('pie', _rsplotlib.pie, x, labels, colors, autopct_str, startangle, explode_list)
+    return _route_to_ax('pie', _rsplotlib.pie, x, labels, colors, autopct_arg,
+                          startangle, explode_list, radius, center, counterclock,
+                          pctdistance, labeldistance)
 
 
 def boxplot(x, labels=None, vert=True, **kwargs):

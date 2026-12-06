@@ -819,6 +819,233 @@ fn parse_bbox_props(bbox_obj: &Bound<'_, PyAny>) -> crate::core::elements::BBox 
     }
 }
 
+/// autopct 格式串启发式（复刻历史渲染逻辑——'%1.1f%%'/contains('%%') →
+/// {:.1}%；'%d%%' → 整数；其余 → {:.1}%）。第五批：移至创建期预计算
+/// （渲染消费 autopct_labels，输出与历史逐字节一致）。
+fn format_autopct_text(fmt: &str, pct: f64) -> String {
+    if fmt == "%1.1f%%" || fmt.contains("%%") {
+        format!("{:.1}%", pct)
+    } else if fmt == "%d%%" {
+        format!("{}%", pct as i32)
+    } else {
+        format!("{:.1}%", pct)
+    }
+}
+
+/// mpl pie wedges 句柄（第五批，2026-12-06）：引用父 Axes 中的 Pie 元素 +
+/// wedge 内位置——mpl 返回 (wedges, texts, autotexts)，wedges 为 Polygon
+/// 艺术家；rsplotlib 子集：Polygon 无独立艺术家模型——WedgeHandle 提供
+/// 常用 get/set（颜色/explode/visible）。与 BarHandle 同款 parent+index
+/// +wedge_idx 模式。
+///
+/// 子集限制：set_edgecolor/set_linewidth/set_center 等未接线（wedge 渲染
+/// 仅填充、无描边通道——mpl wedge 默认 edge≈fill 视觉等价）；get_center
+/// 未接线。
+#[pyclass]
+pub struct WedgeHandle {
+    pub parent: Option<Py<PyAny>>,
+    /// elements 索引（所属 Pie 元素）。
+    pub index: usize,
+    /// wedge 内位置（0-based）。
+    pub wedge_idx: usize,
+}
+
+impl WedgeHandle {
+    fn with_pie<F: FnOnce(&mut PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(elem) = ax.elements.get_mut(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    fn read_pie<F: FnOnce(&PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(elem) = ax.elements.get(self.index) {
+                f(elem);
+            }
+        }
+    }
+}
+
+#[pymethods]
+impl WedgeHandle {
+    /// mpl Polygon.get_facecolor——有效色 hex（空串回退 default_color
+    /// (wedge_idx)——渲染臂宽松 parse_color 语义一致）。
+    fn get_facecolor(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_pie(py, |elem| {
+            if let PlotElement::Pie { colors, .. } = elem {
+                out = Some(bar_eff_hex(self.wedge_idx, colors.get(self.wedge_idx), 0));
+            }
+        });
+        out
+    }
+
+    /// mpl Polygon.get_color——get_facecolor 别名（wedge 仅填充，无独立
+    /// 描边通道）。
+    fn get_color(&self, py: Python<'_>) -> Option<String> {
+        self.get_facecolor(py)
+    }
+
+    /// mpl Polygon.set_facecolor（逐 wedge 可写——colors 恒满长度 vec，
+    /// 写入必落）。
+    fn set_facecolor(&self, py: Python<'_>, color: &str) {
+        self.with_pie(py, |elem| {
+            if let PlotElement::Pie { colors, .. } = elem
+                && let Some(slot) = colors.get_mut(self.wedge_idx)
+            {
+                *slot = color.to_string();
+            }
+        });
+    }
+
+    /// mpl 语义 set_color = set_facecolor（wedge 仅填充——无需
+    /// belt-and-suspenders）。
+    fn set_color(&self, py: Python<'_>, color: &str) {
+        self.set_facecolor(py, color);
+    }
+
+    /// mpl Artist.get_visible（false = 渲染跳过多边形——label/autopct 为
+    /// 独立艺术家仍绘制）。
+    fn get_visible(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_pie(py, |elem| {
+            if let PlotElement::Pie { wedge_visible, .. } = elem {
+                out = wedge_visible.get(self.wedge_idx).copied();
+            }
+        });
+        out
+    }
+
+    fn set_visible(&self, py: Python<'_>, visible: bool) {
+        self.with_pie(py, |elem| {
+            if let PlotElement::Pie { wedge_visible, .. } = elem
+                && let Some(slot) = wedge_visible.get_mut(self.wedge_idx)
+            {
+                *slot = visible;
+            }
+        });
+    }
+
+    /// wedge explode 比例（半径的分数——rsplotlib 扩展便捷件：mpl 在
+    /// pie(explode=) 创建期给定，Polygon 无独立 setter；此处支持事后
+    /// 调整（记录为非 mpl API）。
+    fn get_explode(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_pie(py, |elem| {
+            if let PlotElement::Pie { explode, .. } = elem {
+                out = explode.get(self.wedge_idx).copied();
+            }
+        });
+        out
+    }
+
+    fn set_explode(&self, py: Python<'_>, explode: f64) {
+        self.with_pie(py, |elem| {
+            if let PlotElement::Pie { explode: ex, .. } = elem
+                && let Some(slot) = ex.get_mut(self.wedge_idx)
+            {
+                *slot = explode;
+            }
+        });
+    }
+}
+
+/// mpl pie texts/autotexts 句柄（第五批）：Pie 元素 + 子位置 + role 分派
+/// （"label"/"autotext"）——mpl 返回 Text 艺术家列表（常接 get_text/set_text/
+/// set_fontsize…）；rsplotlib 子集：get_text/set_text（fontsize/color 等未接线
+/// ——pie 标签样式为固定值（12×scale/BLACK）——记录）。与 BarHandle 同款
+/// parent+index+sub_idx+role 模式。
+#[pyclass]
+pub struct PieTextHandle {
+    pub parent: Option<Py<PyAny>>,
+    pub index: usize,
+    /// role 内子位置（label 索引 / autopct wedge 索引）。
+    pub sub_idx: usize,
+    /// 角色："label"（labels）/ "autotext"（autopct_labels）。
+    pub role: String,
+}
+
+impl PieTextHandle {
+    fn with_pie_text<F: FnOnce(&mut PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(elem) = ax.elements.get_mut(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    fn read_pie_text<F: FnOnce(&PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(elem) = ax.elements.get(self.index) {
+                f(elem);
+            }
+        }
+    }
+}
+
+#[pymethods]
+impl PieTextHandle {
+    /// mpl Text.get_text——返回标签/百分比字符串（None = 句柄失效，如 cla
+    /// 后）。
+    fn get_text(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_pie_text(py, |elem| {
+            if let PlotElement::Pie {
+                labels,
+                autopct_labels,
+                ..
+            } = elem
+            {
+                let vec_opt = if self.role == "label" {
+                    labels.as_ref()
+                } else {
+                    autopct_labels.as_ref()
+                };
+                out = vec_opt.and_then(|v| v.get(self.sub_idx).cloned());
+            }
+        });
+        out
+    }
+
+    /// mpl Text.set_text（逐条可写——labels/autopct_labels 对应 role；
+    /// None = 句柄失效 no-op（如 cla 后））。
+    fn set_text(&self, py: Python<'_>, text: &str) {
+        self.with_pie_text(py, |elem| {
+            if let PlotElement::Pie {
+                labels,
+                autopct_labels,
+                ..
+            } = elem
+            {
+                if self.role == "label" {
+                    if let Some(l) = labels.as_mut().and_then(|v| v.get_mut(self.sub_idx)) {
+                        *l = text.to_string();
+                    }
+                } else if let Some(a) = autopct_labels
+                    .as_mut()
+                    .and_then(|v| v.get_mut(self.sub_idx))
+                {
+                    *a = text.to_string();
+                }
+            }
+        });
+    }
+}
+
 /// mpl BarContainer 逐柱句柄（第四批，2026-12-06）：引用父 Axes 中的柱元素
 /// （Bar/BarH）+ 柱内位置，支持事后修改（`bars[0].set_color('r')` 等）——与
 /// Text/Line2D 同款 parent+index 模式 + bar_idx（多句柄对应同一元素，逐柱）。
@@ -2187,11 +2414,14 @@ impl Axes {
                 .push((lbl, col, "-".to_string(), None, 1.5, 1.0));
         }
         // BarHandle 列表（mpl BarContainer 子集：len/index/迭代 + 逐柱 get/set）。
+        // index 用真实 vec 索引（elements.len()-1——Text/Line2D 先例——
+        // element_count 不含 pie 等非增量元素，避免句柄索引漂移）。
+        let handle_idx = self.elements.len() - 1;
         (0..n)
             .map(|i| {
                 Ok(BarHandle {
                     parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
-                    index: idx,
+                    index: handle_idx,
                     bar_idx: i,
                 })
             })
@@ -2256,12 +2486,14 @@ impl Axes {
             self.legend_labels
                 .push((lbl, col, "-".to_string(), None, 1.5, 1.0));
         }
-        // BarHandle 列表（与 bar 对称）。
+        // BarHandle 列表（与 bar 对称）。index 用真实 vec 索引（Text/Line2D
+        // 先例——element_count 不含 pie 等非增量元素，避免句柄索引漂移）。
+        let handle_idx = self.elements.len() - 1;
         (0..n)
             .map(|i| {
                 Ok(BarHandle {
                     parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
-                    index: idx,
+                    index: handle_idx,
                     bar_idx: i,
                 })
             })
@@ -3559,24 +3791,143 @@ impl Axes {
         Ok(())
     }
 
-    #[pyo3(signature = (x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None))]
+    /// mpl Axes.pie（第五批扩参 2026-12-06）：radius/center/counterclock/
+    /// pctdistance/labeldistance + autopct callable（创建期预计算——mpl
+    /// autopct(100*frac) 语义）；返回 (wedges, texts, autotexts) 三元组句柄
+    /// 列表（mpl 经典契约——现代版 mpl 返回 pc 容器对象；rsplotlib 子集用
+    /// 元组，记录）。
+    ///
+    /// 子集未接线（mpl 签名无对应参数 → pyo3 TypeError 显式）：shadow/
+    /// wedgeprops/textprops/frame/rotatelabels/normalize/hatch/wedge_labels/
+    /// wedge_label_distance（mpl 3.12 新 API）。其余 mpl 偏差（记录）：
+    /// autopct 格式串 = rsplotlib 启发式（覆盖常见 %%/%d%% 形式——mpl 为
+    /// 真 Python % 格式化）；mpl pie 另设固定 xlim/ylim（center±1.25）+ 隐藏
+    /// 刻度——rsplotlib 保持 bounds 贡献模型 + 刻度可见；labels 楔上放置
+    /// mpl 3.12 起弃用（→ wedge_labels）——rsplotlib 保持既有行为；
+    /// pctdistance/labeldistance 默认保持 rsplotlib 现值（0.7/1.3——mpl
+    /// 0.6/≈1.1）。
+    #[pyo3(signature = (x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None, radius=1.0, center=None, counterclock=true, pctdistance=None, labeldistance=None))]
+    #[allow(clippy::too_many_arguments)]
     pub fn pie(
         &mut self,
+        py: Python<'_>,
         x: Vec<f64>,
         labels: Option<Vec<String>>,
         colors: Option<Vec<String>>,
-        autopct: Option<String>,
+        autopct: Option<Bound<'_, PyAny>>,
         startangle: f64,
         explode: Option<Vec<f64>>,
-    ) {
+        radius: f64,
+        center: Option<(f64, f64)>,
+        counterclock: bool,
+        pctdistance: Option<f64>,
+        labeldistance: Option<f64>,
+    ) -> PyResult<(Vec<WedgeHandle>, Vec<PieTextHandle>, Vec<PieTextHandle>)> {
+        let n = x.len();
+        // 第五批：colors/explode 恒满长度（空串/零 = 未设置——WedgeHandle
+        // 逐 wedge 写入必落；渲染 parse_color("") 宽松回退，与原 None 分支
+        // 视觉相同）。
+        let colors_vec: Vec<String> = match colors {
+            Some(c) => {
+                if c.len() >= n {
+                    c[..n].to_vec()
+                } else {
+                    let mut v = c;
+                    v.resize(n, String::new());
+                    v
+                }
+            }
+            None => vec![String::new(); n],
+        };
+        let explode_vec: Vec<f64> = match explode {
+            Some(e) => {
+                if e.len() >= n {
+                    e[..n].to_vec()
+                } else {
+                    let mut v = e;
+                    v.resize(n, 0.0);
+                    v
+                }
+            }
+            None => vec![0.0; n],
+        };
+        // autopct 预计算（第五批）：格式串 → 启发式（复刻历史渲染——输出
+        // 逐字节一致）；callable → 逐 wedge 调用（mpl autopct(100*frac)；
+        // 非 callable → pyo3 TypeError 原样传播；callable 自身异常不掩蔽）。
+        let total: f64 = x.iter().sum();
+        let pct_of = |v: f64| if total > 0.0 { v / total * 100.0 } else { 0.0 };
+        let autopct_labels: Option<Vec<String>> = match &autopct {
+            Some(a) => {
+                if let Ok(fmt) = a.extract::<String>() {
+                    Some(
+                        x.iter()
+                            .map(|&v| format_autopct_text(&fmt, pct_of(v)))
+                            .collect(),
+                    )
+                } else {
+                    let mut out = Vec::with_capacity(n);
+                    for &v in &x {
+                        let r = a.call1((pct_of(v),))?;
+                        out.push(r.extract::<String>().map_err(|_| {
+                            PyTypeError::new_err("autopct callable must return str")
+                        })?);
+                    }
+                    Some(out)
+                }
+            }
+            None => None,
+        };
+        let center_val = center.unwrap_or((0.0, 0.0));
+        let wedge_visible = vec![true; n];
+        // 句柄三元组——index 用真实 vec 索引（elements.len()——Text/Line2D
+        // 先例同款：element_count 不含 pie 等非增量元素，历史语义保持，
+        // 避免循环色槽错位）；handle 先于 push 构建（借用 labels/
+        // autopct_labels）。
+        let handle_idx = self.elements.len();
+        let wedges: Vec<WedgeHandle> = (0..n)
+            .map(|i| WedgeHandle {
+                parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                index: handle_idx,
+                wedge_idx: i,
+            })
+            .collect();
+        let texts: Vec<PieTextHandle> = match &labels {
+            Some(l) => (0..l.len())
+                .map(|i| PieTextHandle {
+                    parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                    index: handle_idx,
+                    sub_idx: i,
+                    role: "label".to_string(),
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let autotexts: Vec<PieTextHandle> = match &autopct_labels {
+            Some(al) => (0..al.len())
+                .map(|i| PieTextHandle {
+                    parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                    index: handle_idx,
+                    sub_idx: i,
+                    role: "autotext".to_string(),
+                })
+                .collect(),
+            None => Vec::new(),
+        };
         self.elements.push(PlotElement::Pie {
             x,
             labels,
-            colors,
-            autopct,
+            colors: colors_vec,
+            autopct_labels,
             startangle,
-            explode,
+            explode: explode_vec,
+            radius,
+            center: center_val,
+            counterclock,
+            pctdistance: pctdistance.unwrap_or(0.7),
+            labeldistance: labeldistance.unwrap_or(1.3),
+            wedge_visible,
         });
+        Ok((wedges, texts, autotexts))
     }
 
     #[pyo3(signature = (x, y1, y2=None, color=None, alpha=0.3, label=None))]

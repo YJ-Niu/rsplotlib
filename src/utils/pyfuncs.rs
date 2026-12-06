@@ -793,15 +793,21 @@ fn ndarray_from_bytes<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None))]
+#[pyo3(signature = (x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None, radius=1.0, center=None, counterclock=true, pctdistance=None, labeldistance=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn pie<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
     labels: Option<Vec<String>>,
     colors: Option<Vec<String>>,
-    autopct: Option<String>,
+    autopct: Option<Bound<'a, PyAny>>,
     startangle: f64,
     explode: Option<Vec<f64>>,
+    radius: f64,
+    center: Option<(f64, f64)>,
+    counterclock: bool,
+    pctdistance: Option<f64>,
+    labeldistance: Option<f64>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         let x_vec = if let Ok(v) = x.extract::<Vec<f64>>() {
@@ -812,7 +818,22 @@ pub fn pie<'a>(
         } else {
             x.extract::<Vec<f64>>()?
         };
-        ax.pie(x_vec, labels, colors, autopct, startangle, explode);
+        // 第五批：新参直通；句柄三元组在此丢弃（模块 fallback 路径——
+        // matplotlib 方向见 pyplot._route_to_ax 返回语义）。
+        ax.pie(
+            py,
+            x_vec,
+            labels,
+            colors,
+            autopct,
+            startangle,
+            explode,
+            radius,
+            center,
+            counterclock,
+            pctdistance,
+            labeldistance,
+        )?;
     })
 }
 

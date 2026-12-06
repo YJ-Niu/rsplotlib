@@ -2460,9 +2460,15 @@ where
                 x,
                 labels,
                 colors,
-                autopct,
+                autopct_labels,
                 startangle,
                 explode,
+                radius,
+                center,
+                counterclock,
+                pctdistance,
+                labeldistance,
+                wedge_visible,
             } => {
                 let total: f64 = x.iter().sum();
                 if total <= 0.0 {
@@ -2484,53 +2490,59 @@ where
                 let s = px_per_x.min(px_per_y);
                 let sx = if px_per_x > 0.0 { s / px_per_x } else { 1.0 };
                 let sy = if px_per_y > 0.0 { s / px_per_y } else { 1.0 };
+                // 第五批：counterclock（mpl counterclock——false = 顺时针）；
+                // center 数据坐标平移；radius 整体比例。
+                let dir = if *counterclock { 1.0 } else { -1.0 };
+                let (cx, cy) = *center;
                 let mut current_angle = startangle.to_radians();
-                let pie_colors = colors
-                    .as_ref()
-                    .map(|c| c.iter().map(|s| s.as_str()).collect::<Vec<_>>());
                 for (i, &val) in x.iter().enumerate() {
                     if val <= 0.0 {
                         continue;
                     }
                     let angle = (val / total) * 360.0_f64;
                     let angle_rad = angle.to_radians();
-                    let end_angle = current_angle + angle_rad;
-                    let mid_angle = current_angle + angle_rad / 2.0;
-                    // explode：沿扇形中线方向向外偏移 explode[i] 倍半径
-                    let exp = explode
-                        .as_ref()
-                        .and_then(|e| e.get(i))
-                        .copied()
-                        .unwrap_or(0.0);
-                    let ox = mid_angle.cos() * exp * sx;
-                    let oy = mid_angle.sin() * exp * sy;
-                    let col = if let Some(ref pc) = pie_colors {
-                        let ci =
-                            parse_color(pc.get(i).unwrap_or(&""), i).unwrap_or(default_color(i));
-                        to_plotters_color(ci)
-                    } else {
-                        to_plotters_color(default_color(i))
-                    };
-                    let steps = ((angle_rad / 0.05).ceil() as usize).max(3);
-                    let mut vertices = vec![(ox, oy)];
-                    for j in 0..=steps {
-                        let a = current_angle + (j as f64 / steps as f64) * angle_rad;
-                        vertices.push((a.cos() * sx + ox, a.sin() * sy + oy));
+                    let end_angle = current_angle + dir * angle_rad;
+                    let mid_angle = current_angle + dir * angle_rad / 2.0;
+                    // explode：沿扇形中线方向向外偏移 explode[i] 倍半径（mpl
+                    // explode = radius 的分数——第五批随 radius 比例）；center
+                    // 数据坐标平移。
+                    let exp = explode.get(i).copied().unwrap_or(0.0);
+                    let eox = mid_angle.cos() * exp * radius * sx;
+                    let eoy = mid_angle.sin() * exp * radius * sy;
+                    let wx = cx + eox; // wedge 中心（含 explode 偏移）
+                    let wy = cy + eoy;
+                    // colors 恒满长度 vec：空串 = 未设置——parse_color("") 宽松
+                    // 回退 default_color(i)，与原 None 分支视觉相同。
+                    let col = to_plotters_color(
+                        parse_color(colors.get(i).map(|s| s.as_str()).unwrap_or(""), i)
+                            .unwrap_or(default_color(i)),
+                    );
+                    // 逐 wedge 可见（第五批）：false 跳过多边形——label/autopct
+                    // 为独立艺术家（mpl 语义）仍绘制。
+                    if wedge_visible.get(i).copied().unwrap_or(true) {
+                        let steps = ((angle_rad / 0.05).ceil() as usize).max(3);
+                        let mut vertices = vec![(wx, wy)];
+                        for j in 0..=steps {
+                            let a = current_angle + dir * (j as f64 / steps as f64) * angle_rad;
+                            vertices.push((wx + a.cos() * radius * sx, wy + a.sin() * radius * sy));
+                        }
+                        chart
+                            .draw_series(std::iter::once(Polygon::new(
+                                vertices,
+                                col.mix(0.85).filled(),
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("Failed to draw pie: {}", e))
+                            })?;
                     }
-                    chart
-                        .draw_series(std::iter::once(Polygon::new(
-                            vertices,
-                            col.mix(0.85).filled(),
-                        )))
-                        .map_err(|e| {
-                            PyRuntimeError::new_err(format!("Failed to draw pie: {}", e))
-                        })?;
                     if let Some(lbls) = labels
                         && let Some(l) = lbls.get(i)
                     {
-                        let label_r = 1.3;
-                        let lx = mid_angle.cos() * label_r * sx + ox;
-                        let ly = mid_angle.sin() * label_r * sy + oy;
+                        // 第五批：labeldistance × radius（默认 1.3×1 与现状
+                        // 相同）；锚点 = wedge 中心（含 explode + center）。
+                        let label_r = labeldistance * radius;
+                        let lx = mid_angle.cos() * label_r * sx + wx;
+                        let ly = mid_angle.sin() * label_r * sy + wy;
                         // 使用 BLACK 让 font.color() 返回 TextStyle，再 .pos() 调整锚点
                         let pie_family = font_stack::select_family(l);
                         let pie_label_style: TextStyle = FontDesc::from((
@@ -2549,19 +2561,16 @@ where
                                 PyRuntimeError::new_err(format!("Failed to draw pie label: {}", e))
                             })?;
                     }
-                    if let Some(fmt) = autopct {
-                        let pct = val / total * 100.0;
-                        let text = if fmt == "%1.1f%%" || fmt.contains("%%") {
-                            format!("{:.1}%", pct)
-                        } else if fmt == "%d%%" {
-                            format!("{}%", pct as i32)
-                        } else {
-                            format!("{:.1}%", pct)
-                        };
-                        let text_r = 0.7;
-                        let tx = mid_angle.cos() * text_r * sx + ox;
-                        let ty = mid_angle.sin() * text_r * sy + oy;
-                        let autopct_family = font_stack::select_family(&text);
+                    // 第五批：autopct 预计算字符串（格式串启发式 / callable(pct)
+                    // ——创建期计算，PieTextHandle set_text 可写）；pctdistance ×
+                    // radius 径向位置（默认 0.7×1 与现状相同）。
+                    if let Some(al) = autopct_labels
+                        && let Some(text) = al.get(i)
+                    {
+                        let text_r = pctdistance * radius;
+                        let tx = mid_angle.cos() * text_r * sx + wx;
+                        let ty = mid_angle.sin() * text_r * sy + wy;
+                        let autopct_family = font_stack::select_family(text);
                         let autopct_style: TextStyle = FontDesc::from((
                             autopct_family.as_str(),
                             scale_font(11.0 * DEFAULT_FONT_SCALE, font_scale),
@@ -2570,7 +2579,7 @@ where
                         .pos(Pos::new(HPos::Center, VPos::Center));
                         chart
                             .draw_series(std::iter::once(plotters::element::Text::new(
-                                text,
+                                text.clone(),
                                 (tx, ty),
                                 autopct_style,
                             )))

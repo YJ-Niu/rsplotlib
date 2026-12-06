@@ -51,6 +51,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_style_use.py` | P0-7 style.use 实实现回归（rcParams/注册表双写/累积语义/逐样式渲染 8 种/单键隔离字节差异/context 恢复/告警与报错路径） |
 | `test_axis_methods.py` | Axis OO 方法补齐回归（第三批：scale/view_interval/inverted/label_text fontdict/minor_formatter 往返+渲染 no-op/ticklocs 四等分+locator 优先/ticklabels 优先级镜像/set_ticks minor 报错/tick_params 子集映射+reset/渲染顺序修复字节） |
 | `test_bar_errorbar_params.py` | bar/barh/errorbar 扩参 + 句柄回归（第四批：bottom/left 广播+bounds 参与/edgecolor/linewidth 描边字节/set_color 族往返+Rectangle 语义/get_edgecolor 回退/visible 跳过/cla 失效/errorbar ecolor 族/模块级句柄返回） |
+| `test_pie_params.py` | pie 扩参 + 三元组句柄回归（第五批：radius/center/counterclock/pctdistance/labeldistance bounds+字节/autopct callable 直通+预计算/启发式值/三元组结构/WedgeHandle 颜色·visible·explode/PieTextHandle 往返/cla 失效/bar-after-pie 索引漂移回归/模块级三元组返回） |
 
 ## 约定
 
