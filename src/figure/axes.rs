@@ -492,6 +492,27 @@ fn parse_arrowprops(
     let style = get_str(&["arrowstyle"])
         .map(|s| s.split(',').next().unwrap_or("").trim().to_string())
         .unwrap_or_default();
+    // 第十四批：connectionstyle arc3 解析（mpl patches.py Arc3@2992——
+    // 'arc3,rad=0.3' 二次 Bézier 曲率；裸 'arc3' = rad 0（直线）；其他
+    // 样式（angle/bar/…）→ None 忽略（子集——记录）。
+    let arc_rad = get_str(&["connectionstyle"]).and_then(|cs| {
+        let mut tokens = cs.split(',');
+        let head = tokens.next().unwrap_or("").trim().to_ascii_lowercase();
+        if head != "arc3" {
+            return None;
+        }
+        let mut rad = 0.0f64;
+        for tok in tokens {
+            if let Some((k, v)) = tok.split_once('=')
+                && k.trim().eq_ignore_ascii_case("rad")
+                && let Ok(f) = v.trim().parse::<f64>()
+            {
+                rad = f;
+                break;
+            }
+        }
+        Some(rad)
+    });
     let color = get_str(&["color", "ec", "edgecolor"]).unwrap_or_else(|| text_color.to_string());
     let face_color = get_str(&["facecolor", "fc"]);
     let linewidth = get_f64(&["linewidth", "lw"]).unwrap_or(1.0);
@@ -519,6 +540,7 @@ fn parse_arrowprops(
         width,
         head_width,
         head_length,
+        arc_rad, // 第十四批：arc3 曲率（None = 直线——字节一致守卫）。
     })
 }
 
