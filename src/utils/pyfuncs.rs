@@ -525,7 +525,7 @@ pub fn stem<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=1.5))]
+#[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=None))]
 pub fn step<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -534,7 +534,7 @@ pub fn step<'a>(
     label: Option<String>,
     color: Option<String>,
     linestyle: &'a str,
-    linewidth: f64,
+    linewidth: Option<f64>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         ax.step(py, x, y, where_, label, color, linestyle, linewidth)?;
