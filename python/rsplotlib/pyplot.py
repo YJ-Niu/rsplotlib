@@ -2057,15 +2057,20 @@ def annotate(text, xy, xytext=None, fontsize=None, color='black', arrowprops=Non
             shrink) 与花式箭头 (arrowstyle/connectionstyle/mutation_scale/
             shrinkA/shrinkB 等)。
         **kwargs: 其他关键字参数 (如 xycoords/textcoords/ha/family)，转发给 Axes.annotate
+
+    Returns:
+        Annotation 句柄 (mpl 返回 Annotation 艺术家——第八批修复: 此前恒返
+        figure): get/set_text·color·fontsize·ha·family·position·xy·visible +
+        remove 可链式；set_arrowprops/va/annotation_clip 未接线 (记录)。
     """
     text = _render_mathtext(text)
     ax = _get_axes()
     if ax is not None and hasattr(ax, 'annotate'):
-        ax.annotate(text, xy, xytext, fontsize, color, arrowprops, **kwargs)
-        return _get_figure()
+        # 第八批：返回 Annotation 句柄（mpl plt.annotate 返回 Annotation——
+        # 此前恒返 _get_figure()）。
+        return ax.annotate(text, xy, xytext, fontsize, color, arrowprops, **kwargs)
     fig, ax = _rsplotlib.subplots()
-    ax.annotate(text, xy, xytext, fontsize, color, arrowprops, **kwargs)
-    return fig, ax
+    return ax.annotate(text, xy, xytext, fontsize, color, arrowprops, **kwargs)
 
 
 def _segment_endpoint(obj):

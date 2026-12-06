@@ -958,6 +958,235 @@ impl WedgeHandle {
     }
 }
 
+/// mpl Annotation 句柄（第八批，2026-12-06）：引用父 Axes 中的 Annotate
+/// 元素——mpl ax.annotate 返回 Annotation 艺术家（Text 子类 + _AnnotationBase
+/// ——text.py:1910）；rsplotlib 子集：Text 族读写（text/color/fontsize/ha/
+/// family）+ 位置（xytext——mpl Text.set_position@1373）+ visible（新字段
+/// ——Text P0-3 先例）+ remove（Artist 基类）。与 TextHandle 同款
+/// parent+index 模式（索引漂移约束相同——移除中间元素后请重新获取句柄）。
+///
+/// 未接线（记录）：set_arrowprops（本 mpl 版本 Annotation API 面未见——
+/// arrowprops 创建期固定）、va（patch 层已丢弃——无字段）、annotation_clip/
+/// draggable（交互基础设施）；set_xy/get_xy 为 rsplotlib 扩展收录（经典 mpl
+/// + 野生代码惯例——本版本 API 面未见——记录，WedgeHandle.set_explode 同
+/// 处理）。
+#[pyclass]
+pub struct AnnotationHandle {
+    pub parent: Option<Py<PyAny>>,
+    pub index: usize,
+}
+
+impl AnnotationHandle {
+    fn with_annot<F: FnOnce(&mut PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(elem) = ax.elements.get_mut(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    fn read_annot<F: FnOnce(&PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(elem) = ax.elements.get(self.index) {
+                f(elem);
+            }
+        }
+    }
+}
+
+#[pymethods]
+impl AnnotationHandle {
+    /// mpl Text.get_text（None = 句柄失效，如 cla/remove 后）。
+    fn get_text(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { text, .. } = elem {
+                out = Some(text.clone());
+            }
+        });
+        out
+    }
+
+    /// mpl Text.set_text（Bound + str 回退——TextHandle 同款；绑定 `text: t`
+    /// 改名避免参数遮蔽——第四批教训）。
+    fn set_text(&self, py: Python<'_>, text: &Bound<'_, PyAny>) {
+        let s = text
+            .extract::<String>()
+            .unwrap_or_else(|_| text.str().map(|s| s.to_string()).unwrap_or_default());
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { text: t, .. } = elem {
+                *t = s;
+            }
+        });
+    }
+
+    /// mpl Text.get_color——有效 hex（宽松解析回退黑色——渲染臂
+    /// parse_color(...).unwrap_or(RgbColor(0, 0, 0)) 语义一致；Annotate.
+    /// color 存原始串——渲染逐帧解析）。
+    fn get_color(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { color, .. } = elem {
+                let rgb = parse_color(color, 0).unwrap_or(RgbColor(0, 0, 0));
+                out = Some(format!("#{:02x}{:02x}{:02x}", rgb.0, rgb.1, rgb.2));
+            }
+        });
+        out
+    }
+
+    /// mpl Text.set_color（原始串存储——渲染逐帧宽松解析——创建路径语义
+    /// 一致）。
+    fn set_color(&self, py: Python<'_>, color: &str) {
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { color: c, .. } = elem {
+                *c = color.to_string();
+            }
+        });
+    }
+
+    /// mpl Text.get_fontsize。
+    fn get_fontsize(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { fontsize, .. } = elem {
+                out = Some(*fontsize);
+            }
+        });
+        out
+    }
+
+    fn set_fontsize(&self, py: Python<'_>, size: f64) {
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { fontsize, .. } = elem {
+                *fontsize = size;
+            }
+        });
+    }
+
+    /// mpl Text.get_ha（水平对齐——"left"/"center"/"right"）。
+    fn get_ha(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { ha, .. } = elem {
+                out = Some(ha.clone());
+            }
+        });
+        out
+    }
+
+    fn set_ha(&self, py: Python<'_>, ha: &str) {
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { ha: h, .. } = elem {
+                *h = ha.to_string();
+            }
+        });
+    }
+
+    /// mpl Text.get_family（None = 未设置字体族（或句柄失效——TextHandle
+    /// 同款歧义，记录）。
+    fn get_family(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { family, .. } = elem {
+                out = family.clone();
+            }
+        });
+        out
+    }
+
+    /// mpl Text.set_family（None = 清除字体族——回退渲染字体栈选择）。
+    fn set_family(&self, py: Python<'_>, family: Option<String>) {
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { family: f, .. } = elem {
+                *f = family;
+            }
+        });
+    }
+
+    /// mpl Text.get_position@1033——有效文本位置（xytext；None = 与 xy 同
+    /// ——annotate 创建语义）。
+    fn get_position(&self, py: Python<'_>) -> Option<(f64, f64)> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { xytext, xy, .. } = elem {
+                out = Some(xytext.unwrap_or(*xy));
+            }
+        });
+        out
+    }
+
+    /// mpl Text.set_position@1373——文本位置（= xytext 字段）。
+    fn set_position(&self, py: Python<'_>, xy: (f64, f64)) {
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { xytext, .. } = elem {
+                *xytext = Some(xy);
+            }
+        });
+    }
+
+    /// rsplotlib 扩展（经典 mpl Annotation.set_xy——本 mpl 版本 API 面未见
+    /// ——记录，WedgeHandle.set_explode 同处理）：被标注点（= xy 字段——
+    /// 箭头尖端）。
+    fn get_xy(&self, py: Python<'_>) -> Option<(f64, f64)> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { xy, .. } = elem {
+                out = Some(*xy);
+            }
+        });
+        out
+    }
+
+    fn set_xy(&self, py: Python<'_>, xy: (f64, f64)) {
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { xy: xy_f, .. } = elem {
+                *xy_f = xy;
+            }
+        });
+    }
+
+    /// mpl Artist.get_visible（false = 渲染跳过文本+箭头——bounds/legend
+    /// 不受影响——Text P0-3 同款子集）。
+    fn get_visible(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_annot(py, |elem| {
+            if let PlotElement::Annotate { visible, .. } = elem {
+                out = Some(*visible);
+            }
+        });
+        out
+    }
+
+    fn set_visible(&self, py: Python<'_>, visible: bool) {
+        self.with_annot(py, |elem| {
+            if let PlotElement::Annotate { visible: v, .. } = elem {
+                *v = visible;
+            }
+        });
+    }
+
+    /// mpl Artist.remove——移除标注（elements.remove(index)——后续句柄索引
+    /// 漂移——TextHandle 同约束记录；本句柄 remove 后失效（parent.take——
+    /// 防陈旧索引误改他元素）。
+    fn remove(&mut self, py: Python<'_>) {
+        let parent = self.parent.take();
+        if let Some(parent) = parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if self.index < ax.elements.len() {
+                ax.elements.remove(self.index);
+            }
+        }
+    }
+}
+
 /// mpl Colorbar 句柄（第七批，2026-12-06）：引用父 Axes 的颜色条配置
 /// （ColorbarSpec——每 Axes 单一 colorbar 故无需索引，比 BarHandle 族
 /// 更简）——mpl Figure.colorbar/plt.colorbar 返回 Colorbar 艺术家对象
@@ -4569,6 +4798,7 @@ impl Axes {
     #[allow(clippy::too_many_arguments)]
     pub fn annotate(
         &mut self,
+        py: Python<'_>,
         text: &str,
         xy: (f64, f64),
         xytext: Option<(f64, f64)>,
@@ -4579,7 +4809,7 @@ impl Axes {
         textcoords: Option<&str>,
         ha: &str,
         family: Option<String>,
-    ) {
+    ) -> AnnotationHandle {
         // 仅当 arrowprops 非 None 且提供了 xytext 时才绘制箭头（matplotlib 语义）。
         let arrow = match (&arrowprops, xytext) {
             (Some(props), Some(_)) => parse_arrowprops(props, color, fontsize),
@@ -4598,7 +4828,15 @@ impl Axes {
             textcoords,
             ha: ha.to_string(),
             family,
+            visible: true,
         });
+        // 第八批：返回 AnnotationHandle（mpl ax.annotate 返回 Annotation——
+        // 句柄 cla/remove 后失效；index 用真实 vec 索引（elements.len()-1
+        // ——Text 先例——annotate 不增 element_count）。
+        AnnotationHandle {
+            parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+            index: self.elements.len() - 1,
+        }
     }
 
     #[doc = "散点图 (支持每个点独立颜色和大小, Rust 层批量实现)\n\n参数:\n    x: x 坐标列表\n    y: y 坐标列表\n    s: 每个点的大小 (列表), 或 None 用默认\n    c: 每个点的颜色 (颜色字符串列表), 或数值列表配合 cmap 经 colormap 上色, 或 None 用默认\n    marker: 标记形状 ('o', 's', '^', 'D', '*', 'x', '+', 'v', '<', '>')\n    label: 图例标签\n    alpha: 透明度 (0.0-1.0)\n    cmap/vmin/vmax: 当 c 为数值列表时, 用该 colormap 与归一化范围直接求逐点 RGB"]
