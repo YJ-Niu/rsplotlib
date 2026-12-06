@@ -53,6 +53,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_bar_errorbar_params.py` | bar/barh/errorbar 扩参 + 句柄回归（第四批：bottom/left 广播+bounds 参与/edgecolor/linewidth 描边字节/set_color 族往返+Rectangle 语义/get_edgecolor 回退/visible 跳过/cla 失效/errorbar ecolor 族/模块级句柄返回） |
 | `test_pie_params.py` | pie 扩参 + 三元组句柄回归（第五批：radius/center/counterclock/pctdistance/labeldistance bounds+字节/autopct callable 直通+预计算/启发式值/三元组结构/WedgeHandle 颜色·visible·explode/PieTextHandle 往返/cla 失效/bar-after-pie 索引漂移回归/模块级三元组返回） |
 | `test_boxplot_params.py` | boxplot 扩参 + dict 句柄回归（第六批：positions/widths/whis/showfliers 字节+bounds/vert=False 水平 swap/默认零变化守卫/dict 键与长度/BoxPlotHandle 颜色·线宽·visible 往返/medians NotImplementedError/cla 失效/bar-after-boxplot 索引漂移回归/模块级 dict 返回） |
+| `test_colorbar_handle.py` | colorbar 句柄对象化回归（第七批：plt.colorbar/enable_colorbar(_ex) 句柄返回/label·ticks 往返+字节/默认 None 语义/set_ticks labels TypeError/remove 失效+读 None/kwargs 流/共享 spec/单一 colorbar 语义/全链路 smoke） |
 
 ## 约定
 

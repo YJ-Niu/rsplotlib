@@ -3287,7 +3287,7 @@ def _apply_colorbar(target, kwargs):
     extend = kwargs.get('extend')
     label = kwargs.get('label')
 
-    ex(
+    return ex(
         location=str(location) if location is not None else None,
         orientation=str(orientation) if orientation is not None else None,
         shrink=_f(kwargs.get('shrink')),
@@ -3299,7 +3299,6 @@ def _apply_colorbar(target, kwargs):
         ticks=ticks_list,
         format=fmt if isinstance(fmt, str) else None,
     )
-    return None
 
 
 def colorbar(mappable=None, cax=None, ax=None, **kwargs):
@@ -3309,14 +3308,20 @@ def colorbar(mappable=None, cax=None, ax=None, **kwargs):
     contourf）记录的 (cmap, vmin, vmax) 信息渲染。若此前没有可映射绘制，则按
     viridis / [0,1] 兜底。支持 location/orientation/shrink/aspect/pad/fraction/
     label/extend/ticks/format 等参数（见 `_apply_colorbar`）。
+
+    Returns:
+        ColorbarHandle（mpl 返回 Colorbar 对象——第七批修复：此前恒返 None
+        丢弃句柄）：set_label/get_label、set_ticks/get_ticks、remove（移除
+        颜色条）可链式；get_ticks 子集 = 仅显式设置的 ticks（自动刻度渲染
+        期计算 → None）。cax 仍忽略（colorbar 无独立轴模型——记录）；format
+        不接受 Formatter 实例/callable（仅格式串——记录，后续批）。
     """
     target = ax
     if target is None and mappable is not None:
         target = getattr(mappable, 'axes', None)
     if target is None:
         target = _get_axes()
-    _apply_colorbar(target, kwargs)
-    return None
+    return _apply_colorbar(target, kwargs)
 
 
 def _cmap_name(cmap):
