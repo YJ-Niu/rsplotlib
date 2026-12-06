@@ -2957,17 +2957,30 @@ where
                     .draw_series(LineSeries::new(points, style))
                     .map_err(|e| PyRuntimeError::new_err(format!("Step draw: {}", e)))?;
             }
-            PlotElement::BoxPlot { data, labels, .. } => {
-                let box_width = 0.6;
+            PlotElement::BoxPlot {
+                data,
+                labels,
+                vert,
+                positions,
+                widths,
+                whis,
+                show_fliers,
+                box_colors,
+                box_linewidths,
+                box_visible,
+                median_colors,
+            } => {
                 for (i, series) in data.iter().enumerate() {
                     if series.is_empty() {
                         continue;
                     }
+                    // Batch 6: box group visibility (mpl showbox semantics —
+                    // whiskers/caps/median/fliers are independent artists and
+                    // are still drawn).
+                    let box_vis = box_visible.get(i).copied().unwrap_or(true);
                     let mut sorted = series.clone();
                     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                     let n = sorted.len();
-                    let min_val = sorted[0];
-                    let max_val = sorted[n - 1];
                     let q1 = if n % 2 == 0 {
                         let mid = n / 2;
                         median(&sorted[0..mid])
@@ -2982,67 +2995,134 @@ where
                     };
                     let med = median(&sorted);
                     let iqr = q3 - q1;
-                    let lower_whisker = (min_val).max(q1 - 1.5 * iqr);
-                    let upper_whisker = (max_val).min(q3 + 1.5 * iqr);
-                    let tq1 = ty(q1);
-                    let tq3 = ty(q3);
-                    let tmed = ty(med);
-                    let tlower = ty(lower_whisker);
-                    let tupper = ty(upper_whisker);
-                    if !tq1.is_finite()
-                        || !tq3.is_finite()
-                        || !tmed.is_finite()
-                        || !tlower.is_finite()
-                        || !tupper.is_finite()
+                    // Batch 6 whisker semantics fix: farthest data point within
+                    // fence (mpl — previously clamped min/max could place the
+                    // whisker at a position with no data); fence = Q ± whis×IQR.
+                    let fence_lo = q1 - whis * iqr;
+                    let fence_hi = q3 + whis * iqr;
+                    let lower_whisker = sorted
+                        .iter()
+                        .copied()
+                        .find(|&v| v >= fence_lo)
+                        .unwrap_or(fence_lo);
+                    let upper_whisker = sorted
+                        .iter()
+                        .rev()
+                        .copied()
+                        .find(|&v| v <= fence_hi)
+                        .unwrap_or(fence_hi);
+                    // fliers: data points outside the fence (mpl showfliers —
+                    // default true; previously completely missing).
+                    let fliers: Vec<f64> = if *show_fliers {
+                        sorted
+                            .iter()
+                            .copied()
+                            .filter(|&v| v < fence_lo || v > fence_hi)
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    // Batch 6: positions/widths + horizontal (vert=false —
+                    // hist swap precedent: value axis→x, position axis→y;
+                    // previously vert was swallowed by `..` and always vertical
+                    // (silent deviation fix)).
+                    let pos = positions.get(i).copied().unwrap_or(1.0);
+                    let bw = widths.get(i).copied().unwrap_or(0.6);
+                    let is_vert = *vert;
+                    let va1 = if is_vert { ty(q1) } else { tx(q1) };
+                    let va3 = if is_vert { ty(q3) } else { tx(q3) };
+                    let vamed = if is_vert { ty(med) } else { tx(med) };
+                    let valow = if is_vert {
+                        ty(lower_whisker)
+                    } else {
+                        tx(lower_whisker)
+                    };
+                    let vahi = if is_vert {
+                        ty(upper_whisker)
+                    } else {
+                        tx(upper_whisker)
+                    };
+                    if !va1.is_finite()
+                        || !va3.is_finite()
+                        || !vamed.is_finite()
+                        || !valow.is_finite()
+                        || !vahi.is_finite()
                     {
                         continue;
                     }
-                    let cx = (i + 1) as f64;
-                    let col = to_plotters_color(default_color(i));
-                    let fill_style: ShapeStyle = col.mix(0.3).filled();
-                    let line_style: ShapeStyle = col.stroke_width(2);
+                    // Point construction: vertical = (position raw, value ty);
+                    // horizontal = (value tx, position raw) — position raw is
+                    // consistent with the status quo.
+                    let pt =
+                        |vt: f64, p: f64| -> (f64, f64) { if is_vert { (p, vt) } else { (vt, p) } };
+                    // Per-box color (empty string = default_color(i) cycle —
+                    // consistent with the status quo).
+                    let col = match box_colors.get(i) {
+                        Some(s) if !s.is_empty() => parse_color(s, i).unwrap_or(default_color(i)),
+                        _ => default_color(i),
+                    };
+                    let rgb = to_plotters_color(col);
+                    let fill_style: ShapeStyle = rgb.mix(0.3).filled();
+                    // u32 cast (batch 4 lesson — stroke_width takes u32).
+                    let lw_px = (box_linewidths.get(i).copied().unwrap_or(2.0))
+                        .round()
+                        .max(1.0) as u32;
+                    let line_style: ShapeStyle = rgb.stroke_width(lw_px);
+                    // Median color (empty = follows box color).
+                    let med_col = match median_colors.get(i) {
+                        Some(s) if !s.is_empty() => parse_color(s, i).unwrap_or(default_color(i)),
+                        _ => col,
+                    };
+                    let med_rgb = to_plotters_color(med_col);
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![(cx, tlower), (cx, tupper)],
+                            vec![pt(valow, pos), pt(vahi, pos)],
                             line_style,
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot whisker: {}", e)))?;
-                    chart
-                        .draw_series(std::iter::once(Rectangle::new(
-                            [(cx - box_width / 2.0, tq1), (cx + box_width / 2.0, tq3)],
-                            fill_style,
-                        )))
-                        .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot box: {}", e)))?;
-                    chart
-                        .draw_series(std::iter::once(Rectangle::new(
-                            [(cx - box_width / 2.0, tq1), (cx + box_width / 2.0, tq3)],
-                            line_style,
-                        )))
-                        .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot border: {}", e)))?;
+                    if box_vis {
+                        chart
+                            .draw_series(std::iter::once(Rectangle::new(
+                                [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
+                                fill_style,
+                            )))
+                            .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot box: {}", e)))?;
+                        chart
+                            .draw_series(std::iter::once(Rectangle::new(
+                                [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
+                                line_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("BoxPlot border: {}", e))
+                            })?;
+                    }
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![(cx - box_width / 2.0, tmed), (cx + box_width / 2.0, tmed)],
-                            col.stroke_width(2).filled(),
+                            vec![pt(vamed, pos - bw / 2.0), pt(vamed, pos + bw / 2.0)],
+                            med_rgb.stroke_width(2).filled(),
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot median: {}", e)))?;
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![
-                                (cx - box_width / 4.0, tlower),
-                                (cx + box_width / 4.0, tlower),
-                            ],
+                            vec![pt(valow, pos - bw / 4.0), pt(valow, pos + bw / 4.0)],
                             line_style,
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot cap: {}", e)))?;
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![
-                                (cx - box_width / 4.0, tupper),
-                                (cx + box_width / 4.0, tupper),
-                            ],
+                            vec![pt(vahi, pos - bw / 4.0), pt(vahi, pos + bw / 4.0)],
                             line_style,
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot cap: {}", e)))?;
+                    // fliers ('o' marker — box cycle color — size 3.0 (errorbar
+                    // precedent; mpl flier size details are a subset deviation, recorded).
+                    for &fv in &fliers {
+                        let ft = if is_vert { ty(fv) } else { tx(fv) };
+                        let (fx, fy) = pt(ft, pos);
+                        draw_marker(chart, "o", fx, fy, 3.0, rgb, rgb, 1.0, 0.0).map_err(|e| {
+                            PyRuntimeError::new_err(format!("BoxPlot flier: {}", e))
+                        })?;
+                    }
                     if let Some(lbls) = labels
                         && let Some(l) = lbls.get(i)
                     {
@@ -3053,10 +3133,11 @@ where
                         ))
                         .color(&BLACK)
                         .pos(Pos::new(HPos::Center, VPos::Center));
+                        let (lx, ly) = if is_vert { (pos, -0.3) } else { (-0.3, pos) };
                         chart
                             .draw_series(std::iter::once(plotters::element::Text::new(
                                 l.to_string(),
-                                (cx, -0.3),
+                                (lx, ly),
                                 box_label_style,
                             )))
                             .map_err(|e| {

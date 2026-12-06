@@ -622,15 +622,35 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::BoxPlot { data, .. } => {
+            PlotElement::BoxPlot {
+                data,
+                vert,
+                positions,
+                widths,
+                ..
+            } => {
+                // 第六批：horizontal（vert=false）——值轴→x、位置轴→y（此前
+                // vert 被 `..` 吞掉恒竖直）；positions/widths 覆盖参与（默认
+                // 1..n/0.6 → 并集与现状一致——零视觉变化）。
+                let is_vert = *vert;
                 for series in data {
                     for &v in series {
-                        let tv = ty(v);
-                        if tv > f64::NEG_INFINITY && tv < y_min {
-                            y_min = tv;
-                        }
-                        if tv > y_max {
-                            y_max = tv;
+                        if is_vert {
+                            let tv = ty(v);
+                            if tv > f64::NEG_INFINITY && tv < y_min {
+                                y_min = tv;
+                            }
+                            if tv > y_max {
+                                y_max = tv;
+                            }
+                        } else {
+                            let tv = tx(v);
+                            if tv > f64::NEG_INFINITY && tv < x_min {
+                                x_min = tv;
+                            }
+                            if tv > x_max {
+                                x_max = tv;
+                            }
                         }
                     }
                 }
@@ -641,8 +661,37 @@ pub fn compute_bounds(
                     x_min = 0.0;
                 }
                 let n = data.len() as f64;
-                if n > x_max {
-                    x_max = n + 1.0;
+                if is_vert {
+                    // 竖直：位置轴 = x——现状 [0, n+1] 并集保持 + positions
+                    // 覆盖（min 侧 `<` / max 侧 `>`——第五批方向教训）。
+                    if n > x_max {
+                        x_max = n + 1.0;
+                    }
+                    for i in 0..data.len() {
+                        let pos = positions.get(i).copied().unwrap_or(1.0);
+                        let half_w = widths.get(i).copied().unwrap_or(0.6) / 2.0;
+                        if pos + half_w > x_max {
+                            x_max = pos + half_w;
+                        }
+                        if pos - half_w < x_min {
+                            x_min = pos - half_w;
+                        }
+                    }
+                } else {
+                    // 水平：位置轴 = y——与竖直同构，轴互换。
+                    if n > y_max {
+                        y_max = n + 1.0;
+                    }
+                    for i in 0..data.len() {
+                        let pos = positions.get(i).copied().unwrap_or(1.0);
+                        let half_w = widths.get(i).copied().unwrap_or(0.6) / 2.0;
+                        if pos + half_w > y_max {
+                            y_max = pos + half_w;
+                        }
+                        if pos - half_w < y_min {
+                            y_min = pos - half_w;
+                        }
+                    }
                 }
             }
             PlotElement::Annotate {
