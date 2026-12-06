@@ -187,6 +187,10 @@ pub enum PlotElement {
         /// （axhline 参考线语义）；Some = 从 x_min 到 x_max 的线段
         x_min: Option<f64>,
         x_max: Option<f64>,
+        /// 第十批：axes fraction 跨距（mpl axhline xmin/xmax——
+        /// get_yaxis_transform 语义——渲染期 against bounds 解析）；
+        /// None = 数据端点/全幅（上两态）。
+        x_frac: Option<(f64, f64)>,
     },
     VLine {
         x: f64,
@@ -198,6 +202,9 @@ pub enum PlotElement {
         /// （axvline 参考线语义）；Some = 从 y_min 到 y_max 的线段
         y_min: Option<f64>,
         y_max: Option<f64>,
+        /// 第十批：axes fraction 跨距（mpl axvline ymin/ymax——渲染期
+        /// against bounds 解析）；None = 数据端点/全幅（上两态）。
+        y_frac: Option<(f64, f64)>,
     },
     Pie {
         x: Vec<f64>,

@@ -2224,6 +2224,9 @@ pub struct Axes {
     pub title_family: Option<String>,
     pub title_loc: String,
     pub title_pad: f64,
+    /// 第十批：标题 y 位置（mpl set_title y——axes fraction——默认 1.0 =
+    /// 轴顶；None = y_max 现状）。
+    pub title_y: Option<f64>,
     pub xlim: Option<(f64, f64)>,
     pub ylim: Option<(f64, f64)>,
     pub grid_visible: bool,
@@ -2356,6 +2359,7 @@ impl Clone for Axes {
             title_family: self.title_family.clone(),
             title_loc: self.title_loc.clone(),
             title_pad: self.title_pad,
+            title_y: self.title_y,
             xlim: self.xlim,
             ylim: self.ylim,
             grid_visible: self.grid_visible,
@@ -2570,6 +2574,7 @@ impl Axes {
             title_family: None,
             title_loc: "center".to_string(),
             title_pad: 5.0,
+            title_y: None,
             xlim: None,
             ylim: None,
             // P0-7：axes.grid 种子（默认 False）
@@ -3643,7 +3648,14 @@ impl Axes {
         }
     }
 
-    #[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, pad=None))]
+    /// mpl Axes.set_title（第十批扩参 2026-12-06）：fontdict（dict 键提取
+    /// fontsize/color/family——fontweight/fontstyle 忽略（字体基础设施限制
+    /// ——P0-3 同记录）；update 次序从 mpl（default < fontdict < kwargs——
+    /// 平铺参数 ≈ kwargs 优先级最高 → fontdict 块先、平铺块后）+ y（axes
+    /// fraction——mpl 默认 1.0 = 轴顶；None = title_y None → draw_title
+    /// 用 y_max 现状）。返回仍 ()——mpl 返回 Text——title 无元素模型不能
+    /// 返 TextHandle（记录）。
+    #[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, pad=None, fontdict=None, y=None))]
     pub fn set_title(
         &mut self,
         py: Python<'_>,
@@ -3653,20 +3665,62 @@ impl Axes {
         family: Option<String>,
         loc: Option<String>,
         pad: Option<f64>,
+        fontdict: Option<Bound<'_, PyAny>>,
+        y: Option<f64>,
     ) {
         self.title = text;
+        // 第十批：fontdict（先于平铺参数——mpl update 次序：fontdict <
+        // kwargs——平铺 None 时 fontdict 值保留）。
+        if let Some(fd) = &fontdict
+            && let Ok(fd_dict) = fd.cast::<PyDict>()
+        {
+            if let Some(fs) = fd_dict
+                .get_item("fontsize")
+                .ok()
+                .flatten()
+                .and_then(|v| v.extract::<f64>().ok())
+            {
+                self.title_fontsize = fs;
+            }
+            if let Some(c) = fd_dict
+                .get_item("color")
+                .ok()
+                .flatten()
+                .and_then(|v| v.extract::<String>().ok())
+            {
+                self.title_color = parse_color(&c, 0).unwrap_or(RgbColor(0, 0, 0));
+            }
+            if let Some(f) = fd_dict
+                .get_item("family")
+                .ok()
+                .flatten()
+                .and_then(|v| v.extract::<String>().ok())
+            {
+                self.title_family = resolve_and_register_family(py, Some(f));
+            }
+        }
         if let Some(fs) = fontsize {
             self.title_fontsize = fs;
         }
         if let Some(c) = color {
             self.title_color = parse_color(&c, 0).unwrap_or(RgbColor(0, 0, 0));
         }
-        self.title_family = resolve_and_register_family(py, family);
+        // 第十批修复：family 改 if-let（此前无条件赋值——family=None 会
+        // 清除 fontdict/默认族——mpl 语义：未给定不触碰；平铺优先级与此
+        // 一致）。
+        if let Some(f) = family {
+            self.title_family = resolve_and_register_family(py, Some(f));
+        }
         if let Some(l) = loc {
             self.title_loc = l;
         }
         if let Some(p) = pad {
             self.title_pad = p;
+        }
+        // 第十批：y（axes fraction——mpl y 默认 1.0 = 轴顶；_autotitlepos
+        // 抑制机制无对应——忽略记录）。
+        if let Some(yv) = y {
+            self.title_y = Some(yv);
         }
     }
 
@@ -3877,7 +3931,13 @@ impl Axes {
         }
     }
 
-    #[pyo3(signature = (visible=None, c=None, ls=None, lw=None, axis=None))]
+    /// mpl Axes.grid（第十批扩参 2026-12-06）：which（mpl grid@_base.py:
+    /// 3405 默认 'major'——'minor'/'both' → 启用 minor 网格（镜像
+    /// minorticks_on——mesh per-axis 派生 axes_mesh:213/225 双向开启）；
+    /// None/'major' → 不触碰 minor 状态（零变化默认）；major 抑制/minor
+    /// 样式字段（minor_grid_color 等独立）未接线——子集记录；无效值静默
+    /// 忽略（宽松——记录）。
+    #[pyo3(signature = (visible=None, c=None, ls=None, lw=None, axis=None, which=None))]
     pub fn grid(
         &mut self,
         visible: Option<bool>,
@@ -3885,6 +3945,7 @@ impl Axes {
         ls: Option<String>,
         lw: Option<f64>,
         axis: Option<String>,
+        which: Option<String>,
     ) {
         self.grid_visible = visible.unwrap_or(true);
         if let Some(a) = axis {
@@ -3894,6 +3955,14 @@ impl Axes {
             self.grid_color = c;
             self.grid_linewidth = lw;
             self.grid_linestyle = ls;
+        }
+        // 第十批：which——'minor'/'both' → minor 网格启用（镜像
+        // minorticks_on 的 minor_grid_visible 设置——mesh 派生双向开启）。
+        if let Some(w) = which {
+            let wl = w.to_ascii_lowercase();
+            if wl == "minor" || wl == "both" {
+                self.minor_grid_visible = true;
+            }
         }
     }
 
@@ -4171,56 +4240,80 @@ impl Axes {
         });
     }
 
-    #[doc = "绘制水平参考线\n\n参数:\n    y: y 坐标\n    color: 颜色 (可选)\n    linestyle: 线型 ('-', '--', ':', '-.', 可选)\n    linewidth: 线宽 (可选)"]
-    #[pyo3(signature = (y=None, color=None, linestyle=None, linewidth=None))]
+    /// mpl Axes.axhline（第十批扩参 2026-12-06）：xmin/xmax = axes fraction
+    /// 跨距（mpl axhline@749——get_yaxis_transform(which='grid') 语义——
+    /// x 取 axes 分数、y 取数据；任一给定 → x_frac（缺省补 0.0/1.0——mpl
+    /// 默认），渲染期 against bounds 解析（draw-time——limits 未定亦正确）；
+    /// 两 None → 全幅参考线（现状零变化）。bounds 不变（fraction 与全幅
+    /// 同语义——不参与 x 范围）。
+    #[pyo3(signature = (y=None, color=None, linestyle=None, linewidth=None, xmin=None, xmax=None))]
     pub fn axhline(
         &mut self,
         y: Option<f64>,
         color: Option<String>,
         linestyle: Option<String>,
         linewidth: Option<f64>,
+        xmin: Option<f64>,
+        xmax: Option<f64>,
     ) {
         let idx = self.element_count;
         self.element_count += 1;
+        // 第十批：xmin/xmax axes fraction（任一给定 → x_frac——mpl 默认
+        // 0.0/1.0 补齐；两 None → None = 全幅）。
+        let x_frac = if xmin.is_some() || xmax.is_some() {
+            Some((xmin.unwrap_or(0.0), xmax.unwrap_or(1.0)))
+        } else {
+            None
+        };
         self.elements.push(PlotElement::HLine {
             y: y.unwrap_or(0.0),
             color: color.unwrap_or_default(),
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
             linewidth: linewidth.unwrap_or(1.0),
             color_idx: idx,
-            // axhline 保持全幅参考线语义（mpl axhline 的 axes-fraction
-            // 参数 xmin/xmax/ymin/ymax 尚未接线——见 API_GAP_ANALYSIS 2.2）
             x_min: None,
             x_max: None,
+            x_frac,
         });
     }
 
-    #[doc = "绘制垂直参考线\n\n参数:\n    x: x 坐标\n    color: 颜色 (可选)\n    linestyle: 线型 (可选)\n    linewidth: 线宽 (可选)"]
-    #[pyo3(signature = (x=None, color=None, linestyle=None, linewidth=None))]
+    /// mpl Axes.axvline（第十批扩参 2026-12-06）：ymin/ymax = axes fraction
+    /// 跨距（同 axhline 对称——get_xaxis_transform 语义——y 取 axes 分数、
+    /// x 取数据）。
+    #[pyo3(signature = (x=None, color=None, linestyle=None, linewidth=None, ymin=None, ymax=None))]
     pub fn axvline(
         &mut self,
         x: Option<f64>,
         color: Option<String>,
         linestyle: Option<String>,
         linewidth: Option<f64>,
+        ymin: Option<f64>,
+        ymax: Option<f64>,
     ) {
         let idx = self.element_count;
         self.element_count += 1;
+        // 第十批：ymin/ymax axes fraction（同 axhline 对称）。
+        let y_frac = if ymin.is_some() || ymax.is_some() {
+            Some((ymin.unwrap_or(0.0), ymax.unwrap_or(1.0)))
+        } else {
+            None
+        };
         self.elements.push(PlotElement::VLine {
             x: x.unwrap_or(0.0),
             color: color.unwrap_or_default(),
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
             linewidth: linewidth.unwrap_or(1.0),
             color_idx: idx,
-            // axvline 保持全幅参考线语义（同 axhline 注记）
             y_min: None,
             y_max: None,
+            y_frac,
         });
     }
 
     /// 在指定 y 位置绘制多条水平线段（mpl Axes.hlines 语义：每个 y 一条
     /// 从 xmin 到 xmax 的线段，数据坐标；标量或序列广播）。未提供端点 →
-    /// mpl 经典默认 0.0/1.0。axhline 仍为全幅参考线（None 端点）。
+    /// mpl 经典默认 0.0/1.0。axhline 支持 axes-fraction xmin/xmax（第十批
+    /// ——x_frac 字段；hlines 自身端点仍数据坐标）。
     #[pyo3(signature = (y, xmin=None, xmax=None, color=None, linestyle=None, linewidth=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn hlines(
@@ -4251,6 +4344,7 @@ impl Axes {
                 color_idx: idx,
                 x_min: Some(x0s[i]),
                 x_max: Some(x1s[i]),
+                x_frac: None,
             });
         }
         let _ = py;
@@ -4259,7 +4353,8 @@ impl Axes {
 
     /// 在指定 x 位置绘制多条垂直线段（mpl Axes.vlines 语义：每个 x 一条
     /// 从 ymin 到 ymax 的线段，数据坐标；标量或序列广播）。未提供端点 →
-    /// mpl 经典默认 0.0/1.0。axvline 仍为全幅参考线（None 端点）。
+    /// mpl 经典默认 0.0/1.0。axvline 支持 axes-fraction ymin/ymax（第十批
+    /// ——y_frac 字段；vlines 自身端点仍数据坐标）。
     #[pyo3(signature = (x, ymin=None, ymax=None, color=None, linestyle=None, linewidth=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn vlines(
@@ -4290,6 +4385,7 @@ impl Axes {
                 color_idx: idx,
                 y_min: Some(y0s[i]),
                 y_max: Some(y1s[i]),
+                y_frac: None,
             });
         }
         let _ = py;
@@ -6782,6 +6878,7 @@ impl Axes {
             x_max,
             y_min,
             y_max,
+            self.title_y,
         )?;
         Ok(())
     }

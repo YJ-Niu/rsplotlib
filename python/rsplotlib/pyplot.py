@@ -1949,8 +1949,10 @@ def axhline(y=0, **kwargs):
         color: 线颜色
         linestyle: 线型 ('-', '--', ':', '-.')
         linewidth: 线宽
+        xmin/xmax: axes fraction 跨距 (第十批——mpl axhline 语义; None = 全幅)
     """
-    return _rsplotlib.axhline(y, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'))
+    return _rsplotlib.axhline(y, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'),
+                               kwargs.get('xmin'), kwargs.get('xmax'))
 
 
 def axvline(x=0, **kwargs):
@@ -1961,8 +1963,10 @@ def axvline(x=0, **kwargs):
         color: 线颜色
         linestyle: 线型
         linewidth: 线宽
+        ymin/ymax: axes fraction 跨距 (第十批——同 axhline 对称)
     """
-    return _rsplotlib.axvline(x, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'))
+    return _rsplotlib.axvline(x, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'),
+                               kwargs.get('ymin'), kwargs.get('ymax'))
 
 
 def axhspan(ymin=None, ymax=None, **kwargs):
@@ -2229,6 +2233,7 @@ def title(label, fontdict=None, loc=None, **kwargs):
 
     loc: 标题水平位置，可选 'left'、'center'、'right'，默认 'center'。
     pad: 标题与数据区顶部的间距（points，默认 5.0）。
+    y: 标题 y 位置（axes fraction——第十批；默认 None = 轴顶现状）。
 
     用法:
         plt.title("标题")
@@ -2244,7 +2249,13 @@ def title(label, fontdict=None, loc=None, **kwargs):
         pad = None if pad is None else float(pad)
     except (TypeError, ValueError):
         pad = None
-    return _rsplotlib.title(_render_mathtext(label), color, size, family, loc, pad)
+    # 第十批：y 转发（mpl plt.title y——axes fraction——此前 kwargs 静默吞）。
+    y = kwargs.get('y')
+    try:
+        y = None if y is None else float(y)
+    except (TypeError, ValueError):
+        y = None
+    return _rsplotlib.title(_render_mathtext(label), color, size, family, loc, pad, y)
 
 
 def suptitle(t, pad=5.0, **kwargs):
@@ -2275,7 +2286,10 @@ def grid(visible=True, **kwargs):
     ls = kwargs.get('linestyle') or kwargs.get('ls')
     lw = kwargs.get('linewidth') or kwargs.get('lw')
     axis = kwargs.get('axis')
-    return _rsplotlib.grid(visible, c, ls, lw, axis)
+    # 第十批：which（'major' 默认 / 'minor' / 'both'——minor/both → minor
+    # 网格启用）。
+    which = kwargs.get('which')
+    return _rsplotlib.grid(visible, c, ls, lw, axis, which)
 
 
 _LOC_MAP = {

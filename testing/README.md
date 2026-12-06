@@ -56,6 +56,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_colorbar_handle.py` | colorbar 句柄对象化回归（第七批：plt.colorbar/enable_colorbar(_ex) 句柄返回/label·ticks 往返+字节/默认 None 语义/set_ticks labels TypeError/remove 失效+读 None/kwargs 流/共享 spec/单一 colorbar 语义/全链路 smoke） |
 | `test_annotation_handle.py` | Annotation 句柄对象化回归（第八批：ax/plt 双路径句柄返回/Text 族往返+字节/position·xy 语义/visible 渲染跳过/remove 失效/cla 失效/patch kwargs 流/mathtext/arrow smoke） |
 | `test_linecollection_batch.py` | LineCollection Rust 批量入口回归（第九批：返回 collection 契约/样式通道字节差异/colors 三形态+恒黑 bug 修复/广播 ValueError/静默吞修复 malformed→TypeError/短段跳过/bounds 参与/大批量 smoke/PathCollection 丢弃） |
+| `test_quickwin_pack.py` | 快速收益包回归（第十批：axhline/axvline axes-fraction 字节+bounds 不变+单端默认补齐/hlines 数据端点回归/set_title fontdict·y 字节+y=1.0≡默认零变化守卫+family 修复 smoke+plt.title y 直通/grid which minor≠major≡默认+minorticks_on 接线一致+无效值忽略/模块层） |
 
 ## 约定
 

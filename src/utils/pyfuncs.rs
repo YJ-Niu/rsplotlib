@@ -166,7 +166,7 @@ pub fn ylabel(
 }
 
 #[pyfunction]
-#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, pad=None))]
+#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, pad=None, y=None))]
 pub fn title(
     py: Python,
     text: String,
@@ -175,15 +175,29 @@ pub fn title(
     family: Option<String>,
     loc: Option<String>,
     pad: Option<f64>,
+    y: Option<f64>,
 ) -> PyResult<()> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
-    Axes::set_title(&mut ax_ref, py, text, color, fontsize, family, loc, pad);
+    // 第十批：y 直通（mpl plt.title y——axes fraction；fontdict 在 pyplot
+    // 层已平铺——此处 None）。
+    Axes::set_title(
+        &mut ax_ref,
+        py,
+        text,
+        color,
+        fontsize,
+        family,
+        loc,
+        pad,
+        None,
+        y,
+    );
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (visible=None, c=None, ls=None, lw=None, axis=None))]
+#[pyo3(signature = (visible=None, c=None, ls=None, lw=None, axis=None, which=None))]
 pub fn grid(
     py: Python,
     visible: Option<bool>,
@@ -191,10 +205,11 @@ pub fn grid(
     ls: Option<String>,
     lw: Option<f64>,
     axis: Option<String>,
+    which: Option<String>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .grid(visible, c, ls, lw, axis);
+        .grid(visible, c, ls, lw, axis, which);
     Ok(())
 }
 
@@ -897,32 +912,36 @@ pub fn text(
 }
 
 #[pyfunction]
-#[pyo3(signature = (y, color=None, linestyle=None, linewidth=None))]
+#[pyo3(signature = (y, color=None, linestyle=None, linewidth=None, xmin=None, xmax=None))]
 pub fn axhline(
     py: Python,
     y: Option<f64>,
     color: Option<String>,
     linestyle: Option<String>,
     linewidth: Option<f64>,
+    xmin: Option<f64>,
+    xmax: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .axhline(y, color, linestyle, linewidth);
+        .axhline(y, color, linestyle, linewidth, xmin, xmax);
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, color=None, linestyle=None, linewidth=None))]
+#[pyo3(signature = (x, color=None, linestyle=None, linewidth=None, ymin=None, ymax=None))]
 pub fn axvline(
     py: Python,
     x: Option<f64>,
     color: Option<String>,
     linestyle: Option<String>,
     linewidth: Option<f64>,
+    ymin: Option<f64>,
+    ymax: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .axvline(x, color, linestyle, linewidth);
+        .axvline(x, color, linestyle, linewidth, ymin, ymax);
     Ok(())
 }
 
