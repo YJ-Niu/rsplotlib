@@ -4738,7 +4738,7 @@ impl Axes {
     /// capthick（端帽线宽——None 随 elinewidth）。barsabove/lolims/errorevery/
     /// elinestyle 未接线（子集记录）。返回 None（mpl 返回 errorbar 容器——
     /// 子集记录）。
-    #[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="o", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
+    #[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn errorbar(
         &mut self,
@@ -4952,7 +4952,7 @@ impl Axes {
     }
 
     #[doc = "添加带箭头的文本标注 (由 Rust 层实现)\n\n参数:\n    text: 标注文本\n    xy: 被标注点的坐标 (x, y)\n    xytext: 文本放置位置, 若提供且 arrowprops 非 None 则绘制箭头到 xy\n    fontsize: 字体大小 (默认 12.0)\n    color: 文本颜色\n    arrowprops: 箭头属性字典 (None 表示不画箭头; 空 dict 表示简单箭头)\n    xycoords: xy 的坐标系 ('data' / 'axes fraction' / 'yaxis_transform' / 'xaxis_transform')\n    textcoords: xytext 的坐标系 ('data' / 'offset points' / ...); None 时与 xycoords 一致\n    ha: 水平对齐 ('left' / 'center' / 'right')\n    family: 字体族"]
-    #[pyo3(signature = (text, xy, xytext=None, fontsize=12.0, color="black", arrowprops=None, xycoords="data", textcoords=None, ha="center", family=None))]
+    #[pyo3(signature = (text, xy, xytext=None, fontsize=None, color=None, arrowprops=None, xycoords="data", textcoords=None, ha="center", family=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn annotate(
         &mut self,
@@ -4960,17 +4960,29 @@ impl Axes {
         text: &str,
         xy: (f64, f64),
         xytext: Option<(f64, f64)>,
-        fontsize: f64,
-        color: &str,
+        fontsize: Option<f64>,
+        color: Option<String>,
         arrowprops: Option<Bound<'_, PyAny>>,
         xycoords: &str,
         textcoords: Option<&str>,
         ha: &str,
         family: Option<String>,
     ) -> AnnotationHandle {
+        // 第十五批：fontsize/color 默认 mpl 忠实——font.size/text.color
+        // 消费（text P0-7/D3 先例同款——显式 > override > mpl 默认）；旧
+        // 硬编码 12.0（死代码——patch 层恒传显式值）/"black"——annotate
+        // 默认字号（patch 放大 24.0）→ 10.0（离群修正——text 同款
+        // ——mpl=font.size——视觉变化记录）。
+        let fontsize = fontsize
+            .or_else(|| crate::utils::style::style_override_f64("font.size"))
+            .unwrap_or(10.0);
+        let color = color.unwrap_or_else(|| {
+            crate::utils::style::style_override_str("text.color")
+                .unwrap_or_else(|| "black".to_string())
+        });
         // 仅当 arrowprops 非 None 且提供了 xytext 时才绘制箭头（matplotlib 语义）。
         let arrow = match (&arrowprops, xytext) {
-            (Some(props), Some(_)) => parse_arrowprops(props, color, fontsize),
+            (Some(props), Some(_)) => parse_arrowprops(props, &color, fontsize),
             _ => None,
         };
         // matplotlib：textcoords 缺省时取 xycoords 的坐标系。
@@ -5288,7 +5300,11 @@ impl Axes {
             slope,
             color: color.unwrap_or_default(),
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
-            linewidth: linewidth.unwrap_or(1.5),
+            // 第十五批：linewidth 回退 mpl 忠实——lines.linewidth 消费
+            // （fallback 1.5 = mpl 基础——零默认变化 + style 响应）。
+            linewidth: linewidth.unwrap_or_else(|| {
+                crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5)
+            }),
         });
         Ok(())
     }

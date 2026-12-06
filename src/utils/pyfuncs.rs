@@ -486,7 +486,7 @@ pub fn stackplot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="o", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
+#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn errorbar<'a>(
     py: Python<'a>,

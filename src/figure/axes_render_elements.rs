@@ -2534,9 +2534,70 @@ where
                 if let Some(((cx0, cy0), (cx1, cy1))) =
                     clip_infinite_line_to_rect((tx1, ty1), (tx2, ty2), (rx0, rx1, ry0, ry1))
                 {
-                    draw_single_line(chart, cx0, cy0, cx1, cy1, col, *linewidth, font_scale)?;
+                    // 第十五批：linestyle dash 接线（旧 `let _ = linestyle`
+                    // 显式丢弃——字段已存但渲染恒实线）——named 图案值与
+                    // Line 臂完全一致（同串同外观）+ "dashes=" 编码
+                    // （parse_dash_encoding 同文件）；直线单段切分
+                    // （compute_dash_segments 与 Line 同款）+ 逐段
+                    // draw_single_line——round 端帽微渗可接受（dash_capstyle
+                    // butt 语义——记录）；SVG 亦切分（直线单段相位一致——
+                    // 无需注入机制——记录）；"-"/未知 → 实线照旧（字节级
+                    // 守卫）。
+                    let (pw_d, ph_d) = {
+                        let dim = chart.plotting_area().dim_in_pixel();
+                        (dim.0 as f64, dim.1 as f64)
+                    };
+                    let xpp = if pw_d > 0.0 {
+                        (x_max - x_min) / pw_d
+                    } else {
+                        1.0
+                    };
+                    let ypp = if ph_d > 0.0 {
+                        (y_max - y_min) / ph_d
+                    } else {
+                        1.0
+                    };
+                    let ds = linewidth.max(0.1) * font_scale;
+                    let (dash_pat, dash_off): (Option<Vec<(f64, bool)>>, f64) =
+                        if let Some(rest) = linestyle.strip_prefix("dashes=") {
+                            match parse_dash_encoding(rest, ds) {
+                                Some((off, pat)) => (Some(pat), off),
+                                None => (None, 0.0),
+                            }
+                        } else {
+                            let p = match linestyle.as_str() {
+                                "--" => Some(vec![(3.7 * ds, true), (3.2 * ds, false)]),
+                                ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
+                                "-." => Some(vec![
+                                    (6.4 * ds, true),
+                                    (1.6 * ds, false),
+                                    (1.0 * ds, true),
+                                    (1.6 * ds, false),
+                                ]),
+                                _ => None,
+                            };
+                            (p, 0.0)
+                        };
+                    if let Some(pat) = &dash_pat {
+                        let dashes = compute_dash_segments(
+                            &[(cx0, cy0), (cx1, cy1)],
+                            pat,
+                            xpp,
+                            ypp,
+                            dash_off,
+                        );
+                        for d in &dashes {
+                            if d.len() >= 2 {
+                                draw_single_line(
+                                    chart, d[0].0, d[0].1, d[1].0, d[1].1, col, *linewidth,
+                                    font_scale,
+                                )?;
+                            }
+                        }
+                    } else {
+                        draw_single_line(chart, cx0, cy0, cx1, cy1, col, *linewidth, font_scale)?;
+                    }
                 }
-                let _ = linestyle;
             }
             PlotElement::Patch {
                 vertices,
@@ -2860,7 +2921,13 @@ where
                     ),
                     None => to_plotters_color(col),
                 };
-                let elw = elinewidth.unwrap_or(1.0);
+                // 第十五批：elinewidth/capthick 回退 mpl 忠实——None →
+                // lines.linewidth 消费（fallback 1.5 = mpl rcParams 基础值
+                // ——plot 约定 2793 同款；旧 1.0 硬编码为偏差——视觉变化=
+                // 偏差修正）；capthick 级联（unwrap_or(elw)）。
+                let elw = elinewidth.unwrap_or_else(|| {
+                    crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5)
+                });
                 let line_style: ShapeStyle = err_rgb.stroke_width((elw.round().max(1.0)) as u32);
                 let cap_style: ShapeStyle =
                     err_rgb.stroke_width((capthick.unwrap_or(elw).round().max(1.0)) as u32);
