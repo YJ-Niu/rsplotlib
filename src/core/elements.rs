@@ -327,6 +327,9 @@ pub enum PlotElement {
         ha: String,
         /// 字体族 (family / fontfamily)，None 表示用默认族。
         family: Option<String>,
+        /// 第八批：可见性（AnnotationHandle set_visible——false = 渲染跳过
+        /// 文本+箭头；bounds/legend 不受影响——Text P0-3 同款子集）。
+        visible: bool,
     },
     Stack {
         x: Vec<f64>,

@@ -3157,7 +3157,13 @@ where
                 textcoords,
                 ha,
                 family,
+                visible,
             } => {
+                // 第八批：visible=false = 渲染跳过文本+箭头（bounds/legend
+                // 不受影响——Text P0-3 同款子集）。
+                if !*visible {
+                    continue;
+                }
                 let col = parse_color(color, 0).unwrap_or(RgbColor(0, 0, 0));
                 let rgb = to_plotters_color(col);
 
