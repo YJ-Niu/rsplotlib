@@ -4232,6 +4232,27 @@ def _patch_axes():
                 colors_seq = [_to_color_string(c) for c in colors_raw]
             else:
                 colors_seq = [_to_color_string(colors_raw)]
+        # 第十六批：数组数据源——set_array 标量序列 → clim/数据 min-max
+        # 归一 → colormap 查色 → colors 通道（add-time 解析——标准 mpl
+        # 流程 = 创建→setters→add；post-add setters 仅写字段不重渲染
+        # ——子集记录）。归一 ScalarMappable.to_rgba 同款（lo/hi/rng=
+        # (hi-lo) or 1.0——span 0 → t=0 先例同款）；get_cmap 校验 + 未知
+        # 名告警回退 viridis（P0-7 同源）；_rs.colormap_hex 直接 hex 串；
+        # 长度不符 = 既有 colors 通道 n-or-1 严格 ValueError（不重复）；
+        # array 优先于显式 colors（mpl 单一数据源语义）；(N,3)/(N,4)
+        # 三元组 = colors 通道已覆盖（记录）。
+        arr = getattr(collection, 'array', None)
+        if arr is not None:
+            if hasattr(arr, 'tolist'):
+                arr = arr.tolist()
+            arr_vals = [float(v) for v in arr]
+            if arr_vals:
+                lo = collection.vmin if collection.vmin is not None else min(arr_vals)
+                hi = collection.vmax if collection.vmax is not None else max(arr_vals)
+                rng = (hi - lo) or 1.0
+                t_vals = [max(0.0, min(1.0, (v - lo) / rng)) for v in arr_vals]
+                cmap_name = get_cmap(collection.cmap).name
+                colors_seq = list(_rs.colormap_hex(t_vals, cmap_name, 0.0, 1.0))
         # linewidths：标量→wrap / 列表→原样 / None→None（Rust 广播
         # n-or-1——错长度 ValueError）。
         lw_raw = collection.linewidths
