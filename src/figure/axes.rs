@@ -958,7 +958,102 @@ impl WedgeHandle {
     }
 }
 
-/// mpl boxplot 返回 dict 艺术家句柄（第六批）：BoxPlot 元素 + 箱位置 +
+/// mpl Colorbar 句柄（第七批，2026-12-06）：引用父 Axes 的颜色条配置
+/// （ColorbarSpec——每 Axes 单一 colorbar 故无需索引，比 BarHandle 族
+/// 更简）——mpl Figure.colorbar/plt.colorbar 返回 Colorbar 艺术家对象
+/// （set_label/set_ticks/remove… 链式）；rsplotlib 子集：label/ticks
+/// 读写 + remove——colorbar 为父轴窃取空间绘制（非独立轴——cb.ax 不适用，
+/// 记录）。
+///
+/// 未接线（记录）：set_alpha/set_ticklabels（format 串覆盖常见需求）/
+/// minorticks_on·off/locator·formatter property/几何 setter（本 mpl 版本
+/// Colorbar 无 set_size·set_anchor·set_padding 方法——几何参数在创建期
+/// enable_colorbar_ex kwargs）/label 的 loc 参数；cax 仍忽略（colorbar 无
+/// 独立轴模型）；Figure.colorbar 入口未接线（pyplot.colorbar 覆盖常用）。
+/// cla 后 colorbar 配置保持（现状行为——句柄仍可用，与 mpl 独立轴保持
+/// 语义一致）。
+#[pyclass]
+pub struct ColorbarHandle {
+    pub parent: Option<Py<PyAny>>,
+}
+
+impl ColorbarHandle {
+    fn with_cb<F: FnOnce(&mut ColorbarSpec)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(spec) = ax.colorbar.as_mut() {
+                f(spec);
+            }
+        }
+    }
+
+    fn read_cb<F: FnOnce(&ColorbarSpec)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(spec) = ax.colorbar.as_ref() {
+                f(spec);
+            }
+        }
+    }
+}
+
+#[pymethods]
+impl ColorbarHandle {
+    /// mpl Colorbar.set_label（spec.label——loc 参数未接线，记录）。
+    fn set_label(&self, py: Python<'_>, label: &str) {
+        self.with_cb(py, |spec| {
+            spec.label = label.to_string();
+        });
+    }
+
+    /// rsplotlib 扩展便捷（mpl Colorbar 无 get_label——空串=未设置返回
+    /// None，句柄族 Option 语义一致）。
+    fn get_label(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_cb(py, |spec| {
+            if !spec.label.is_empty() {
+                out = Some(spec.label.clone());
+            }
+        });
+        out
+    }
+
+    /// mpl Colorbar.set_ticks（labels/minor kwargs 未接线 → pyo3 签名
+    /// TypeError 显式——P0-10 先例；format 串覆盖刻度标签样式需求）。
+    fn set_ticks(&self, py: Python<'_>, ticks: Vec<f64>) {
+        self.with_cb(py, |spec| {
+            spec.ticks = Some(ticks);
+        });
+    }
+
+    /// mpl Colorbar.get_ticks（子集：仅返回显式设置的 ticks——自动刻度
+    /// 渲染期计算不存储 → None = 自动/未设置，记录）。
+    fn get_ticks(&self, py: Python<'_>) -> Option<Vec<f64>> {
+        let mut out = None;
+        self.read_cb(py, |spec| {
+            out = spec.ticks.clone();
+        });
+        out
+    }
+
+    /// mpl Colorbar.remove——移除颜色条（Axes.colorbar = None——渲染/布局
+    /// 自动跳过（figure.rs cb_layout Some(spec) 守卫）；remove 后句柄读取
+    /// None / 写入 no-op）。
+    fn remove(&self, py: Python<'_>) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            ax.colorbar = None;
+        }
+    }
+}
+
+/// mpl boxplot 返回 dict artist 句柄（第六批）：BoxPlot 元素 + 箱位置 +
 /// role 分派（"boxes"/"medians"）——mpl 返回 bxp dict（boxes=Rectangle/
 /// medians=Line2D 艺术家）。rsplotlib 子集：箱填充+描边单色通道（set_color
 /// → box_colors——fill·border 同消费——记录）+ 描边线宽 + visible；medians
@@ -3177,23 +3272,30 @@ impl Axes {
     }
 
     /// 基于当前记录的 mappable 启用颜色条；无 mappable 时按 viridis / [0,1] 兜底。
-    pub fn enable_colorbar(&mut self) {
+    /// 第七批：返回 ColorbarHandle（mpl Figure.colorbar 返回 Colorbar——
+    /// set_label/set_ticks/remove 链式）。
+    pub fn enable_colorbar(&mut self, py: Python<'_>) -> ColorbarHandle {
         let (cmap, vmin, vmax, norm) = self
             .mappable
             .clone()
             .unwrap_or_else(|| ("viridis".to_string(), 0.0, 1.0, "linear".to_string()));
         self.colorbar = Some(ColorbarSpec::from_mappable(cmap, vmin, vmax, norm));
+        ColorbarHandle {
+            parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+        }
     }
 
     /// 启用颜色条并应用 matplotlib `Figure.colorbar` 的完整参数。
     ///
     /// location 优先于 orientation（若给定 top/bottom 则强制水平）。未提供的参数
-    /// 沿用 `from_mappable` 的 matplotlib 缺省值。
+    /// 沿用 `from_mappable` 的 matplotlib 缺省值。第七批：返回 ColorbarHandle
+    /// （mpl 方向——链式 set_label/set_ticks/remove）。
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (location=None, orientation=None, shrink=None, aspect=None,
         pad=None, fraction=None, label=None, extend=None, ticks=None, format=None))]
     pub fn enable_colorbar_ex(
         &mut self,
+        py: Python<'_>,
         location: Option<String>,
         orientation: Option<String>,
         shrink: Option<f64>,
@@ -3204,7 +3306,7 @@ impl Axes {
         extend: Option<String>,
         ticks: Option<Vec<f64>>,
         format: Option<String>,
-    ) {
+    ) -> ColorbarHandle {
         let (cmap, vmin, vmax, norm) = self
             .mappable
             .clone()
@@ -3259,6 +3361,11 @@ impl Axes {
         spec.ticks = ticks.filter(|v| !v.is_empty());
         spec.format = format;
         self.colorbar = Some(spec);
+        // 第七批：返回句柄（mpl Figure.colorbar 返回 Colorbar——parent =
+        // Axes 引用；colorbar 每 Axes 单一故无需索引）。
+        ColorbarHandle {
+            parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+        }
     }
 
     #[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None))]
