@@ -3024,11 +3024,38 @@ where
                 markerfmt,
                 ..
             } => {
-                let col = RgbColor(0, 0, 200);
+                // 第十八批：mpl stem 忠实（_axes.py:3484-3532）——色硬编码
+                // 纯蓝 → default_color(0)（mpl linefmt 默认 "C0-"——循环色 0
+                // 固定——legend default_color(idx) cycle 不一致记录）+ linewidth
+                // 1.0 → lines.linewidth 消费（fallback 1.5——mpl vlines/plot
+                // 默认 rcParams 同款——渲染/legend 不一致既有修复）。
+                let col = default_color(0);
                 let rgb = to_plotters_color(col);
+                let lw_pt =
+                    crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5);
                 let baseline = ty(0.0);
+                // mpl 3530-3532 baseline 水平线补全（plot(min..max at bottom
+                // ——C3 循环色 3——rsplotlib 此前完全缺失——x 有限范围跨度；
+                // log 尺度 ty(0)=-inf 守卫跳过）。
+                let mut bx0 = f64::INFINITY;
+                let mut bx1 = f64::NEG_INFINITY;
+                let mut has_x = false;
+                for &xv in x.iter() {
+                    let txv = tx(xv);
+                    if txv.is_finite() {
+                        bx0 = bx0.min(txv);
+                        bx1 = bx1.max(txv);
+                        has_x = true;
+                    }
+                }
+                if has_x && baseline.is_finite() {
+                    let base_col = default_color(3);
+                    draw_single_line(
+                        chart, bx0, baseline, bx1, baseline, base_col, lw_pt, font_scale,
+                    )?;
+                }
                 if linefmt == "-" || linefmt.is_empty() {
-                    let lw_px = (1.0 * font_scale).round().max(1.0) as u32;
+                    let lw_px = (lw_pt * font_scale).round().max(1.0) as u32;
                     let line_style: ShapeStyle = rgb.stroke_width(lw_px);
                     for (&xv, &yv) in x.iter().zip(y.iter()) {
                         let txv = tx(xv);
@@ -3050,17 +3077,22 @@ where
                         if !txv.is_finite() || !tyv.is_finite() || !baseline.is_finite() {
                             continue;
                         }
-                        draw_single_line(chart, txv, baseline, txv, tyv, col, 1.0, font_scale)?;
+                        draw_single_line(chart, txv, baseline, txv, tyv, col, lw_pt, font_scale)?;
                     }
                 }
-                for (&xv, &yv) in x.iter().zip(y.iter()) {
-                    let txv = tx(xv);
-                    let tyv = ty(yv);
-                    if !txv.is_finite() || !tyv.is_finite() {
-                        continue;
+                // 第十八批：mpl 3492-3493 markerfmt ''→' '→无标记（rsplotlib
+                // 旧 or-collapse ''→'o' 偏差——修复：pyplot 条件透传 + 渲染
+                // 守卫 ""/" " 跳过）。
+                if !markerfmt.is_empty() && markerfmt.as_str() != " " {
+                    for (&xv, &yv) in x.iter().zip(y.iter()) {
+                        let txv = tx(xv);
+                        let tyv = ty(yv);
+                        if !txv.is_finite() || !tyv.is_finite() {
+                            continue;
+                        }
+                        draw_marker(chart, markerfmt, txv, tyv, 5.0, rgb, rgb, 1.0, 0.0)
+                            .map_err(|e| PyRuntimeError::new_err(format!("Stem marker: {}", e)))?;
                     }
-                    draw_marker(chart, markerfmt, txv, tyv, 5.0, rgb, rgb, 1.0, 0.0)
-                        .map_err(|e| PyRuntimeError::new_err(format!("Stem marker: {}", e)))?;
                 }
             }
             PlotElement::Step {

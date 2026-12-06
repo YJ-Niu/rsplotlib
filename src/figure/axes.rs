@@ -4826,14 +4826,17 @@ impl Axes {
                 col,
                 linefmt.to_string(),
                 Some(markerfmt.to_string()),
-                1.5,
+                // 第十八批：legend linewidth 同步渲染解析（lines.linewidth
+                // 消费——旧硬编码 1.5 vs 渲染 1.0 既有不一致——渲染侧本批
+                // 已解析）。
+                crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5),
                 1.0,
             ));
         }
         Ok(())
     }
 
-    #[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=1.5))]
+    #[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn step(
         &mut self,
@@ -4844,13 +4847,18 @@ impl Axes {
         label: Option<String>,
         color: Option<String>,
         linestyle: &str,
-        linewidth: f64,
+        linewidth: Option<f64>,
     ) -> PyResult<()> {
         let x_vec = py_to_vec_f64(&x)?;
         let y_vec = py_to_vec_f64(&y)?;
         let idx = self.element_count;
         self.element_count += 1;
         let color_val = color.clone().unwrap_or_default();
+        // 第十八批：linewidth 解析（lines.linewidth 消费——fallback 1.5——
+        // mpl 一致；Step 元素 + legend 双消费）。
+        let lw_val = linewidth.unwrap_or_else(|| {
+            crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5)
+        });
         self.elements.push(PlotElement::Step {
             x: x_vec,
             y: y_vec,
@@ -4858,13 +4866,13 @@ impl Axes {
             label: label.clone(),
             color: color_val,
             linestyle: linestyle.to_string(),
-            linewidth,
+            linewidth: lw_val,
         });
         if let Some(lbl) = label {
             let col =
                 parse_color(&color.unwrap_or_default(), idx).unwrap_or_else(|_| default_color(idx));
             self.legend_labels
-                .push((lbl, col, linestyle.to_string(), None, linewidth, 1.0));
+                .push((lbl, col, linestyle.to_string(), None, lw_val, 1.0));
         }
         Ok(())
     }

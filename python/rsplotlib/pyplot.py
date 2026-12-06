@@ -1666,10 +1666,14 @@ def stem(x, y, linefmt=None, markerfmt=None, label=None, **kwargs):
     """
     x = _to_seq(x)
     y = _to_seq(y)
-    return _route_to_ax('stem', _rsplotlib.stem, x, y, linefmt or '-', markerfmt or 'o', label)
+    # 第十八批：markerfmt 条件透传（None→'o'——mpl 3489-3491；'' 直通
+    # →渲染守卫无标记——mpl 3492-3493 ''→' ' 语义；旧 or-collapse
+    # ''→'o' 偏差——修复）。
+    return _route_to_ax('stem', _rsplotlib.stem, x, y, linefmt or '-',
+                         markerfmt if markerfmt is not None else 'o', label)
 
 
-def step(x, y, where='pre', label=None, color=None, linestyle='-', linewidth=1.5, **kwargs):
+def step(x, y, where='pre', label=None, color=None, linestyle='-', linewidth=None, **kwargs):
     """绘制阶梯图。
 
     Args:
