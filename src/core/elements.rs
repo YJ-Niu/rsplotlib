@@ -99,7 +99,21 @@ pub enum PlotElement {
     Bar {
         x: Vec<f64>,
         height: Vec<f64>,
-        width: f64,
+        /// 逐柱宽度（第三批后第四批：width 标量→vec——句柄 set_width 逐柱；
+        /// 构造时标量广播）。
+        widths: Vec<f64>,
+        /// 逐柱基线（bottom 广播；bottom_explicit=false 时为默认 0——
+        /// sticky 基线/margin 语义见 bounds）。
+        bottoms: Vec<f64>,
+        /// bottom 是否显式给出（影响 sticky 基线与句柄 set_y 物化）。
+        bottom_explicit: bool,
+        /// 逐柱描边色（空串 = 不描边——mpl 默认 edge≈fill 视觉等价无描边）。
+        edgecolors: Vec<String>,
+        /// 逐柱描边宽（默认 1.0——仅 edgecolor 非空时消费）。
+        linewidths: Vec<f64>,
+        /// 可见性（句柄 set_visible——false = 渲染跳过；bounds/legend 不受
+        /// 影响，Text 同款子集）。
+        visible: bool,
         colors: Vec<String>,
         label: Option<String>,
         color_idx: usize,
@@ -107,7 +121,15 @@ pub enum PlotElement {
     BarH {
         y: Vec<f64>,
         width: Vec<f64>,
-        height: f64,
+        /// 逐柱厚度（height 标量→heights vec——同 Bar.widths 广播模式）。
+        heights: Vec<f64>,
+        /// 逐柱起点（left 广播；left_explicit=false 默认 0）。
+        lefts: Vec<f64>,
+        /// left 是否显式给出。
+        left_explicit: bool,
+        edgecolors: Vec<String>,
+        linewidths: Vec<f64>,
+        visible: bool,
         colors: Vec<String>,
         label: Option<String>,
         color_idx: usize,
@@ -203,6 +225,12 @@ pub enum PlotElement {
         color: String,
         label: Option<String>,
         capsize: f64,
+        /// 误差棒颜色（None = 随 color——mpl ecolor）。
+        ecolor: Option<String>,
+        /// 误差棒线宽（None = 1.0——mpl elinewidth）。
+        elinewidth: Option<f64>,
+        /// 误差棒端帽线宽（None = 随 elinewidth——mpl capthick）。
+        capthick: Option<f64>,
     },
     Stem {
         x: Vec<f64>,

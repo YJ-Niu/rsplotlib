@@ -98,12 +98,18 @@ pub fn compute_bounds(
                 }
             }
             PlotElement::Bar {
-                x, height, width, ..
+                x,
+                height,
+                widths,
+                bottoms,
+                bottom_explicit,
+                ..
             } => {
-                // 柱子居中于 x（align='center'），左右各延伸 width/2；用其真实边缘参与
-                // 自动缩放，使首/末柱不被裁切，x 轴范围也对称贴合定义的 x 位置。
-                let hw = *width / 2.0;
-                for &v in x {
+                // 柱子居中于 x（align='center'），左右各延伸 widths[i]/2；用其真实
+                // 边缘参与自动缩放，使首/末柱不被裁切，x 轴范围也对称贴合定义的
+                // x 位置。
+                for (i, &v) in x.iter().enumerate() {
+                    let hw = widths.get(i).copied().unwrap_or(0.8) / 2.0;
                     let tv = tx(v);
                     if tv > f64::NEG_INFINITY && tv - hw < x_min {
                         x_min = tv - hw;
@@ -112,25 +118,47 @@ pub fn compute_bounds(
                         x_max = tv + hw;
                     }
                 }
-                for &v in height {
-                    let tv = ty(v);
-                    if tv > f64::NEG_INFINITY && tv < y_min {
-                        y_min = tv;
+                // 第四批：显式 bottom → 基线参与 + 顶 = bottom + height；默认
+                //（隐含 0）→ height 贡献保持现状（sticky 基线零视觉变化）。
+                for (i, &v) in height.iter().enumerate() {
+                    let b = if *bottom_explicit {
+                        bottoms.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    if *bottom_explicit {
+                        let tv_b = ty(b);
+                        if tv_b > f64::NEG_INFINITY && tv_b < y_min {
+                            y_min = tv_b;
+                        }
+                        if tv_b > y_max {
+                            y_max = tv_b;
+                        }
                     }
-                    if tv > y_max {
-                        y_max = tv;
+                    let tv_top = ty(b + v);
+                    if tv_top > f64::NEG_INFINITY && tv_top < y_min {
+                        y_min = tv_top;
+                    }
+                    if tv_top > y_max {
+                        y_max = tv_top;
                     }
                 }
-                if !matches!(yscale, AxisScale::Log { .. }) && y_min > 0.0 {
+                // sticky 基线仅隐含 bottom 时（显式 bottom 从 mpl datalim，不 clamp 0）。
+                if !*bottom_explicit && !matches!(yscale, AxisScale::Log { .. }) && y_min > 0.0 {
                     y_min = 0.0;
                     y_sticky_min = true;
                 }
             }
             PlotElement::BarH {
-                y, width, height, ..
+                y,
+                width,
+                heights,
+                lefts,
+                left_explicit,
+                ..
             } => {
-                let hh = *height / 2.0;
-                for &v in y {
+                for (i, &v) in y.iter().enumerate() {
+                    let hh = heights.get(i).copied().unwrap_or(0.8) / 2.0;
                     let tv = ty(v);
                     if tv > f64::NEG_INFINITY && tv - hh < y_min {
                         y_min = tv - hh;
@@ -139,22 +167,33 @@ pub fn compute_bounds(
                         y_max = tv + hh;
                     }
                 }
-                for &v in width {
-                    let tv = tx(v);
-                    if tv > f64::NEG_INFINITY && tv < x_min {
-                        x_min = tv;
+                // 第四批：显式 left → 起点参与；默认 → width 贡献保持现状（原
+                // last_w 冗余块并入循环——tx(width) 已覆盖，行为零变化）。
+                for (i, &v) in width.iter().enumerate() {
+                    let start = if *left_explicit {
+                        lefts.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    if *left_explicit {
+                        let tv_s = tx(start);
+                        if tv_s > f64::NEG_INFINITY && tv_s < x_min {
+                            x_min = tv_s;
+                        }
+                        if tv_s > x_max {
+                            x_max = tv_s;
+                        }
                     }
-                    if tv > x_max {
-                        x_max = tv;
+                    let tv_r = tx(start + v);
+                    if tv_r > f64::NEG_INFINITY && tv_r < x_min {
+                        x_min = tv_r;
+                    }
+                    if tv_r > x_max {
+                        x_max = tv_r;
                     }
                 }
-                if !width.is_empty() {
-                    let last_w = tx(width[width.len() - 1]);
-                    if last_w > x_max {
-                        x_max = last_w;
-                    }
-                }
-                if !matches!(xscale, AxisScale::Log { .. }) && x_min > 0.0 {
+                // sticky 基线仅隐含 left 时（默认路径视觉零变化）。
+                if !*left_explicit && !matches!(xscale, AxisScale::Log { .. }) && x_min > 0.0 {
                     x_min = 0.0;
                     x_sticky_min = true;
                 }
