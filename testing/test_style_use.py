@@ -135,9 +135,16 @@ def test_stylelib_keys_subset_of_rcparams():
             assert rcParams.find(k) == k
 
 
-def test_available_matches_stylelib():
+def test_available_matches_stylelib(tmp_path, monkeypatch):
+    # 第十一批 #6：available 为列表属性（mpl 语义——Style.available
+    # @property + 模块 __getattr__——不可调用）；扫描合并 → monkeypatch
+    # 隔离（MPLCONFIGDIR + cwd → 空 tmp——确定性）；断言放宽为子集（Rust
+    # 静态表 + 扫描可扩展——STYLELIB ⊆ available 不变量保持）。
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
     assert sorted(style_mod.AVAILABLE_STYLES) == sorted(STYLELIB.keys())
-    assert sorted(style_mod.available()) == sorted(STYLELIB.keys())
+    assert style_mod.available == sorted(style_mod.available)
+    assert set(STYLELIB.keys()) <= set(style_mod.available)
 
 
 def test_pyplot_style_reexport():
