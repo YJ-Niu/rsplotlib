@@ -78,6 +78,30 @@ fn push_svg_dash_inject(color_hex: String, x0: i32, y0: i32, dasharray: String) 
     SVG_DASH_INJECTS.with(|c| c.borrow_mut().push((color_hex, x0, y0, dasharray)));
 }
 
+thread_local! {
+    /// 第十九批：SVG Line alpha 注入表——镜像 SVG_DASH_INJECTS——每条记录
+    /// (stroke 颜色 hex, 首点像素坐标 x, y, alpha)，用于在 plotters 生成的
+    /// `<polyline .../>` 中精确定位对应折线并注入 stroke-opacity 属性
+    /// （P0-10 gap 修复——render_polyline SVG 分支记录）。
+    static SVG_ALPHA_INJECTS: RefCell<Vec<(String, i32, i32, f64)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 清空 SVG Line alpha 注入表（第十九批——每次 SVG 渲染前调用——镜像
+/// clear_svg_dash_injects）。
+pub fn clear_svg_alpha_injects() {
+    SVG_ALPHA_INJECTS.with(|c| c.borrow_mut().clear());
+}
+
+/// 取出并清空 SVG Line alpha 注入表（第十九批——SVG 渲染完成后调用——
+/// 镜像 take_svg_dash_injects）。
+pub fn take_svg_alpha_injects() -> Vec<(String, i32, i32, f64)> {
+    SVG_ALPHA_INJECTS.with(|c| std::mem::take(&mut *c.borrow_mut()))
+}
+
+fn push_svg_alpha_inject(color_hex: String, x0: i32, y0: i32, alpha: f64) {
+    SVG_ALPHA_INJECTS.with(|c| c.borrow_mut().push((color_hex, x0, y0, alpha)));
+}
+
 /// 无限长直线（方向 P1→P2）裁剪到图表矩形 [rx0,rx1]×[ry0,ry1]
 /// （Liang-Barsky 参数裁剪，t ∈ (-∞,+∞)；mpl axline "infinitely long
 /// straight line" 渲染原语）。返回裁剪后的两端点；平行边界且完全在外、
@@ -1203,8 +1227,15 @@ where
             alpha,
         )
     } else {
-        // SVG 分支忽略线 alpha：plotters SVG 无 stroke-opacity 通道
-        //（子集限制，P0-10——位图路径完整支持 alpha）。
+        // 第十九批：SVG Line alpha injection（P0-10 gap 修复——旧注释
+        // "SVG 分支忽略线 alpha"——plotters SVG 无 stroke-opacity 通道 →
+        // 后处理注入镜像 dash injection：alpha<1 时记录 (stroke_hex, x0,
+        // y0, alpha)——render_svg_string 注入 stroke-opacity 属性）。
+        if alpha < 1.0 {
+            let (x0, y0) = chart.backend_coord(&points[0]);
+            let color_hex = format!("#{:02X}{:02X}{:02X}", rgb.0, rgb.1, rgb.2);
+            push_svg_alpha_inject(color_hex, x0, y0, alpha);
+        }
         let sw = width_px.round().max(1.0) as u32;
         let style_native: ShapeStyle = rgb.stroke_width(sw);
         chart

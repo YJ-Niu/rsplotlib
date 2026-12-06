@@ -682,9 +682,13 @@ impl Figure {
         out_h: u32,
         font_scale: f64,
     ) -> PyResult<String> {
-        use crate::figure::axes_render_elements::{clear_svg_dash_injects, take_svg_dash_injects};
+        use crate::figure::axes_render_elements::{
+            clear_svg_alpha_injects, clear_svg_dash_injects, take_svg_alpha_injects,
+            take_svg_dash_injects,
+        };
         // 渲染前清空收集表，避免上一次渲染残留的注入信息。
         clear_svg_dash_injects();
+        clear_svg_alpha_injects();
         let mut svg = String::new();
         {
             let backend = SVGBackend::with_string(&mut svg, (out_w, out_h));
@@ -696,6 +700,10 @@ impl Figure {
         // 之后再插入 linejoin，两属性并存、互不影响）。
         let injects = take_svg_dash_injects();
         Self::inject_dash(&mut svg, &injects);
+        // 第十九批：SVG Line alpha 注入（P0-10 gap 修复——render_polyline
+        // SVG 分支记录 alpha<1 条目）。
+        let alpha_injects = take_svg_alpha_injects();
+        Self::inject_alpha(&mut svg, &alpha_injects);
         let svg = svg.replace("<polyline ", "<polyline stroke-linejoin=\"round\" ");
         Ok(svg)
     }
@@ -733,6 +741,41 @@ impl Figure {
                         if !svg[tag_start..ppos].contains("stroke-dasharray") {
                             let attr =
                                 format!("stroke-dasharray=\"{}\" stroke-linecap=\"butt\" ", darr);
+                            svg.insert_str(tag_start + "<polyline ".len(), &attr);
+                        }
+                        break;
+                    }
+                }
+                from = cpos + color_needle.len();
+            }
+        }
+    }
+
+    /// 第十九批：SVG Line alpha 注入——镜像 inject_dash——(stroke hex,
+    /// 首点像素坐标) 锚点定位 polyline，alpha<1 插入 stroke-opacity
+    /// （幂等：已注入跳过）——plotters SVG 无 stroke-opacity 通道
+    /// （P0-10 gap——render_polyline SVG 分支记录）。
+    fn inject_alpha(svg: &mut String, injects: &[(String, i32, i32, f64)]) {
+        for (color, x0, y0, alpha) in injects {
+            let color_needle = format!("stroke=\"{}\" stroke-width=\"", color);
+            let pts_prefix = format!("{},{} ", x0, y0);
+            let mut from = 0usize;
+            while let Some(rel) = svg[from..].find(&color_needle) {
+                let cpos = from + rel;
+                let tag_start = match svg[..cpos].rfind('<') {
+                    Some(p) => p,
+                    None => {
+                        from = cpos + color_needle.len();
+                        continue;
+                    }
+                };
+                if svg[tag_start..].starts_with("<polyline")
+                    && let Some(prel) = svg[cpos..].find("points=\"")
+                {
+                    let ppos = cpos + prel + "points=\"".len();
+                    if svg[ppos..].starts_with(&pts_prefix) {
+                        if !svg[tag_start..ppos].contains("stroke-opacity") {
+                            let attr = format!("stroke-opacity=\"{:.3}\" ", alpha);
                             svg.insert_str(tag_start + "<polyline ".len(), &attr);
                         }
                         break;
