@@ -1571,12 +1571,14 @@ def boxplot(x, labels=None, vert=True, positions=None, widths=None, whis=1.5, sh
     Returns:
         dict (mpl bxp 契约——子集): 'boxes'/'medians' = 句柄列表
         (get/set_color, boxes 另有 linewidth/visible); 'fliers'/'whiskers'/
-        'caps'/'means' = 空列表（无对应存储——记录）。2D 输入取向偏差:
-        rsplotlib 按行箱、mpl 按列箱（记录）。whisker 语义 = fence 内最远
+        'caps'/'means' = 空列表（无对应存储——记录）。2D 输入取向:
+        ndarray 2D = 列箱（第十七批修复——mpl _reshape_2D 类型判别）;
+        list/sequence = 行箱（逐元素 = 1 箱）。whisker 语义 = fence 内最远
         数据点（mpl——此前 clamp min/max，本批修复）。
     """
     # 纯数值缓冲数组直接下沉给 Rust 零拷贝读取（py_to_vec_vec_f64：一维→单箱，
-    # 二维→按行拆多箱，与旧 _to_list_recursive 语义一致），避免物化百万级数据点。
+    # 二维 ndarray→列箱（第十七批 type-based 转置——mpl _reshape_2D 语义），
+    # 避免物化百万级数据点。
     # Python list（含 list of arrays）、含字符串等非缓冲对象保持原路径。
     if not _is_numeric_buffer(x):
         x = _to_list_recursive(x)
