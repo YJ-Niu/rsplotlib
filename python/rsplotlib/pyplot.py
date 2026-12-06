@@ -1548,25 +1548,39 @@ def pie(x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None,
                           pctdistance, labeldistance)
 
 
-def boxplot(x, labels=None, vert=True, **kwargs):
+def boxplot(x, labels=None, vert=True, positions=None, widths=None, whis=1.5, showfliers=True, **kwargs):
     """绘制箱线图 (box-and-whisker plot)。
 
     展示数据的中位数、四分位、离群值等统计信息。
 
     用法:
         plt.boxplot([data1, data2, data3])
+        bp = plt.boxplot([data1, data2]); bp['boxes'][0].set_color('r')
 
     Args:
         x: 数据集 (可以是一个或多个一维数组)
         labels: 每个箱的标签列表
-        vert: 是否垂直绘制 (默认 True)
+        vert: 是否垂直绘制 (默认 True——第六批：False 真实接线（水平）；
+            此前静默忽略恒竖直)
+        positions: 箱位置 (默认 1..n)
+        widths: 箱宽 (默认 0.6)
+        whis: 须栏因子 (默认 1.5——fence = Q±whis×IQR; tuple 形式未接线)
+        showfliers: 是否绘制离群值 (默认 True——第六批渲染补全，此前缺失)
+        **kwargs: 其他关键字参数
+
+    Returns:
+        dict (mpl bxp 契约——子集): 'boxes'/'medians' = 句柄列表
+        (get/set_color, boxes 另有 linewidth/visible); 'fliers'/'whiskers'/
+        'caps'/'means' = 空列表（无对应存储——记录）。2D 输入取向偏差:
+        rsplotlib 按行箱、mpl 按列箱（记录）。whisker 语义 = fence 内最远
+        数据点（mpl——此前 clamp min/max，本批修复）。
     """
     # 纯数值缓冲数组直接下沉给 Rust 零拷贝读取（py_to_vec_vec_f64：一维→单箱，
     # 二维→按行拆多箱，与旧 _to_list_recursive 语义一致），避免物化百万级数据点。
     # Python list（含 list of arrays）、含字符串等非缓冲对象保持原路径。
     if not _is_numeric_buffer(x):
         x = _to_list_recursive(x)
-    return _route_to_ax('boxplot', _rsplotlib.boxplot, x, labels, vert)
+    return _route_to_ax('boxplot', _rsplotlib.boxplot, x, labels, vert, positions, widths, whis, showfliers)
 
 
 def fill_between(x, y1, y2=0.0, color=None, alpha=0.3, label=None, **kwargs):

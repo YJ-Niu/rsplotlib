@@ -275,6 +275,25 @@ pub enum PlotElement {
         data: Vec<Vec<f64>>,
         labels: Option<Vec<String>>,
         vert: bool,
+        /// 逐箱位置（positions 广播——默认 1..n；horizontal 时为 y 轴）。
+        positions: Vec<f64>,
+        /// 逐箱厚度（widths 广播——默认 0.6；沿位置轴方向）。
+        widths: Vec<f64>,
+        /// 须栏因子（mpl whis 标量——默认 1.5；fence = Q ± whis×IQR）。
+        whis: f64,
+        /// 离群值是否绘制（mpl showfliers——默认 true）。
+        show_fliers: bool,
+        /// 逐箱填充+描边色（恒满长度空串 vec——空 = default_color(i) 循环；
+        /// BoxPlotHandle set_color 可写）。
+        box_colors: Vec<String>,
+        /// 逐箱描边线宽（恒满长度 2.0——现状 stroke_width(2)；BoxPlotHandle
+        /// set_linewidth 可写）。
+        box_linewidths: Vec<f64>,
+        /// 逐箱可见性（恒满长度 true——false = 整箱绘制跳过）。
+        box_visible: Vec<bool>,
+        /// 逐箱中线色（恒满长度空串 vec——空 = 随箱色；BoxPlotHandle
+        /// medians role 可写）。
+        median_colors: Vec<String>,
     },
     Violin {
         data: Vec<Vec<f64>>,

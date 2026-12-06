@@ -838,15 +838,21 @@ pub fn pie<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, labels=None, vert=true))]
+#[pyo3(signature = (x, labels=None, vert=true, positions=None, widths=None, whis=1.5, showfliers=true))]
+#[allow(clippy::too_many_arguments)]
 pub fn boxplot<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
     labels: Option<Vec<String>>,
     vert: bool,
+    positions: Option<Bound<'a, PyAny>>,
+    widths: Option<Bound<'a, PyAny>>,
+    whis: f64,
+    showfliers: bool,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.boxplot(py, x, labels, vert)?;
+        // 第六批：新参直通；句柄 dict 在此丢弃（模块 fallback 路径）。
+        ax.boxplot(py, x, labels, vert, positions, widths, whis, showfliers)?;
     })
 }
 

@@ -4,7 +4,7 @@ use plotters::prelude::*;
 use plotters::style::ShapeStyle;
 use plotters::style::text_anchor::{HPos, Pos, VPos};
 use pyo3::buffer::PyBuffer;
-use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
+use pyo3::exceptions::{PyNotImplementedError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyBytes, PyDict, PyList, PyTuple};
 
@@ -955,6 +955,175 @@ impl WedgeHandle {
                 *slot = explode;
             }
         });
+    }
+}
+
+/// mpl boxplot 返回 dict 艺术家句柄（第六批）：BoxPlot 元素 + 箱位置 +
+/// role 分派（"boxes"/"medians"）——mpl 返回 bxp dict（boxes=Rectangle/
+/// medians=Line2D 艺术家）。rsplotlib 子集：箱填充+描边单色通道（set_color
+/// → box_colors——fill·border 同消费——记录）+ 描边线宽 + visible；medians
+/// 仅颜色（线宽/visible 未接线 → set 显式 NotImplementedError）。whiskers/
+/// caps/fliers/means = 空列表（无对应存储——记录）。
+#[pyclass]
+pub struct BoxPlotHandle {
+    pub parent: Option<Py<PyAny>>,
+    pub index: usize,
+    /// 箱位置（0-based）。
+    pub box_idx: usize,
+    /// 角色："boxes" / "medians"。
+    pub role: String,
+}
+
+impl BoxPlotHandle {
+    fn with_box<F: FnOnce(&mut PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(elem) = ax.elements.get_mut(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    fn read_box<F: FnOnce(&PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(elem) = ax.elements.get(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    /// 有效色 hex（role 分派 box_colors/median_colors——空串回退
+    /// default_color(box_idx)——渲染臂循环回退一致）。
+    fn box_color_hex(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_box(py, |elem| {
+            let role_box = self.role == "boxes";
+            if let PlotElement::BoxPlot {
+                box_colors,
+                median_colors,
+                ..
+            } = elem
+            {
+                let raw = if role_box {
+                    box_colors.get(self.box_idx)
+                } else {
+                    median_colors.get(self.box_idx)
+                };
+                out = Some(bar_eff_hex(self.box_idx, raw, 0));
+            }
+        });
+        out
+    }
+}
+
+#[pymethods]
+impl BoxPlotHandle {
+    /// mpl Rectangle.get_facecolor——箱填充色（有效 hex；medians role =
+    /// 中线色）。
+    fn get_facecolor(&self, py: Python<'_>) -> Option<String> {
+        self.box_color_hex(py)
+    }
+
+    /// mpl get_color 别名。
+    fn get_color(&self, py: Python<'_>) -> Option<String> {
+        self.box_color_hex(py)
+    }
+
+    /// mpl set_facecolor（role 分派：boxes → box_colors（填充+描边同消费）/
+    /// medians → median_colors）。
+    fn set_facecolor(&self, py: Python<'_>, color: &str) {
+        self.with_box(py, |elem| {
+            if let PlotElement::BoxPlot {
+                box_colors,
+                median_colors,
+                ..
+            } = elem
+            {
+                let target = if self.role == "boxes" {
+                    box_colors
+                } else {
+                    median_colors
+                };
+                if let Some(slot) = target.get_mut(self.box_idx) {
+                    *slot = color.to_string();
+                }
+            }
+        });
+    }
+
+    /// mpl 语义 set_color = set_facecolor（箱单色通道——填充+描边）。
+    fn set_color(&self, py: Python<'_>, color: &str) {
+        self.set_facecolor(py, color);
+    }
+
+    /// mpl Line2D.get_linewidth（仅 boxes role——medians 未接线 → None）。
+    fn get_linewidth(&self, py: Python<'_>) -> Option<f64> {
+        if self.role != "boxes" {
+            return None;
+        }
+        let mut out = None;
+        self.read_box(py, |elem| {
+            if let PlotElement::BoxPlot { box_linewidths, .. } = elem {
+                out = box_linewidths.get(self.box_idx).copied();
+            }
+        });
+        out
+    }
+
+    /// mpl Line2D.set_linewidth（仅 boxes role——medians → NotImplementedError
+    /// 显式（无存储——P0-10 先例一致））。
+    fn set_linewidth(&self, py: Python<'_>, lw: f64) -> PyResult<()> {
+        if self.role != "boxes" {
+            return Err(PyNotImplementedError::new_err(
+                "rsplotlib 未接线 median 线宽（无存储字段）",
+            ));
+        }
+        self.with_box(py, |elem| {
+            if let PlotElement::BoxPlot { box_linewidths, .. } = elem
+                && let Some(slot) = box_linewidths.get_mut(self.box_idx)
+            {
+                *slot = lw;
+            }
+        });
+        Ok(())
+    }
+
+    /// mpl Artist.get_visible（仅 boxes role——medians 未接线 → None）。
+    fn get_visible(&self, py: Python<'_>) -> Option<bool> {
+        if self.role != "boxes" {
+            return None;
+        }
+        let mut out = None;
+        self.read_box(py, |elem| {
+            if let PlotElement::BoxPlot { box_visible, .. } = elem {
+                out = box_visible.get(self.box_idx).copied();
+            }
+        });
+        out
+    }
+
+    /// mpl Artist.set_visible（仅 boxes role——false = 箱矩形+描边跳过；
+    /// whiskers/caps/median/fliers 独立（mpl showbox 语义）——medians →
+    /// NotImplementedError 显式）。
+    fn set_visible(&self, py: Python<'_>, visible: bool) -> PyResult<()> {
+        if self.role != "boxes" {
+            return Err(PyNotImplementedError::new_err(
+                "rsplotlib 未接线 median visible（无存储字段）",
+            ));
+        }
+        self.with_box(py, |elem| {
+            if let PlotElement::BoxPlot { box_visible, .. } = elem
+                && let Some(slot) = box_visible.get_mut(self.box_idx)
+            {
+                *slot = visible;
+            }
+        });
+        Ok(())
     }
 }
 
@@ -4206,18 +4375,86 @@ impl Axes {
         Ok(())
     }
 
-    #[pyo3(signature = (x, labels=None, vert=true))]
-    pub fn boxplot(
+    /// mpl Axes.boxplot（第六批扩参 2026-12-06）：positions/widths（广播——
+    /// 默认 1..n / 0.6）、whis（标量须栏因子——tuple 形式 TypeError）、
+    /// showfliers；**vert=False 真实接线**（历史偏差：参数接受但渲染恒
+    /// 竖直——本批修复）；whisker 语义 = fence 内最远数据点（mpl——此前
+    /// clamp min/max 可致须线落在无数据位置）；fliers 渲染补全（mpl 默认
+    /// 行为——此前缺失）。返回 dict（mpl bxp 契约：'boxes'/'medians' 句柄
+    /// 列表；'fliers'/'whiskers'/'caps'/'means' 空列表——子集记录）。
+    ///
+    /// 未接线（记录）：notch/patch_artist/meanline/showmeans/bootstrap/
+    /// usermedians/conf_intervals/capwidths/boxprops 族/orientation/tick_
+    /// labels/manage_ticks/autorange/zorder/label；2D 输入取向偏差（rsplotlib
+    /// 按行箱、mpl 按列箱）；median 线宽/visible（句柄 set → NotImplementedError
+    /// 显式）。
+    #[pyo3(signature = (x, labels=None, vert=true, positions=None, widths=None, whis=1.5, showfliers=true))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn boxplot<'py>(
         &mut self,
-        _py: Python<'_>,
+        py: Python<'py>,
         x: Bound<'_, PyAny>,
         labels: Option<Vec<String>>,
         vert: bool,
-    ) -> PyResult<()> {
+        positions: Option<Bound<'_, PyAny>>,
+        widths: Option<Bound<'_, PyAny>>,
+        whis: f64,
+        showfliers: bool,
+    ) -> PyResult<Bound<'py, PyDict>> {
         let data = py_to_vec_vec_f64(&x)?;
-        self.elements
-            .push(PlotElement::BoxPlot { data, labels, vert });
-        Ok(())
+        let n = data.len();
+        // positions/widths 广播（默认 1..n / 0.6——零视觉变化）；恒满长度
+        // vec 约定（第四批）：句柄写入必落。
+        let positions_vec: Vec<f64> = match positions.as_ref() {
+            Some(p) => Self::broadcast_f64(Some(p), 1.0, n)?,
+            None => (1..=n).map(|v| v as f64).collect(),
+        };
+        let widths_vec = Self::broadcast_f64(widths.as_ref(), 0.6, n)?;
+        let box_colors = vec![String::new(); n];
+        let box_linewidths = vec![2.0; n];
+        let box_visible = vec![true; n];
+        let median_colors = vec![String::new(); n];
+        let handle_idx = self.elements.len();
+        // 句柄 dict（mpl bxp 契约——'boxes'/'medians' 句柄；余键空列表——
+        // 子集记录）。handle_idx = push 后索引（真实 vec 索引——Text/Line2D
+        // 先例；boxplot 不增 element_count）。
+        let dict = PyDict::new(py);
+        let boxes_handles: Vec<BoxPlotHandle> = (0..n)
+            .map(|i| BoxPlotHandle {
+                parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                index: handle_idx,
+                box_idx: i,
+                role: "boxes".to_string(),
+            })
+            .collect();
+        dict.set_item("boxes", boxes_handles)?;
+        let medians_handles: Vec<BoxPlotHandle> = (0..n)
+            .map(|i| BoxPlotHandle {
+                parent: self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                index: handle_idx,
+                box_idx: i,
+                role: "medians".to_string(),
+            })
+            .collect();
+        dict.set_item("medians", medians_handles)?;
+        dict.set_item("fliers", Vec::<BoxPlotHandle>::new())?;
+        dict.set_item("whiskers", Vec::<BoxPlotHandle>::new())?;
+        dict.set_item("caps", Vec::<BoxPlotHandle>::new())?;
+        dict.set_item("means", Vec::<BoxPlotHandle>::new())?;
+        self.elements.push(PlotElement::BoxPlot {
+            data,
+            labels,
+            vert,
+            positions: positions_vec,
+            widths: widths_vec,
+            whis,
+            show_fliers: showfliers,
+            box_colors,
+            box_linewidths,
+            box_visible,
+            median_colors,
+        });
+        Ok(dict)
     }
 
     #[doc = "添加带箭头的文本标注 (由 Rust 层实现)\n\n参数:\n    text: 标注文本\n    xy: 被标注点的坐标 (x, y)\n    xytext: 文本放置位置, 若提供且 arrowprops 非 None 则绘制箭头到 xy\n    fontsize: 字体大小 (默认 12.0)\n    color: 文本颜色\n    arrowprops: 箭头属性字典 (None 表示不画箭头; 空 dict 表示简单箭头)\n    xycoords: xy 的坐标系 ('data' / 'axes fraction' / 'yaxis_transform' / 'xaxis_transform')\n    textcoords: xytext 的坐标系 ('data' / 'offset points' / ...); None 时与 xycoords 一致\n    ha: 水平对齐 ('left' / 'center' / 'right')\n    family: 字体族"]
