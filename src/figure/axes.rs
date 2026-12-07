@@ -5175,7 +5175,7 @@ impl Axes {
         linewidths: Option<Vec<f64>>,
         linestyle: Option<String>,
         alpha: Option<f64>,
-    ) -> PyResult<()> {
+    ) -> PyResult<(usize, usize)> {
         let n = segments.len();
         // 广播（严格 n-or-1——numpy 语义）；默认 black/1.0/'-'（与旧逐段
         // plot() 一致——零外观变化）。
@@ -5215,6 +5215,12 @@ impl Axes {
                 ));
             }
         }
+        // 第二十七批：活更新索引暴露——start = 首 push 元素索引（循环前
+        // elements.len() 真实 vec 索引——get_mut 正确——非 element_count
+        // 第五批漂移教训），n_pushed = len>=2 段数（push 数——连续
+        // start..start+n_pushed）。
+        let start = self.elements.len();
+        let n_pushed = segments.iter().filter(|s| s.len() >= 2).count();
         for (i, seg) in segments.iter().enumerate() {
             if seg.len() < 2 {
                 // len<2 段 = 无线（旧 len(seg)>=2 判定一致）。
@@ -5246,6 +5252,39 @@ impl Axes {
                 markevery: None,
                 visible: true,
             });
+        }
+        Ok((start, n_pushed))
+    }
+
+    /// 第二十七批：LineCollection 活更新（mpl set_colors/set_linewidths
+    /// live 语义——post-add 按 start 索引更新 N 个 Line 元素色/线宽）。
+    /// colors = 逐元素色串（broadcast + 长度校验 Python 侧——n or 1）；
+    /// 越界/非 Line 元素跳过（bounds 守卫）。len<2 段跳过边缘 = 退化
+    /// （n_pushed < len(segments)——set_colors 按 n_pushed 校验——子集记录）。
+    pub fn set_line_colors(&mut self, start: usize, colors: Vec<String>) -> PyResult<()> {
+        for (i, c) in colors.iter().enumerate() {
+            let idx = start + i;
+            if idx >= self.elements.len() {
+                break;
+            }
+            if let Some(PlotElement::Line { color, .. }) = self.elements.get_mut(idx) {
+                *color = c.clone();
+            }
+        }
+        Ok(())
+    }
+
+    /// 第二十七批：set_linewidths live（linewidths = 逐元素线宽——
+    /// broadcast Python 侧）。
+    pub fn set_line_linewidths(&mut self, start: usize, linewidths: Vec<f64>) -> PyResult<()> {
+        for (i, lw) in linewidths.iter().enumerate() {
+            let idx = start + i;
+            if idx >= self.elements.len() {
+                break;
+            }
+            if let Some(PlotElement::Line { linewidth, .. }) = self.elements.get_mut(idx) {
+                *linewidth = *lw;
+            }
         }
         Ok(())
     }
