@@ -4754,7 +4754,7 @@ impl Axes {
         ecolor: Option<String>,
         elinewidth: Option<f64>,
         capthick: Option<f64>,
-    ) -> PyResult<()> {
+    ) -> PyResult<Py<PyAny>> {
         let x_vec = py_to_vec_f64(&x)?;
         let y_vec = py_to_vec_f64(&y)?;
         // Convert possible scalar or sequence yerr/xerr into Vec<f64>
@@ -4770,6 +4770,11 @@ impl Axes {
             None
         };
 
+        // 第二十一批：容器检测早捕获（yerr/xerr 被下方 make_vec 移动、label
+        // 被 legend 块 if let 移动——提前 is_some/clone）。
+        let has_xerr = xerr.is_some();
+        let has_yerr = yerr.is_some();
+        let label_c = label.clone();
         let yerr_vec = make_vec(yerr, x_vec.len());
         let xerr_vec = make_vec(xerr, x_vec.len());
 
@@ -4795,23 +4800,33 @@ impl Axes {
             self.legend_labels
                 .push((lbl, col, "-".to_string(), Some(fmt.to_string()), 1.5, 1.0));
         }
-        Ok(())
+        // 第二十一批：mpl ErrorbarContainer 契约（container.py:139——lines
+        // 元组本身 (data_line, caplines, barlinecols) + has_xerr/has_yerr +
+        // label——rsplotlib 单元素渲染无独立艺术家——lines=(None, (), ())
+        // 子集（BoxPlotHandle 空列表先例——记录）——Python 侧工厂构造（避
+        // py.None()/元组组装——pyo3 call1 tuple 转换天然）。
+        let container_mod = py.import("rsplotlib.container")?;
+        let factory = container_mod.getattr("_make_errorbar_container")?;
+        let container = factory.call1((has_xerr, has_yerr, label_c))?;
+        Ok(container.into())
     }
 
     #[pyo3(signature = (x, y, linefmt="-", markerfmt="o", label=None))]
     pub fn stem(
         &mut self,
-        _py: Python<'_>,
+        py: Python<'_>,
         x: Bound<'_, PyAny>,
         y: Bound<'_, PyAny>,
         linefmt: &str,
         markerfmt: &str,
         label: Option<String>,
-    ) -> PyResult<()> {
+    ) -> PyResult<Py<PyAny>> {
         let x_vec = py_to_vec_f64(&x)?;
         let y_vec = py_to_vec_f64(&y)?;
         let idx = self.element_count;
         self.element_count += 1;
+        // 第二十一批：容器 label 早 clone（legend 块 if let 移动）。
+        let label_c = label.clone();
         self.elements.push(PlotElement::Stem {
             x: x_vec,
             y: y_vec,
@@ -4833,7 +4848,14 @@ impl Axes {
                 1.0,
             ));
         }
-        Ok(())
+        // 第二十一批：mpl StemContainer 契约（container.py:254——(markerline,
+        // stemlines, baseline) namedtuple 样 + label——rsplotlib stem 单元素
+        // 无独立艺术家——三者 None 子集（stemlines LineCollection 合成顺延
+        // ——记录）——Python 侧工厂构造）。
+        let container_mod = py.import("rsplotlib.container")?;
+        let factory = container_mod.getattr("_make_stem_container")?;
+        let container = factory.call1((label_c,))?;
+        Ok(container.into())
     }
 
     #[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=None))]

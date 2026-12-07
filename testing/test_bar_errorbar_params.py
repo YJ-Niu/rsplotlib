@@ -312,10 +312,16 @@ class TestErrorbarParams:
         fig.savefig(str(p), dpi=60)
         assert p.exists()
 
-    def test_errorbar_returns_none(self):
-        # 子集记录：mpl 返回 errorbar 容器——rsplotlib 返回 None
+    def test_errorbar_returns_container(self):
+        # 第二十一批：mpl ErrorbarContainer 契约（container.py:139——lines
+        # 元组本身 + has_xerr/has_yerr + label——rsplotlib 单元素 parts 子集
+        # 记录——旧 test_errorbar_returns_none 钉 None 契约——更新为容器
+        # 契约（mpl-faithful 行为变化——合法））。
         fig, ax = plt.subplots()
-        assert ax.errorbar([0, 1], [1, 2], yerr=0.1) is None
+        container = ax.errorbar([0, 1], [1, 2], yerr=0.1)
+        assert container is not None
+        assert container.has_yerr and not container.has_xerr
+        assert len(container) == 3
 
 
 class TestModuleLevelReturns:
