@@ -1566,6 +1566,12 @@ def boxplot(x, labels=None, vert=True, positions=None, widths=None, whis=1.5, sh
         widths: 箱宽 (默认 0.6)
         whis: 须栏因子 (默认 1.5——fence = Q±whis×IQR; tuple 形式未接线)
         showfliers: 是否绘制离群值 (默认 True——第六批渲染补全，此前缺失)
+        sym: 离群值标记符号 (默认 None——现状 'o'+box 循环色；''=隐藏离群值；
+            其余 parse_fmt_string 解析 marker/color 独立覆盖——mpl 4638-4662)
+        showmeans: 是否渲染均值 (默认 None→False——mpl rcParams boxplot.showmeans
+            一致——rcParams 消费顺延)；meanline: 均值以线段渲染 (默认 None→
+            False——仅 showmeans=True 生效——'--' 虚线 C2 色；否则 '^' marker
+            点——mpl 4895-4898)
         **kwargs: 其他关键字参数
 
     Returns:

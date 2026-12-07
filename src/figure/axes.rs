@@ -4914,7 +4914,7 @@ impl Axes {
     /// labels/manage_ticks/autorange/zorder/label；2D 输入取向偏差（rsplotlib
     /// 按行箱、mpl 按列箱）；median 线宽/visible（句柄 set → NotImplementedError
     /// 显式）。
-    #[pyo3(signature = (x, labels=None, vert=true, positions=None, widths=None, whis=1.5, showfliers=true))]
+    #[pyo3(signature = (x, labels=None, vert=true, positions=None, widths=None, whis=1.5, showfliers=true, sym=None, showmeans=None, meanline=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn boxplot<'py>(
         &mut self,
@@ -4926,6 +4926,12 @@ impl Axes {
         widths: Option<Bound<'_, PyAny>>,
         whis: f64,
         showfliers: bool,
+        // 第二十三批：mpl sym/showmeans/meanline（sym=None→默认 'b+'；
+        // showmeans/meanline=None→False——mpl rcParams 默认一致——rcParams
+        // 消费顺延——记录）。
+        sym: Option<String>,
+        showmeans: Option<bool>,
+        meanline: Option<bool>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let mut data = py_to_vec_vec_f64(&x)?;
         // 第十七批：mpl _reshape_2D@cbook.py:1426-1454——**类型判别**：
@@ -4988,6 +4994,10 @@ impl Axes {
         dict.set_item("whiskers", Vec::<BoxPlotHandle>::new())?;
         dict.set_item("caps", Vec::<BoxPlotHandle>::new())?;
         dict.set_item("means", Vec::<BoxPlotHandle>::new())?;
+        // 第二十三批：showmeans/meanline 解析（None→False——mpl rcParams
+        // boxplot.showmeans/meanline 默认一致——rcParams 消费顺延——记录）。
+        let show_means = showmeans.unwrap_or(false);
+        let mean_line = meanline.unwrap_or(false);
         self.elements.push(PlotElement::BoxPlot {
             data,
             labels,
@@ -5000,6 +5010,9 @@ impl Axes {
             box_linewidths,
             box_visible,
             median_colors,
+            sym,
+            show_means,
+            mean_line,
         });
         Ok(dict)
     }

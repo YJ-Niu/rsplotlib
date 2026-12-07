@@ -305,6 +305,18 @@ pub enum PlotElement {
         /// 逐箱中线色（恒满长度空串 vec——空 = 随箱色；BoxPlotHandle
         /// medians role 可写）。
         median_colors: Vec<String>,
+        /// 离群值标记符号（mpl sym——None = 默认 'b+'（marker '+' color 'b'
+        /// ——rcsetup 默认——docstring 4427/注释 4634 双源）；Some("") = 隐藏
+        /// fliers（mpl 4642-4646）；其余 parse_fmt_string 解析（marker/color
+        /// 独立覆盖——mpl 4651-4662——color→fill+edge）。
+        sym: Option<String>,
+        /// 是否渲染均值（mpl showmeans——默认 False——rcParams boxplot.showmeans
+        /// 消费顺延——记录）。
+        show_means: bool,
+        /// 均值以线段渲染（mpl meanline——仅 showmeans=True 生效（4522/
+        /// 4895-4898——meanline→marker ''纯线段/否则 linestyle ''纯点）——默认
+        /// False）。
+        mean_line: bool,
     },
     Violin {
         data: Vec<Vec<f64>>,
