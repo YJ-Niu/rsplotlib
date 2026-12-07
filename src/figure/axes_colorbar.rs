@@ -281,7 +281,10 @@ where
                 (bar_left.round() as i32, y_a.round() as i32),
                 (bar_right.round() as i32, y_b.round() as i32),
             ],
-            RGBColor(c.0, c.1, c.2).filled(),
+            spec.alpha.map_or_else(
+                || RGBColor(c.0, c.1, c.2).filled(),
+                |a| RGBColor(c.0, c.1, c.2).mix(a).filled(),
+            ),
         ))
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar bar: {}", e)))?;
     }
@@ -296,7 +299,10 @@ where
                 (bar_right.round() as i32, bar_top.round() as i32),
                 (cx.round() as i32, (bar_top - ext).round() as i32),
             ],
-            RGBColor(c.0, c.1, c.2).filled(),
+            spec.alpha.map_or_else(
+                || RGBColor(c.0, c.1, c.2).filled(),
+                |a| RGBColor(c.0, c.1, c.2).mix(a).filled(),
+            ),
         ))
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar extend: {}", e)))?;
     }
@@ -308,7 +314,10 @@ where
                 (bar_right.round() as i32, bar_bottom.round() as i32),
                 (cx.round() as i32, (bar_bottom + ext).round() as i32),
             ],
-            RGBColor(c.0, c.1, c.2).filled(),
+            spec.alpha.map_or_else(
+                || RGBColor(c.0, c.1, c.2).filled(),
+                |a| RGBColor(c.0, c.1, c.2).mix(a).filled(),
+            ),
         ))
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar extend: {}", e)))?;
     }
@@ -441,7 +450,10 @@ where
                 (x_a.round() as i32, bar_top.round() as i32),
                 (x_b.round() as i32, bar_bottom.round() as i32),
             ],
-            RGBColor(c.0, c.1, c.2).filled(),
+            spec.alpha.map_or_else(
+                || RGBColor(c.0, c.1, c.2).filled(),
+                |a| RGBColor(c.0, c.1, c.2).mix(a).filled(),
+            ),
         ))
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar bar: {}", e)))?;
     }
@@ -456,7 +468,10 @@ where
                 (bar_left.round() as i32, bar_bottom.round() as i32),
                 ((bar_left - ext).round() as i32, cyy.round() as i32),
             ],
-            RGBColor(c.0, c.1, c.2).filled(),
+            spec.alpha.map_or_else(
+                || RGBColor(c.0, c.1, c.2).filled(),
+                |a| RGBColor(c.0, c.1, c.2).mix(a).filled(),
+            ),
         ))
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar extend: {}", e)))?;
     }
@@ -468,7 +483,10 @@ where
                 (bar_right.round() as i32, bar_bottom.round() as i32),
                 ((bar_right + ext).round() as i32, cyy.round() as i32),
             ],
-            RGBColor(c.0, c.1, c.2).filled(),
+            spec.alpha.map_or_else(
+                || RGBColor(c.0, c.1, c.2).filled(),
+                |a| RGBColor(c.0, c.1, c.2).mix(a).filled(),
+            ),
         ))
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar extend: {}", e)))?;
     }
