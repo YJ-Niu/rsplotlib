@@ -486,7 +486,7 @@ pub fn stackplot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
+#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, lolims=false, uplims=false, xlolims=false, xuplims=false))]
 #[allow(clippy::too_many_arguments)]
 pub fn errorbar<'a>(
     py: Python<'a>,
@@ -501,10 +501,15 @@ pub fn errorbar<'a>(
     ecolor: Option<String>,
     elinewidth: Option<f64>,
     capthick: Option<f64>,
+    lolims: bool,
+    uplims: bool,
+    xlolims: bool,
+    xuplims: bool,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         ax.errorbar(
-            py, x, y, yerr, xerr, fmt, color, label, capsize, ecolor, elinewidth, capthick,
+            py, x, y, yerr, xerr, fmt, color, label, capsize, ecolor, elinewidth, capthick, lolims,
+            uplims, xlolims, xuplims,
         )?;
     })
 }

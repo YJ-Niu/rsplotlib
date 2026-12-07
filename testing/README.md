@@ -72,6 +72,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_boxplot_sym_mean.py` | boxplot sym/showmeans/meanline 回归（第二十三批：sym×6（默认 smoke/'b+'≠默认/'r.'≠'b+'/''≡showfliers=False 决定性守卫/'o'≡默认/plt 直通）+ mean×6（默认 smoke/点≠默认/meanline≠点模式/meanline 单独≡默认守卫/vert=False/plt 直通）——parse_fmt_string 复用（元组序 (marker,linestyle,color)）+ mean '^' C2/'--' C2 虚线） |
 | `test_boxplot_notch.py` | boxplot notch + median 对齐回归（第二十四批：notch≠plain/notch=False≡默认守卫/vert=False/iqr=0 退化/notch+showmeans 组合/多箱/plt 直通/median 宽存储守卫——11 顶点多边形+CI=med±1.57×iqr/√N+median C1/1.0） |
 | `test_colorbar_alpha_ticklabels.py` | colorbar 句柄补齐回归（第二十五批：ticklabels×4（渲染≠默认数字标签/get 往返/minor NotImplementedError/plt 句柄同方法）+ alpha×5（渲染≠默认不透明/get 往返/array→None mpl 语义/set_alpha(None)≡默认字节守卫/组合）——with_cb/read_cb 机制+replace_all 6 处填充 mix） |
+| `test_errorbar_onesided.py` | errorbar 单侧极限回归（第二十六批：lolims/uplims/双True零棒/xlolims/xuplims/xy组合/显式False×4≡默认守卫/array TypeError/plt直通容器——mpl 4302 公式 low=dep-(1-lolims)×err/high=dep+(1-uplims)×err——caps 随端点） |
 
 ## 约定
 
