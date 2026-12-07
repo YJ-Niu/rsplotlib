@@ -73,6 +73,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_boxplot_notch.py` | boxplot notch + median 对齐回归（第二十四批：notch≠plain/notch=False≡默认守卫/vert=False/iqr=0 退化/notch+showmeans 组合/多箱/plt 直通/median 宽存储守卫——11 顶点多边形+CI=med±1.57×iqr/√N+median C1/1.0） |
 | `test_colorbar_alpha_ticklabels.py` | colorbar 句柄补齐回归（第二十五批：ticklabels×4（渲染≠默认数字标签/get 往返/minor NotImplementedError/plt 句柄同方法）+ alpha×5（渲染≠默认不透明/get 往返/array→None mpl 语义/set_alpha(None)≡默认字节守卫/组合）——with_cb/read_cb 机制+replace_all 6 处填充 mix） |
 | `test_errorbar_onesided.py` | errorbar 单侧极限回归（第二十六批：lolims/uplims/双True零棒/xlolims/xuplims/xy组合/显式False×4≡默认守卫/array TypeError/plt直通容器——mpl 4302 公式 low=dep-(1-lolims)×err/high=dep+(1-uplims)×err——caps 随端点） |
+| `test_linecollection_live.py` | LineCollection 活更新回归（第二十七批：post-add set_colors/set_linewidths live≠字节/scalar broadcast/错长 ValueError/pre-add 存储/未 add no crash/add_collection 返 collection 契约/多 setters 组合——add_line_collection 返 (start,n_pushed)+_owner 接线+elements.get_mut 区间更新） |
 
 ## 约定
 

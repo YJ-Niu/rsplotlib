@@ -4315,7 +4315,13 @@ def _patch_axes():
         # linestyle/alpha：单值（容器字段语义——旧一致）。
         linestyle_val = collection.linestyle if collection.linestyle else None
         alpha_val = float(collection.alpha) if collection.alpha is not None else None
-        self.add_line_collection(segments, colors_seq, lw_seq, linestyle_val, alpha_val)
+        start, n_pushed = self.add_line_collection(segments, colors_seq, lw_seq, linestyle_val, alpha_val)
+        # 第二十七批：活更新接线——owner（Axes 引用）+ start 索引 + n_pushed
+        # （push 数——set_colors/set_linewidths 消费——mpl live 语义——post-add
+        # setters 更新 N 个 Line 元素）。
+        collection._owner = self
+        collection._start = start
+        collection._n = n_pushed
         return collection
 
     _rs.Axes.add_collection = _add_collection
