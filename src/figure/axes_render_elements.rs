@@ -3060,7 +3060,19 @@ where
                 // 固定——legend default_color(idx) cycle 不一致记录）+ linewidth
                 // 1.0 → lines.linewidth 消费（fallback 1.5——mpl vlines/plot
                 // 默认 rcParams 同款——渲染/legend 不一致既有修复）。
-                let col = default_color(0);
+                // 第二十二批：linefmt 复合解析（parse_fmt_string——axes.rs——
+                // plot fmt 同款解析器——mpl _process_plot_format 语义——'r--'→
+                // (None,"--","r")/'C0-'→(None,"-","C0")）——色覆盖（mpl linefmt
+                // color——默认 C0——'C0-' ≡ default_color(0) 决定性守卫）+
+                // linestyle dash（旧 else 分支 draw_single_line 恒实线——第十八
+                // 批顺延——本批接线）。marker 忽略（markers 经 markerfmt——mpl
+                // stem 语义——记录）。
+                let (_fmt_marker, fmt_ls, fmt_color) =
+                    crate::figure::axes::parse_fmt_string(linefmt).unwrap_or((None, None, None));
+                let col = match &fmt_color {
+                    Some(c) => parse_color(c, 0).unwrap_or(default_color(0)),
+                    None => default_color(0),
+                };
                 let rgb = to_plotters_color(col);
                 let lw_pt =
                     crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5);
@@ -3085,29 +3097,73 @@ where
                         chart, bx0, baseline, bx1, baseline, base_col, lw_pt, font_scale,
                     )?;
                 }
-                if linefmt == "-" || linefmt.is_empty() {
-                    let lw_px = (lw_pt * font_scale).round().max(1.0) as u32;
-                    let line_style: ShapeStyle = rgb.stroke_width(lw_px);
-                    for (&xv, &yv) in x.iter().zip(y.iter()) {
-                        let txv = tx(xv);
-                        let tyv = ty(yv);
-                        if !txv.is_finite() || !tyv.is_finite() || !baseline.is_finite() {
-                            continue;
+                // 第二十二批：linefmt linestyle dash——named pattern 与 Line
+                // 臂代码值同表（'--' 3.7/3.2——':' 1.0/1.65——'-.' 6.4/1.6/1.0/
+                // 1.6——注释「隙 1.6」与代码不符既有——同串同外观原则）——
+                // compute_dash_segments 逐茎线切分 + per-run 子段 draw_single_line
+                // （axline 第十五批同款先例——bitmap/SVG 双 works 无注入）；无
+                // pattern（'-'/未知/空）→ 既有 solid 双分支（字节级守卫）。
+                let ds_stem = lw_pt * font_scale;
+                let dash_pattern_stem: Option<Vec<(f64, bool)>> = match fmt_ls.as_deref() {
+                    Some("--") => Some(vec![(3.7 * ds_stem, true), (3.2 * ds_stem, false)]),
+                    Some(":") => Some(vec![(1.0 * ds_stem, true), (1.65 * ds_stem, false)]),
+                    Some("-.") => Some(vec![
+                        (6.4 * ds_stem, true),
+                        (1.6 * ds_stem, false),
+                        (1.0 * ds_stem, true),
+                        (1.6 * ds_stem, false),
+                    ]),
+                    _ => None,
+                };
+                // 第二十二批：per_pix 局部计算（Line 臂 1723 同款——chart.
+                // plotting_area().dim_in_pixel——x_min/x_max 函数参作用域）。
+                let (pw_dash, ph_dash) = {
+                    let dim = chart.plotting_area().dim_in_pixel();
+                    (dim.0 as f64, dim.1 as f64)
+                };
+                let x_per_pix = if pw_dash > 0.0 {
+                    (x_max - x_min) / pw_dash
+                } else {
+                    1.0
+                };
+                let y_per_pix = if ph_dash > 0.0 {
+                    (y_max - y_min) / ph_dash
+                } else {
+                    1.0
+                };
+                let lw_px = (lw_pt * font_scale).round().max(1.0) as u32;
+                let line_style: ShapeStyle = rgb.stroke_width(lw_px);
+                for (&xv, &yv) in x.iter().zip(y.iter()) {
+                    let txv = tx(xv);
+                    let tyv = ty(yv);
+                    if !txv.is_finite() || !tyv.is_finite() || !baseline.is_finite() {
+                        continue;
+                    }
+                    if let Some(pattern) = &dash_pattern_stem {
+                        // dash：竖直 2 点茎线 → compute_dash_segments 切分 →
+                        // per-run 子段 draw_single_line（windows(2) 处理多点
+                        // run）。
+                        let stem_pts = [(txv, baseline), (txv, tyv)];
+                        let dashes =
+                            compute_dash_segments(&stem_pts, pattern, x_per_pix, y_per_pix, 0.0);
+                        for dash in &dashes {
+                            for w in dash.windows(2) {
+                                draw_single_line(
+                                    chart, w[0].0, w[0].1, w[1].0, w[1].1, col, lw_pt, font_scale,
+                                )?;
+                            }
                         }
+                    } else if linefmt == "-" || linefmt.is_empty() {
+                        // solid（既有 PathElement 批量路径——'-'/''——字节守卫）。
                         chart
                             .draw_series(std::iter::once(PathElement::new(
                                 vec![(txv, baseline), (txv, tyv)],
                                 line_style,
                             )))
                             .map_err(|e| PyRuntimeError::new_err(format!("Stem line: {}", e)))?;
-                    }
-                } else {
-                    for (&xv, &yv) in x.iter().zip(y.iter()) {
-                        let txv = tx(xv);
-                        let tyv = ty(yv);
-                        if !txv.is_finite() || !tyv.is_finite() || !baseline.is_finite() {
-                            continue;
-                        }
+                    } else {
+                        // solid（既有 draw_single_line 路径——'-'/未知/'C0-'
+                        // 等——字节守卫）。
                         draw_single_line(chart, txv, baseline, txv, tyv, col, lw_pt, font_scale)?;
                     }
                 }
@@ -3131,7 +3187,7 @@ where
                 y,
                 where_,
                 color,
-                linestyle: _,
+                linestyle,
                 linewidth,
                 ..
             } => {
@@ -3206,11 +3262,54 @@ where
                 if points.len() < 2 {
                     continue;
                 }
+                // 第二十二批：step linestyle dash 接线（旧 linestyle: _ 忽略
+                // ——named pattern 与 Line 臂代码值同表——compute_dash_segments
+                // 阶梯折线切分 + per-run 子段 draw_single_line——axline 同款先例
+                // ——bitmap/SVG 双 works）；无 pattern（'-'/未知）→ 既有 LineSeries
+                // 实线（字节级守卫）。
+                let ds_step = (*linewidth) * font_scale;
+                let dash_pattern_step: Option<Vec<(f64, bool)>> = match linestyle.as_str() {
+                    "--" => Some(vec![(3.7 * ds_step, true), (3.2 * ds_step, false)]),
+                    ":" => Some(vec![(1.0 * ds_step, true), (1.65 * ds_step, false)]),
+                    "-." => Some(vec![
+                        (6.4 * ds_step, true),
+                        (1.6 * ds_step, false),
+                        (1.0 * ds_step, true),
+                        (1.6 * ds_step, false),
+                    ]),
+                    _ => None,
+                };
+                // 第二十二批：per_pix 局部计算（Line 臂 1723 同款）。
+                let (pw_dash, ph_dash) = {
+                    let dim = chart.plotting_area().dim_in_pixel();
+                    (dim.0 as f64, dim.1 as f64)
+                };
+                let x_per_pix = if pw_dash > 0.0 {
+                    (x_max - x_min) / pw_dash
+                } else {
+                    1.0
+                };
+                let y_per_pix = if ph_dash > 0.0 {
+                    (y_max - y_min) / ph_dash
+                } else {
+                    1.0
+                };
                 let lw_px = ((*linewidth) * font_scale).round().max(1.0) as u32;
                 let style: ShapeStyle = to_plotters_color(col).stroke_width(lw_px);
-                chart
-                    .draw_series(LineSeries::new(points, style))
-                    .map_err(|e| PyRuntimeError::new_err(format!("Step draw: {}", e)))?;
+                if let Some(pattern) = &dash_pattern_step {
+                    let dashes = compute_dash_segments(&points, pattern, x_per_pix, y_per_pix, 0.0);
+                    for dash in &dashes {
+                        for w in dash.windows(2) {
+                            draw_single_line(
+                                chart, w[0].0, w[0].1, w[1].0, w[1].1, col, *linewidth, font_scale,
+                            )?;
+                        }
+                    }
+                } else {
+                    chart
+                        .draw_series(LineSeries::new(points, style))
+                        .map_err(|e| PyRuntimeError::new_err(format!("Step draw: {}", e)))?;
+                }
             }
             PlotElement::BoxPlot {
                 data,
