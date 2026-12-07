@@ -68,6 +68,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_svg_alpha_injection.py` | SVG Line alpha injection 回归（第十九批：stroke-opacity 值断言×4（0.500/0.300/0.050/0.400）/dash+alpha 双注入同 tag 锚点兼容/alpha=1 无注入守卫/grid 无污染/多线锚点可区分/PNG 零变化/semilogx 变换路径（plt 层——ax.semilogx OO 不存在）） |
 | `test_semilog_oo.py` | ax.semilogx/semilogy/loglog OO 族回归（第二十批：渲染×3（log 刻度≠linear 字节）/OO≡plt 级字节一致×3 决定性/base=2 转发/kwargs 直通 color·alpha/多线 *args/scale 持久 smoke/subs TypeError/loglog base 双轴） |
 | `test_container_returns.py` | 容器返回回归（第二十一批：OO errorbar×8（容器非 None/tuple 语义/has_xerr·has_yerr/label get·set/parts 子集/repr mpl 格式/plt 级/渲染守卫）+ OO stem×4（容器/三 None 子集/label/repr）+ Container 单元×2（tuple 子类/namedtuple 样解包——既有 test_errorbar_returns_none→container 更新） |
+| `test_stem_step_dash.py` | stem/step linestyle dash 回归（第二十二批：stem dash×3（'--'/':'/'-.'≠solid）/色覆盖×2（'r--'≠'--'/'C0-'≠'r-'）/守卫×3（'-'≡默认/'z?'≠dash/'--o'≡'--' markerfmt 独立）+ step dash×3/'-'/≡默认/'--'+color 组合——parse_fmt_string 复用+per_pix 局部计算） |
 
 ## 约定
 

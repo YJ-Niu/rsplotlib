@@ -2490,7 +2490,9 @@ impl Clone for Axes {
 /// 解析 matplotlib 格式字符串
 /// 返回 (marker, linestyle, color) 三元组，如果字符串不是 fmt 格式则返回 None。
 /// 三个组成部分（marker / linestyle / color）可按任意顺序出现，例如 'r--'、'--r'、'ro'、'-o' 均可。
-fn parse_fmt_string(fmt: &str) -> Option<(Option<String>, Option<String>, Option<String>)> {
+pub(crate) fn parse_fmt_string(
+    fmt: &str,
+) -> Option<(Option<String>, Option<String>, Option<String>)> {
     // 已知 marker 字符
     const MARKERS: &[char] = &[
         'o', 's', '^', 'v', 'D', 'd', '*', '+', 'x', '.', ',', '|', '_', 'h', 'H', 'p', 'P', '<',
