@@ -70,6 +70,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_container_returns.py` | 容器返回回归（第二十一批：OO errorbar×8（容器非 None/tuple 语义/has_xerr·has_yerr/label get·set/parts 子集/repr mpl 格式/plt 级/渲染守卫）+ OO stem×4（容器/三 None 子集/label/repr）+ Container 单元×2（tuple 子类/namedtuple 样解包——既有 test_errorbar_returns_none→container 更新） |
 | `test_stem_step_dash.py` | stem/step linestyle dash 回归（第二十二批：stem dash×3（'--'/':'/'-.'≠solid）/色覆盖×2（'r--'≠'--'/'C0-'≠'r-'）/守卫×3（'-'≡默认/'z?'≠dash/'--o'≡'--' markerfmt 独立）+ step dash×3/'-'/≡默认/'--'+color 组合——parse_fmt_string 复用+per_pix 局部计算） |
 | `test_boxplot_sym_mean.py` | boxplot sym/showmeans/meanline 回归（第二十三批：sym×6（默认 smoke/'b+'≠默认/'r.'≠'b+'/''≡showfliers=False 决定性守卫/'o'≡默认/plt 直通）+ mean×6（默认 smoke/点≠默认/meanline≠点模式/meanline 单独≡默认守卫/vert=False/plt 直通）——parse_fmt_string 复用（元组序 (marker,linestyle,color)）+ mean '^' C2/'--' C2 虚线） |
+| `test_boxplot_notch.py` | boxplot notch + median 对齐回归（第二十四批：notch≠plain/notch=False≡默认守卫/vert=False/iqr=0 退化/notch+showmeans 组合/多箱/plt 直通/median 宽存储守卫——11 顶点多边形+CI=med±1.57×iqr/√N+median C1/1.0） |
 
 ## 约定
 
