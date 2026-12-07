@@ -317,6 +317,12 @@ pub enum PlotElement {
         /// 4895-4898——meanline→marker ''纯线段/否则 linestyle ''纯点）——默认
         /// False）。
         mean_line: bool,
+        /// 凹口箱（CI notch——mpl notch/shownotches 4985-4995——notch 多边形
+        /// 11 顶点（notch_left/right = pos±0.25×width 内凹）+ median 线 notch
+        /// 宽度跨度（±0.25 vs plain ±0.5）；CI = med ± 1.57×iqr/√N（cbook
+        /// 1253-1254 Gaussian 渐近）——默认 False——rcParams boxplot.notch
+        /// 消费顺延——记录）。
+        notch: bool,
     },
     Violin {
         data: Vec<Vec<f64>>,

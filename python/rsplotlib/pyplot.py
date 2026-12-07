@@ -1572,6 +1572,9 @@ def boxplot(x, labels=None, vert=True, positions=None, widths=None, whis=1.5, sh
             一致——rcParams 消费顺延)；meanline: 均值以线段渲染 (默认 None→
             False——仅 showmeans=True 生效——'--' 虚线 C2 色；否则 '^' marker
             点——mpl 4895-4898)
+        notch: 凹口箱 (CI notch——默认 None→False——rcParams boxplot.notch 一致;
+            True → 11 顶点 notch 多边形 + median 线 notch 宽度跨度（±0.25 宽）
+            ——CI = med±1.57×iqr/√N——mpl 4985-4995)
         **kwargs: 其他关键字参数
 
     Returns:

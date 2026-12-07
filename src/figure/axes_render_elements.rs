@@ -3326,6 +3326,7 @@ where
                 sym,
                 show_means,
                 mean_line,
+                notch,
             } => {
                 for (i, series) in data.iter().enumerate() {
                     if series.is_empty() {
@@ -3428,10 +3429,13 @@ where
                         .round()
                         .max(1.0) as u32;
                     let line_style: ShapeStyle = rgb.stroke_width(lw_px);
-                    // Median color (empty = follows box color).
+                    // Median color——第二十四批对齐：空 → default_color(1)
+                    // （mpl medianprops.color C1——rcsetup 3407——旧 _ => col
+                    // box 色偏差修正——视觉变化记录；set_color 仍有效（非空
+                    // 走 parse））。
                     let med_col = match median_colors.get(i) {
                         Some(s) if !s.is_empty() => parse_color(s, i).unwrap_or(default_color(i)),
-                        _ => col,
+                        _ => default_color(1),
                     };
                     let med_rgb = to_plotters_color(med_col);
                     chart
@@ -3441,25 +3445,84 @@ where
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot whisker: {}", e)))?;
                     if box_vis {
-                        chart
-                            .draw_series(std::iter::once(Rectangle::new(
-                                [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
-                                fill_style,
-                            )))
-                            .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot box: {}", e)))?;
-                        chart
-                            .draw_series(std::iter::once(Rectangle::new(
-                                [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
-                                line_style,
-                            )))
-                            .map_err(|e| {
-                                PyRuntimeError::new_err(format!("BoxPlot border: {}", e))
-                            })?;
+                        if *notch {
+                            // 第二十四批：notch 多边形——11 顶点（mpl 4988-
+                            // 4994 镜像——notch_left/right = pos±0.25×bw 内凹
+                            // （box 边 ±0.5）——CI = med±1.57×iqr/√n（cbook
+                            // 1253-1254 Gaussian 渐近）——pt 闭包映射——fill+
+                            // edge 双 PathElement（Rectangle 对同款——fill_style/
+                            // line_style 复用）——iqr=0 退化（ci_half=0——notch
+                            // med 处零宽——渲染不崩溃——mpl 同款）。
+                            let ci_half = 1.57 * iqr / (n as f64).sqrt();
+                            let v_cilo = if is_vert {
+                                ty(med - ci_half)
+                            } else {
+                                tx(med - ci_half)
+                            };
+                            let v_cihi = if is_vert {
+                                ty(med + ci_half)
+                            } else {
+                                tx(med + ci_half)
+                            };
+                            let notch_pts: Vec<(f64, f64)> = vec![
+                                pt(va1, pos - bw / 2.0),
+                                pt(va1, pos + bw / 2.0),
+                                pt(v_cilo, pos + bw / 2.0),
+                                pt(vamed, pos + bw * 0.25),
+                                pt(v_cihi, pos + bw / 2.0),
+                                pt(va3, pos + bw / 2.0),
+                                pt(va3, pos - bw / 2.0),
+                                pt(v_cihi, pos - bw / 2.0),
+                                pt(vamed, pos - bw * 0.25),
+                                pt(v_cilo, pos - bw / 2.0),
+                                pt(va1, pos - bw / 2.0),
+                            ];
+                            chart
+                                .draw_series(std::iter::once(PathElement::new(
+                                    notch_pts.clone(),
+                                    fill_style,
+                                )))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("BoxPlot notch: {}", e))
+                                })?;
+                            chart
+                                .draw_series(std::iter::once(PathElement::new(
+                                    notch_pts, line_style,
+                                )))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("BoxPlot notch border: {}", e))
+                                })?;
+                        } else {
+                            // notch=False → 既有 Rectangle 对（字节级守卫——
+                            // 零变化）。
+                            chart
+                                .draw_series(std::iter::once(Rectangle::new(
+                                    [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
+                                    fill_style,
+                                )))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("BoxPlot box: {}", e))
+                                })?;
+                            chart
+                                .draw_series(std::iter::once(Rectangle::new(
+                                    [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
+                                    line_style,
+                                )))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("BoxPlot border: {}", e))
+                                })?;
+                        }
                     }
+                    // 第二十四批：median 线 notch 宽度跨度（mpl 4995/5001——
+                    // notched = notch_left..notch_right（±0.25 宽）/ plain =
+                    // box_left..box_right（±0.5 宽）——med_span 条件）+ median
+                    // 宽对齐 1.0（rcsetup medianprops.linewidth 3409——旧 2
+                    // 偏差修正——raw 单位既有——视觉变化记录）。
+                    let med_span = if *notch { bw * 0.25 } else { bw / 2.0 };
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![pt(vamed, pos - bw / 2.0), pt(vamed, pos + bw / 2.0)],
-                            med_rgb.stroke_width(2).filled(),
+                            vec![pt(vamed, pos - med_span), pt(vamed, pos + med_span)],
+                            med_rgb.stroke_width(1).filled(),
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot median: {}", e)))?;
                     // 第二十三批：mpl showmeans/meanline（4797-4801/4895-4898
