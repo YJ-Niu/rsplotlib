@@ -1634,7 +1634,7 @@ def fill_betweenx(y, x1, x2=0.0, color=None, alpha=0.3, label=None, **kwargs):
     return _route_to_ax('fill_betweenx', _rsplotlib.fill_betweenx, y, x1, x2, color, alpha, label)
 
 
-def errorbar(x, y, yerr=None, xerr=None, fmt='', color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, **kwargs):
+def errorbar(x, y, yerr=None, xerr=None, fmt='', color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, lolims=False, uplims=False, xlolims=False, xuplims=False, **kwargs):
     """绘制带误差棒的图。
 
     用法:
@@ -1649,6 +1649,10 @@ def errorbar(x, y, yerr=None, xerr=None, fmt='', color=None, label=None, capsize
         color: 颜色
         label: 图例标签
         capsize: 误差棒末端横线长度 (默认 3.0)
+        lolims: y 下限标记 (False→双侧 dep±err; True→yerr 仅向上延伸——单侧
+            极限 mpl 4302 公式; array-like 未接线——标量子集 TypeError 显式)
+        uplims: y 上限标记 (True→仅向下延伸)
+        xlolims / xuplims: x 方向单侧极限 (xerr 同公式 4302)
         ecolor: 误差棒颜色 (None 随 color——mpl 语义)
         elinewidth: 误差棒线宽 (None=1.0——mpl elinewidth)
         capthick: 端帽线宽 (None 随 elinewidth——mpl capthick)
@@ -1660,7 +1664,7 @@ def errorbar(x, y, yerr=None, xerr=None, fmt='', color=None, label=None, capsize
     y = _to_seq(y)
     yerr = _to_seq(yerr)
     xerr = _to_seq(xerr)
-    return _route_to_ax('errorbar', _rsplotlib.errorbar, x, y, yerr, xerr, fmt, color, label, capsize, ecolor, elinewidth, capthick)
+    return _route_to_ax('errorbar', _rsplotlib.errorbar, x, y, yerr, xerr, fmt, color, label, capsize, ecolor, elinewidth, capthick, lolims, uplims, xlolims, xuplims)
 
 
 def stem(x, y, linefmt=None, markerfmt=None, label=None, **kwargs):

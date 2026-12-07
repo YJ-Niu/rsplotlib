@@ -2938,6 +2938,10 @@ where
                 elinewidth,
                 capthick,
                 capsize,
+                lolims,
+                uplims,
+                xlolims,
+                xuplims,
                 ..
             } => {
                 let idx = 0;
@@ -2980,8 +2984,15 @@ where
                         0.0
                     };
                     if ye != 0.0 {
-                        let ty_lo = ty(yv - ye);
-                        let ty_hi = ty(yv + ye);
+                        // 第二十六批：mpl 单侧极限公式（4302——low = dep -
+                        // (1-lolims)×err / high = dep + (1-uplims)×err——
+                        // lolims=True→y 下限→ty_lo=ty(yv)（仅向上延伸）/
+                        // uplims=True→ty_hi=ty(yv)（仅向下）——caps 随端点
+                        // （mpl vlines/caps 同款行为——无子集疑虑）。
+                        let lo_i = lolims.get(i).copied().unwrap_or(false);
+                        let hi_i = uplims.get(i).copied().unwrap_or(false);
+                        let ty_lo = if lo_i { ty(yv) } else { ty(yv - ye) };
+                        let ty_hi = if hi_i { ty(yv) } else { ty(yv + ye) };
                         if ty_lo.is_finite() && ty_hi.is_finite() {
                             chart
                                 .draw_series(std::iter::once(PathElement::new(
@@ -3010,8 +3021,12 @@ where
                         }
                     }
                     if xe != 0.0 {
-                        let tx_lo = tx(xv - xe);
-                        let tx_hi = tx(xv + xe);
+                        // 第二十六批：x 单侧极限（xlolims/xuplims——同公式
+                        // 4302——tx_lo/tx_hi 端点条件）。
+                        let xlo_i = xlolims.get(i).copied().unwrap_or(false);
+                        let xhi_i = xuplims.get(i).copied().unwrap_or(false);
+                        let tx_lo = if xlo_i { tx(xv) } else { tx(xv - xe) };
+                        let tx_hi = if xhi_i { tx(xv) } else { tx(xv + xe) };
                         if tx_lo.is_finite() && tx_hi.is_finite() {
                             chart
                                 .draw_series(std::iter::once(PathElement::new(

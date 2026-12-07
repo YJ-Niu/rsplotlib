@@ -265,6 +265,16 @@ pub enum PlotElement {
         elinewidth: Option<f64>,
         /// 误差棒端帽线宽（None = 随 elinewidth——mpl capthick）。
         capthick: Option<f64>,
+        /// 单侧极限（mpl lolims/uplims/xlolims/xuplims 3983——恒满长度
+        /// broadcast vec（标量→全部点——4276-4277）；lolims=True→y 下限→
+        /// err bar 仅向上（ty_lo=ty(yv)）；uplims=True→仅向下（ty_hi=ty(yv)）
+        /// ——公式 4302：low = dep-(1-lolims)×err / high = dep+(1-uplims)×err；
+        /// 默认全 false=双侧 dep±err 零变化）。
+        lolims: Vec<bool>,
+        uplims: Vec<bool>,
+        /// x 方向单侧极限（xerr 同公式——xlolims/xuplims）。
+        xlolims: Vec<bool>,
+        xuplims: Vec<bool>,
     },
     Stem {
         x: Vec<f64>,

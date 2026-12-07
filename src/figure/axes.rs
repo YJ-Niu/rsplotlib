@@ -4794,7 +4794,7 @@ impl Axes {
     /// capthick（端帽线宽——None 随 elinewidth）。barsabove/lolims/errorevery/
     /// elinestyle 未接线（子集记录）。返回 None（mpl 返回 errorbar 容器——
     /// 子集记录）。
-    #[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None))]
+    #[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, lolims=false, uplims=false, xlolims=false, xuplims=false))]
     #[allow(clippy::too_many_arguments)]
     pub fn errorbar(
         &mut self,
@@ -4810,6 +4810,13 @@ impl Axes {
         ecolor: Option<String>,
         elinewidth: Option<f64>,
         capthick: Option<f64>,
+        // 第二十六批：mpl 单侧极限（3983 keyword-only——rsplotlib pyo3
+        // positional-or-keyword——默认 false=双侧零变化；array-like 未接线
+        // （标量子集——P0-10 先例）——记录）。
+        lolims: bool,
+        uplims: bool,
+        xlolims: bool,
+        xuplims: bool,
     ) -> PyResult<Py<PyAny>> {
         let x_vec = py_to_vec_f64(&x)?;
         let y_vec = py_to_vec_f64(&y)?;
@@ -4837,6 +4844,13 @@ impl Axes {
         let idx = self.element_count;
         self.element_count += 1;
         let color_val = color.clone().unwrap_or_default();
+        // 第二十六批：单侧极限 broadcast（标量→全部点——mpl 4276-4277
+        // broadcast_to(len(dep)——x_vec.len() == y_vec.len() 同源）。
+        let n_lim = x_vec.len();
+        let lolims_vec = vec![lolims; n_lim];
+        let uplims_vec = vec![uplims; n_lim];
+        let xlolims_vec = vec![xlolims; n_lim];
+        let xuplims_vec = vec![xuplims; n_lim];
         self.elements.push(PlotElement::ErrorBar {
             x: x_vec,
             y: y_vec,
@@ -4849,6 +4863,10 @@ impl Axes {
             ecolor,
             elinewidth,
             capthick,
+            lolims: lolims_vec,
+            uplims: uplims_vec,
+            xlolims: xlolims_vec,
+            xuplims: xuplims_vec,
         });
         if let Some(lbl) = label {
             let col =
