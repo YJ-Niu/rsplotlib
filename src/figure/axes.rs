@@ -1302,6 +1302,55 @@ impl ColorbarHandle {
             ax.colorbar = None;
         }
     }
+
+    /// mpl Colorbar.set_ticklabels（934——**Discouraged**（依赖 tick 位置——
+    /// mpl 推荐 set_ticks(positions, labels) 替代——但 rsplotlib set_ticks
+    /// 拒 labels kwarg（第七批 TypeError 显式）→ set_ticklabels 成 labels
+    /// 可用路径）——tick_labels 存储（第十二批字段——渲染消费在 axes_colorbar
+    /// 125——tick 位置依赖子集记录）；minor=True → NotImplementedError 显式
+    /// （无 minor 刻度基础设施——minorticks 顺延——P0-10 先例）。
+    #[pyo3(signature = (ticklabels, minor=false))]
+    fn set_ticklabels(&self, py: Python<'_>, ticklabels: Vec<String>, minor: bool) -> PyResult<()> {
+        if minor {
+            return Err(PyNotImplementedError::new_err(
+                "colorbar minor ticklabels not supported (minor tick infra deferred)",
+            ));
+        }
+        self.with_cb(py, |spec| {
+            spec.tick_labels = Some(ticklabels);
+        });
+        Ok(())
+    }
+
+    /// 色带刻度标签读取（第七批 get_ticks 对称扩展——None = 未设置）。
+    fn get_ticklabels(&self, py: Python<'_>) -> Option<Vec<String>> {
+        let mut out = None;
+        self.read_cb(py, |spec| {
+            out = spec.tick_labels.clone();
+        });
+        out
+    }
+
+    /// mpl Colorbar.set_alpha（1008-1015——标量→存储；**array→None（用
+    /// cmap 透明——rsplotlib cmap 无透明通道→None=不透明——mpl 语义记录）**）
+    /// ——渲染消费 = bitmap 渐变/extends 填充 mix(alpha)（SVG 色带 alpha =
+    /// plotters SVG 行为——另探针——记录）。
+    fn set_alpha(&self, py: Python<'_>, alpha: Bound<'_, PyAny>) {
+        let a = alpha.extract::<f64>().ok();
+        self.with_cb(py, |spec| {
+            spec.alpha = a;
+        });
+    }
+
+    /// 色带 alpha 读取（mpl .alpha 属性——rsplotlib 句柄方法惯例——None =
+    /// 未设置/不透明）。
+    fn get_alpha(&self, py: Python<'_>) -> Option<f64> {
+        let mut out = None;
+        self.read_cb(py, |spec| {
+            out = spec.alpha;
+        });
+        out
+    }
 }
 
 /// mpl boxplot 返回 dict artist 句柄（第六批）：BoxPlot 元素 + 箱位置 +
@@ -2186,6 +2235,10 @@ pub struct ColorbarSpec {
     pub tick_labels: Option<Vec<String>>,
     /// "linear" | "log"：对数时刻度取 10 的幂、按对数位置排布。
     pub norm: String,
+    /// 第二十五批：色带透明度（mpl Colorbar.alpha/set_alpha 1008——None =
+    /// 未设置/不透明；array→None（mpl cmap 透明语义——rsplotlib cmap 无透明
+    /// 通道——记录）；渲染消费 = bitmap 渐变/extends 填充 mix）。
+    pub alpha: Option<f64>,
 }
 
 #[derive(Clone)]
@@ -2217,6 +2270,7 @@ impl ColorbarSpec {
             ticks: None,
             format: None,
             tick_labels: None,
+            alpha: None,
             norm,
         }
     }
