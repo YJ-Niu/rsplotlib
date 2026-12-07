@@ -3323,6 +3323,9 @@ where
                 box_linewidths,
                 box_visible,
                 median_colors,
+                sym,
+                show_means,
+                mean_line,
             } => {
                 for (i, series) in data.iter().enumerate() {
                     if series.is_empty() {
@@ -3349,6 +3352,9 @@ where
                     };
                     let med = median(&sorted);
                     let iqr = q3 - q1;
+                    // 第二十三批：均值（mpl mean = np.mean(x——showmeans
+                    // 渲染消费——默认 False 不渲染）。
+                    let mean_val: f64 = sorted.iter().sum::<f64>() / n as f64;
                     // Batch 6 whisker semantics fix: farthest data point within
                     // fence (mpl — previously clamped min/max could place the
                     // whisker at a position with no data); fence = Q ± whis×IQR.
@@ -3456,6 +3462,67 @@ where
                             med_rgb.stroke_width(2).filled(),
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot median: {}", e)))?;
+                    // 第二十三批：mpl showmeans/meanline（4797-4801/4895-4898
+                    // ——showmeans=True → mean 点（'^'——meanprops.marker）或
+                    // 线段（meanline——'--' 虚线——meanprops.linestyle——C2 色
+                    // ——meanprops.color/markerfacecolor）；默认 False——rcParams
+                    // 消费顺延——记录）。mean 色 default_color(2)（mpl C2）；
+                    // size 5.0（rsplotlib marker 约定——mpl markersize 6.0 差异
+                    // 记录）；meanline 宽 1.0（mpl meanprops.linewidth）。
+                    if *show_means {
+                        let vamean = if is_vert { ty(mean_val) } else { tx(mean_val) };
+                        if vamean.is_finite() {
+                            let mean_col = default_color(2);
+                            if *mean_line {
+                                // meanline：'--' 虚线线段（median 线同位调用
+                                // ——compute_dash_segments 切分 + 逐段
+                                // draw_single_line——axline 同款先例——per_pix
+                                // 局部（Line 臂 1723 同款——BoxPlot 臂无此名））。
+                                let (pw_box, ph_box) = {
+                                    let dim = chart.plotting_area().dim_in_pixel();
+                                    (dim.0 as f64, dim.1 as f64)
+                                };
+                                let x_per_pix = if pw_box > 0.0 {
+                                    (x_max - x_min) / pw_box
+                                } else {
+                                    1.0
+                                };
+                                let y_per_pix = if ph_box > 0.0 {
+                                    (y_max - y_min) / ph_box
+                                } else {
+                                    1.0
+                                };
+                                let ds_mean = 1.0 * font_scale;
+                                let pattern_mean: Vec<(f64, bool)> =
+                                    vec![(3.7 * ds_mean, true), (3.2 * ds_mean, false)];
+                                let mline_pts =
+                                    [pt(vamean, pos - bw / 2.0), pt(vamean, pos + bw / 2.0)];
+                                let dashes = compute_dash_segments(
+                                    &mline_pts,
+                                    &pattern_mean,
+                                    x_per_pix,
+                                    y_per_pix,
+                                    0.0,
+                                );
+                                for dash in &dashes {
+                                    for w in dash.windows(2) {
+                                        draw_single_line(
+                                            chart, w[0].0, w[0].1, w[1].0, w[1].1, mean_col, 1.0,
+                                            font_scale,
+                                        )?;
+                                    }
+                                }
+                            } else {
+                                // mean 点：'^' marker（meanprops.marker——C2 色）。
+                                let mean_rgb = to_plotters_color(mean_col);
+                                let (fx, fy) = pt(vamean, pos);
+                                draw_marker(chart, "^", fx, fy, 5.0, mean_rgb, mean_rgb, 1.0, 0.0)
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!("BoxPlot mean: {}", e))
+                                    })?;
+                            }
+                        }
+                    }
                     chart
                         .draw_series(std::iter::once(PathElement::new(
                             vec![pt(valow, pos - bw / 4.0), pt(valow, pos + bw / 4.0)],
@@ -3468,14 +3535,55 @@ where
                             line_style,
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot cap: {}", e)))?;
-                    // fliers ('o' marker — box cycle color — size 3.0 (errorbar
-                    // precedent; mpl flier size details are a subset deviation, recorded).
-                    for &fv in &fliers {
-                        let ft = if is_vert { ty(fv) } else { tx(fv) };
-                        let (fx, fy) = pt(ft, pos);
-                        draw_marker(chart, "o", fx, fy, 3.0, rgb, rgb, 1.0, 0.0).map_err(|e| {
-                            PyRuntimeError::new_err(format!("BoxPlot flier: {}", e))
-                        })?;
+                    // 第二十三批：mpl sym 语义（4638-4662——sym=''→隐藏 fliers
+                    // （4642-4646）；sym 串→parse_fmt_string marker/color 独立
+                    // 覆盖（4651-4662——None 分量保持默认——marker 默认 'o'/
+                    // color 默认 box 循环色）；sym=None→现状 'o'+box 循环色
+                    // （第六批选择——rcsetup 默认 'o'/'black' 未填充环差异
+                    // 记录——零视觉变化）；size 3.0 保持（mpl markersize 6.0
+                    // 差异记录）。
+                    let sym_hide = sym.as_deref() == Some("");
+                    let (sym_marker_str, sym_color_opt): (String, Option<String>) =
+                        match sym.as_deref() {
+                            Some(s) if !s.is_empty() => {
+                                // 返回序 (marker, linestyle, color)——axes.rs
+                                // 2563（注意与 mpl _process_plot_format 的
+                                // (linestyle, marker, color) 序不同）。
+                                match crate::figure::axes::parse_fmt_string(s) {
+                                    Some((m, _ls, c)) => (m.unwrap_or_else(|| "o".to_string()), c),
+                                    None => ("o".to_string(), None),
+                                }
+                            }
+                            _ => ("o".to_string(), None),
+                        };
+                    if !sym_hide {
+                        // sym 默认色 = rgb（box 循环色——col 已被 med_col
+                        // `_ => col` 移动（3429）——rgb plotters Copy 可用）。
+                        let sym_rgb = match &sym_color_opt {
+                            Some(cs) => {
+                                let parsed = parse_color(cs, i).unwrap_or(default_color(i));
+                                to_plotters_color(parsed)
+                            }
+                            None => rgb,
+                        };
+                        for &fv in &fliers {
+                            let ft = if is_vert { ty(fv) } else { tx(fv) };
+                            let (fx, fy) = pt(ft, pos);
+                            draw_marker(
+                                chart,
+                                sym_marker_str.as_str(),
+                                fx,
+                                fy,
+                                3.0,
+                                sym_rgb,
+                                sym_rgb,
+                                1.0,
+                                0.0,
+                            )
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("BoxPlot flier: {}", e))
+                            })?;
+                        }
                     }
                     if let Some(lbls) = labels
                         && let Some(l) = lbls.get(i)
