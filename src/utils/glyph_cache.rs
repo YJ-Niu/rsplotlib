@@ -68,9 +68,14 @@ fn lookup(family: &str, style_key: &str) -> Option<(u32, FontRef<'static>)> {
         .cloned()
 }
 
-/// 单个字形的缓存：覆盖率像素（局部坐标, cov）+ px_bounds().min.y。
+/// 单个字形的缓存：覆盖率像素（局部坐标, cov）+ px_bounds 的 min.x/min.y。
+///
+/// min.x = 字形左轴承（lsb，墨水左缘相对笔位的偏移）：光栅位图以 (0,0) 为墨水
+/// 左上角，放置时必须加回 min.x，否则墨水整体左移 lsb——plotters 原实现水平方向
+/// 漏加 min.x（仅 y_shift 用了 min.y），是字距不均的根因。
 struct CachedGlyph {
     px: Vec<(i32, i32, f32)>,
+    rect_min_x: f32,
     rect_min_y: f32,
 }
 
@@ -170,10 +175,6 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
         style: &TStyle,
         pos: BackendCoord,
     ) -> Result<(), DrawingErrorKind<Self::ErrorType>> {
-        // TEMP 验证开关——bypass glyph cache（plotters 字节对比——验证后移除）。
-        if std::env::var_os("RSPLOT_NO_GLYPH_CACHE").is_some() {
-            return self.inner.draw_text(text, style, pos);
-        }
         let color = style.color();
         if color.alpha == 0.0 {
             return Ok(());
@@ -228,6 +229,7 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     q.draw(|x, y, cov| px.push((x as i32, y as i32, cov)));
                     CachedGlyph {
                         px,
+                        rect_min_x: rect.min.x,
                         rect_min_y: rect.min.y,
                     }
                 })
@@ -235,24 +237,12 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
 
             if let Some(cg) = cached.as_ref() {
                 let y_shift = ((size as f32) / 2.0 + cg.rect_min_y) as i32;
-                let x_shift_i = x_shift as i32;
-                // TEMP DIAG — 字形放置分析（诊断后移除）。
-                if std::env::var_os("RSPLOT_GLYPH_DIAG").is_some() {
-                    let gx_min = cg.px.iter().map(|p| p.0).min().unwrap_or(0);
-                    let gx_max = cg.px.iter().map(|p| p.0).max().unwrap_or(0);
-                    let adv = scaled.h_advance(gid);
-                    let ink_w = (gx_max - gx_min) as f32;
-                    eprintln!(
-                        "DIAG c={:?} pen={:.2} adv={:.2} gx=[{},{}] ink_w={} sbear={:.2}",
-                        c,
-                        x_shift,
-                        adv,
-                        gx_min,
-                        gx_max,
-                        ink_w,
-                        adv - ink_w
-                    );
-                }
+                // 水平放置 = 笔位 + lsb（px_bounds.min.x）：光栅位图 (0,0) 为墨水
+                // 左上角，墨水左缘在笔位 + min.x 处。笔位与 lsb 合并一次取整（与
+                // mpl/FreeType 舍入笔位同级）；漏加 min.x 会使相邻字距退化为
+                // lsb_k+rsb_k 而非 rsb_k+lsb_{k+1}——'1'/'H' 等宽 lsb 字形间距
+                // 虚高、窄 lsb 相邻对收紧，字距节奏不均（plotters 原实现同漏）。
+                let x_pen_i = (x_shift + cg.rect_min_x).round() as i32;
                 let angle = get_current_rotation();
                 if angle.abs() > 0.5 {
                     // 应用任意角度旋转
@@ -262,7 +252,7 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     let anchor_x = pos.0 + dx;
                     let anchor_y = pos.1 + dy;
                     for &(gx, gy, cov) in &cg.px {
-                        let rel_x = (gx + x_shift_i - min_x) as f64;
+                        let rel_x = (gx + x_pen_i - min_x) as f64;
                         let rel_y = (gy + y_shift - min_y) as f64;
                         let rot_x = rel_x * cos_a - rel_y * sin_a;
                         let rot_y = rel_x * sin_a + rel_y * cos_a;
@@ -274,7 +264,7 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     }
                 } else {
                     for &(gx, gy, cov) in &cg.px {
-                        let fx = pos.0 + gx + x_shift_i + dx - min_x;
+                        let fx = pos.0 + gx + x_pen_i + dx - min_x;
                         let fy = pos.1 + gy + y_shift + dy - min_y;
                         if fx >= 0 && fx < w as i32 && fy >= 0 && fy < h as i32 {
                             self.inner.draw_pixel((fx, fy), color.mix(cov as f64))?;
