@@ -1680,6 +1680,33 @@ pub fn box_(_py: Python<'_>, _on: Option<bool>) -> PyResult<()> {
 }
 
 #[pyfunction]
+/// plt.sca(ax)：把 ax 设为当前 Axes（ax 必须属于当前 Figure）。
+///
+/// 参数:
+///     ax: 目标 Axes（须由当前 figure 的 add_subplot/subplots 创建；twin 轴
+///     不在 axes_list 中，传入将抛 ValueError——子集记录）
+///
+/// 示例:
+///     >>> fig, axes = plt.subplots(2, 2)
+///     >>> plt.sca(axes[1, 0])   # 后续 plt.* 调用作用于该子图
+///     >>> plt.plot([1, 2], [1, 2])
+pub fn sca(py: Python<'_>, ax: &Bound<'_, Axes>) -> PyResult<()> {
+    let fig = get_current_figure(py)?;
+    let target = ax.as_ptr();
+    {
+        let fig_ref = fig.borrow();
+        for (i, a) in fig_ref.axes_list.iter().enumerate() {
+            if a.bind(py).as_ptr() == target {
+                drop(fig_ref);
+                fig.borrow_mut().current_axes_index = i;
+                return Ok(());
+            }
+        }
+    }
+    Err(PyValueError::new_err("ax is not in the current Figure"))
+}
+
+#[pyfunction]
 pub fn minorticks_on(py: Python<'_>) -> PyResult<()> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);

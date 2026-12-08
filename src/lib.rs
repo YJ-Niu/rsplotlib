@@ -386,6 +386,7 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(utils::pyfuncs::yscale, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::margins, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::box_, m)?)?;
+    m.add_function(wrap_pyfunction!(utils::pyfuncs::sca, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::minorticks_on, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::minorticks_off, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::axhspan, m)?)?;

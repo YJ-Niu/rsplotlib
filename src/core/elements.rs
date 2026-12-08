@@ -48,6 +48,21 @@ pub struct BBox {
 }
 
 #[derive(Clone)]
+pub struct ImageRaw {
+    /// 二维标量原始数据（未上色），set_clim 重上色时复用。
+    pub data: Vec<Vec<f64>>,
+    /// 上色所用色图名。
+    pub cmap: String,
+    /// 生效归一化下/上限（自动范围时为数据实际范围），get_clim 返回值。
+    pub lo: f64,
+    pub hi: f64,
+    /// 归一化类型：true = log。
+    pub is_log: bool,
+    /// 构建时是否应用了行翻转（origin='upper'）——重上色后需再次翻转。
+    pub flip_rows: bool,
+}
+
+#[derive(Clone)]
 pub enum PlotElement {
     Line {
         /// X 坐标，行主序。缺失值（Python 的 None/空串）与非法值统一以 `NaN`
@@ -164,6 +179,8 @@ pub enum PlotElement {
         alpha: f64,
         /// 插值方法：`nearest`（块状、有分界线）或 `bilinear`/`bicubic`（平滑渐变）。
         interpolation: String,
+        /// 二维标量路径的原始数据快照（RGB 路径为 None）——set_clim 重上色用。
+        raw: Option<ImageRaw>,
     },
     Text {
         x: f64,
