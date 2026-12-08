@@ -114,6 +114,20 @@ pub fn clear_figure_registry() {
     }
 }
 
+/// Figure 级文本（plt.figtext / fig.text）：画布分数坐标 (0-1)。
+#[derive(Clone)]
+pub struct FigureText {
+    pub x: f64,
+    pub y: f64,
+    pub text: String,
+    pub fontsize: f64,
+    /// 颜色串（空 = 黑）；渲染期经 parse_color 解析。
+    pub color: String,
+    pub ha: String,
+    pub va: String,
+    pub family: Option<String>,
+}
+
 #[pyclass]
 pub struct Figure {
     pub axes_list: Vec<Py<Axes>>,
@@ -121,6 +135,8 @@ pub struct Figure {
     pub ncols: usize,
     pub suptitle: String,
     pub suptitle_pad: f64,
+    /// Figure 级文本（plt.figtext / fig.text）。
+    pub figure_texts: Vec<FigureText>,
     pub width: u32,
     pub height: u32,
     pub dpi: f64,
@@ -182,6 +198,7 @@ impl Figure {
             ncols: 1,
             suptitle: String::new(),
             suptitle_pad: 5.0,
+            figure_texts: Vec::new(),
             width: w,
             height: h,
             dpi,       // P0-7：override 种子（局部变量已解析）
@@ -267,6 +284,38 @@ impl Figure {
     fn suptitle(&mut self, text: String, pad: f64) {
         self.suptitle = text;
         self.suptitle_pad = pad;
+    }
+
+    /// mpl Figure.text（plt.figtext）：画布分数坐标 (0-1) 绘制文本。
+    ///
+    /// 子集记录：返回 ()（mpl 返回 Text——figure 级无元素模型）；va='baseline'
+    /// 用 mathtext Baseline 对齐实现；fontdict 未接线（kwargs 直传 fontsize/
+    /// color/ha/va/family）。
+    ///
+    /// 示例:
+    ///     >>> fig.text(0.5, 0.02, "注：数据来源", ha="center", fontsize=8)
+    #[pyo3(signature = (x, y, s, fontsize=None, color=None, ha=None, va=None, family=None))]
+    fn text(
+        &mut self,
+        x: f64,
+        y: f64,
+        s: String,
+        fontsize: Option<f64>,
+        color: Option<String>,
+        ha: Option<String>,
+        va: Option<String>,
+        family: Option<String>,
+    ) {
+        self.figure_texts.push(FigureText {
+            x,
+            y,
+            text: s,
+            fontsize: fontsize.unwrap_or(10.0),
+            color: color.unwrap_or_default(),
+            ha: ha.unwrap_or_else(|| "left".to_string()),
+            va: va.unwrap_or_else(|| "baseline".to_string()),
+            family,
+        });
     }
 
     /// mpl Figure.colorbar（第十二批，2026-12-06）：`fig.colorbar(im, ...)`
@@ -1808,6 +1857,39 @@ impl Figure {
                 Some(sup_family.as_str()),
                 crate::utils::mathtext::HAlign::Center,
                 crate::utils::mathtext::VAlign::Bottom,
+            )?;
+        }
+
+        // Figure 级文本（plt.figtext / fig.text）：画布分数坐标，逐条绘制在 root 上。
+        for ft in &self.figure_texts {
+            let ft_color = if ft.color.is_empty() {
+                RGBColor(0, 0, 0)
+            } else {
+                crate::core::colors::to_plotters_color(crate::core::colors::parse_color(
+                    &ft.color, 0,
+                )?)
+            };
+            let h = match ft.ha.as_str() {
+                "center" => crate::utils::mathtext::HAlign::Center,
+                "right" => crate::utils::mathtext::HAlign::Right,
+                _ => crate::utils::mathtext::HAlign::Left,
+            };
+            let v = match ft.va.as_str() {
+                "top" => crate::utils::mathtext::VAlign::Top,
+                "center" => crate::utils::mathtext::VAlign::Center,
+                "bottom" => crate::utils::mathtext::VAlign::Bottom,
+                _ => crate::utils::mathtext::VAlign::Baseline,
+            };
+            crate::utils::mathtext::draw_math_area(
+                &root,
+                ft.x * total_w,
+                ft.y * total_h,
+                &ft.text,
+                ft.fontsize,
+                ft_color,
+                ft.family.as_deref(),
+                h,
+                v,
             )?;
         }
 

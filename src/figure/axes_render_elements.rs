@@ -2369,6 +2369,7 @@ where
                 img_h,
                 alpha,
                 interpolation,
+                raw: _,
             } => {
                 let (img_w, img_h) = (*img_w, *img_h);
                 if img_w == 0 || img_h == 0 {

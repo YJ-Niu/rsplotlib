@@ -11,7 +11,7 @@ use pyo3::types::{PyAny, PyBytes, PyDict, PyList, PyTuple};
 use crate::core::colors::{
     RgbColor, default_color, default_color_str, parse_color, to_plotters_color,
 };
-use crate::core::elements::{ArrowSpec, PlotElement};
+use crate::core::elements::{ArrowSpec, ImageRaw, PlotElement};
 use crate::figure::scale::{AxisScale, format_tick_value, parse_axis_scale};
 use crate::utils::font_stack;
 use crate::utils::mathtext::{HAlign, VAlign};
@@ -386,6 +386,42 @@ pub(crate) fn image_array_to_rgb_rows(
 
 /// 就地按行块上下翻转扁平（行主序）像素缓冲区，用于 origin='lower' 的行序翻转。
 /// `w`/`h` 为图像宽/高，`pixels.len()` 须等于 `w * h`。
+/// 二维标量数据按 [lo, hi] 归一化（线性或对数）后经 colormap 上色，
+/// 行主序扁平 RGB。imshow 的 2D 路径与 set_clim 重上色共用。
+fn colorize_2d(
+    data: &[Vec<f64>],
+    cmap: &str,
+    lo: f64,
+    hi: f64,
+    use_log: bool,
+) -> Vec<(u8, u8, u8)> {
+    let range = if (hi - lo).abs() < 1e-12 {
+        1.0
+    } else {
+        hi - lo
+    };
+    let log_lo = lo.ln();
+    let log_range = hi.ln() - lo.ln();
+    let n = data.first().map(|r| r.len()).unwrap_or(0) * data.len();
+    let mut pixels: Vec<(u8, u8, u8)> = Vec::with_capacity(n);
+    for row in data {
+        for &v in row {
+            let t = if use_log {
+                if v > 0.0 {
+                    ((v.ln() - log_lo) / log_range).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                }
+            } else {
+                ((v - lo) / range).clamp(0.0, 1.0)
+            };
+            let c = crate::core::colormap::colormap_color(cmap, t);
+            pixels.push((c.0, c.1, c.2));
+        }
+    }
+    pixels
+}
+
 pub(crate) fn flip_image_rows(pixels: &mut [(u8, u8, u8)], w: usize, h: usize) {
     if w == 0 || h == 0 {
         return;
@@ -3596,6 +3632,7 @@ impl Axes {
                 img_h,
                 alpha: a,
                 interpolation: interp,
+                raw: None,
             });
             return Ok(());
         }
@@ -3610,6 +3647,7 @@ impl Axes {
                 img_h,
                 alpha: a,
                 interpolation: interp,
+                raw: None,
             });
             return Ok(());
         }
@@ -3644,31 +3682,9 @@ impl Axes {
         }
         // 归一化到 [0,1]：对数模式用 (ln v - ln lo)/(ln hi - ln lo)，非正值/无效值映射为 0。
         let use_log = is_log && lo > 0.0 && hi > 0.0 && (hi.ln() - lo.ln()).abs() > 1e-12;
-        let range = if (hi - lo).abs() < 1e-12 {
-            1.0
-        } else {
-            hi - lo
-        };
-        let log_lo = lo.ln();
-        let log_range = hi.ln() - lo.ln();
         let img_h = data.len();
         let img_w = data.first().map(|r| r.len()).unwrap_or(0);
-        let mut pixels: Vec<(u8, u8, u8)> = Vec::with_capacity(img_w * img_h);
-        for row in &data {
-            for &v in row {
-                let t = if use_log {
-                    if v > 0.0 {
-                        ((v.ln() - log_lo) / log_range).clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    }
-                } else {
-                    ((v - lo) / range).clamp(0.0, 1.0)
-                };
-                let c = crate::core::colormap::colormap_color(cmap, t);
-                pixels.push((c.0, c.1, c.2));
-            }
-        }
+        let mut pixels: Vec<(u8, u8, u8)> = colorize_2d(&data, cmap, lo, hi, use_log);
         if flip_rows {
             flip_image_rows(&mut pixels, img_w, img_h);
         }
@@ -3678,8 +3694,70 @@ impl Axes {
             img_h,
             alpha: a,
             interpolation: interp,
+            raw: Some(ImageRaw {
+                data,
+                cmap: cmap.to_string(),
+                lo,
+                hi,
+                is_log,
+                flip_rows,
+            }),
         });
         Ok(())
+    }
+
+    /// mpl Axes.set_clim：更新最近图像元素的色值归一化范围。
+    ///
+    /// None 参数保持现值（mpl clim(vmin=None, vmax=None) 语义）；对原始二维
+    /// 数据以新范围重上色（log/线性沿用构建时归一化类型）。RGB 路径图像与
+    /// imshow 之外的元素不受影响。找不到可更新图像时抛 ValueError（mpl 文案）。
+    ///
+    /// 示例:
+    ///     >>> ax.imshow(data, cmap="hot")
+    ///     >>> ax.set_clim(0, 10)
+    #[pyo3(signature = (vmin=None, vmax=None))]
+    pub fn set_clim(&mut self, vmin: Option<f64>, vmax: Option<f64>) -> PyResult<()> {
+        for e in self.elements.iter_mut().rev() {
+            if let PlotElement::Image {
+                pixels,
+                raw: Some(r),
+                ..
+            } = e
+            {
+                let lo = vmin.unwrap_or(r.lo);
+                let hi = vmax.unwrap_or(r.hi);
+                let use_log = r.is_log && lo > 0.0 && hi > 0.0 && (hi.ln() - lo.ln()).abs() > 1e-12;
+                let img_h = r.data.len();
+                let img_w = r.data.first().map(|row| row.len()).unwrap_or(0);
+                let mut px = colorize_2d(&r.data, &r.cmap, lo, hi, use_log);
+                if r.flip_rows {
+                    flip_image_rows(&mut px, img_w, img_h);
+                }
+                r.lo = lo;
+                r.hi = hi;
+                *pixels = px;
+                let norm_kind = if r.is_log { "log" } else { "linear" };
+                self.mappable = Some((r.cmap.clone(), lo, hi, norm_kind.to_string()));
+                return Ok(());
+            }
+        }
+        Err(PyValueError::new_err(
+            "No mappable was found to update clim",
+        ))
+    }
+
+    /// mpl Axes.get_clim：最近图像元素的 (vmin, vmax)（构建时含自动范围）。
+    ///
+    /// 示例:
+    ///     >>> lo, hi = ax.get_clim()
+    #[pyo3(signature = ())]
+    pub fn get_clim(&self) -> PyResult<(f64, f64)> {
+        for e in self.elements.iter().rev() {
+            if let PlotElement::Image { raw: Some(r), .. } = e {
+                return Ok((r.lo, r.hi));
+            }
+        }
+        Err(PyValueError::new_err("No mappable was found to get clim"))
     }
 
     /// 记录最近一次可映射绘制的 (cmap, vmin, vmax[, norm])，供随后的 colorbar() 使用。
@@ -4091,7 +4169,7 @@ impl Axes {
 
     /// 用显式的 (label, color, linestyle, marker, linewidth) 条目替换图例内容并显示。
     /// 供 Python 端 `ax.legend(handles, labels)` 使用：从 handles 取样式、labels 取文本。
-    #[pyo3(signature = (entries, loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None))]
+    #[pyo3(signature = (entries, loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None, ncol=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn set_legend_entries(
         &mut self,
@@ -4111,6 +4189,7 @@ impl Axes {
         handlelength: Option<f64>,
         handletextpad: Option<f64>,
         columnspacing: Option<f64>,
+        ncol: Option<usize>,
     ) {
         self.legend_labels = entries
             .into_iter()
@@ -4161,6 +4240,9 @@ impl Axes {
         }
         if columnspacing.is_some() {
             self.legend_columnspacing = columnspacing;
+        }
+        if ncol.is_some() {
+            self.legend_ncol = ncol;
         }
     }
 

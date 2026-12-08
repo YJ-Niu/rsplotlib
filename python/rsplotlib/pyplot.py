@@ -2461,20 +2461,15 @@ def legend(*args, **kwargs):
             if not (isinstance(marker, str) and marker.strip() not in ('', 'none')):
                 marker = None
             entries.append((_render_mathtext(str(lbl)), color, ls, marker, lw, 1.0))
-        if ncol is not None:
-            warnings.warn(
-                "legend: handles+labels 显式路径暂不支持 ncol，已忽略",
-                stacklevel=2,
-            )
-        # 关键字传参匹配 Rust set_legend_entries 签名（16 参、无 ncol；
-        # 此前按位置传 17 参越界必 TypeError，2026-12-05 修复）
+        # 关键字传参匹配 Rust set_legend_entries 签名（含 ncol——handles 路径
+        # 列布局与 legend 常规路径共用 draw_legend 渲染端）
         return ax.set_legend_entries(
             entries, loc=loc, facecolor=facecolor, framealpha=framealpha,
             edgecolor=edgecolor, fontsize=fontsize, frameon=frameon, shadow=shadow,
             title=title, title_fontsize=title_fontsize, labelcolor=labelcolor,
             borderpad=borderpad, labelspacing=labelspacing,
             handlelength=handlelength, handletextpad=handletextpad,
-            columnspacing=columnspacing)
+            columnspacing=columnspacing, ncol=ncol)
     return _rsplotlib.legend(loc, facecolor, framealpha, edgecolor, fontsize, ncol,
                              frameon, shadow, title, title_fontsize, labelcolor,
                              borderpad, labelspacing, handlelength, handletextpad,
@@ -3246,6 +3241,20 @@ def gcf(**kwargs):
     return _rsplotlib.gcf()
 
 
+def sca(ax):
+    """把 ax 设为当前 Axes（后续 plt.* 调用作用于该子图）。
+
+    用法:
+        fig, axes = plt.subplots(2, 2)
+        plt.sca(axes[1, 0])   # 切换到左下子图
+        plt.plot([1, 2], [1, 2])
+
+    Args:
+        ax: 目标 Axes（须属于当前 Figure；twin 轴不支持——抛 ValueError）
+    """
+    return _rsplotlib.sca(ax)
+
+
 def cla():
     """清空当前 Axes 内容。"""
     return _rsplotlib.cla()
@@ -3254,6 +3263,130 @@ def cla():
 def clf():
     """清空当前 Figure 内容 (清除所有子图)。"""
     return _rsplotlib.clf()
+
+
+def contourf(*args, **kwargs):
+    """绘制填充等高线（当前轴）。
+
+    用法:
+        plt.contourf(X, Y, Z, levels=10, cmap='viridis')
+        plt.contourf(Z)                    # 仅 Z，X/Y 自动编号
+
+    Args:
+        levels: 等高层级（int 或显式边界序列）
+        cmap: 色图名；vmin/vmax: 色值范围
+    """
+    return gca().contourf(*args, **kwargs)
+
+
+def pcolormesh(*args, **kwargs):
+    """绘制伪彩色网格图（当前轴）。
+
+    用法:
+        plt.pcolormesh(X, Y, Z, cmap='hot')
+        plt.pcolormesh(Z)                  # 仅 Z
+
+    Args:
+        cmap: 色图名；vmin/vmax: 色值范围
+    """
+    return gca().pcolormesh(*args, **kwargs)
+
+
+def figtext(x, y, s, fontdict=None, **kwargs):
+    """在 Figure 画布分数坐标 (0-1) 处绘制文本（mpl figtext）。
+
+    用法:
+        plt.figtext(0.5, 0.02, "注：数据来源", ha="center", fontsize=8)
+
+    Args:
+        x, y: 画布分数坐标；s: 文本内容
+        fontsize/color/ha/va/family: 文本样式（ha: left/center/right，
+            va: baseline/top/center/bottom）
+    """
+    kwargs.pop('fontdict', None)  # mpl 签名占位（接受不生效——子集记录）
+    return gcf().text(x, y, s, **kwargs)
+
+
+def ecdf(x, weights=None, *, complementary=False, orientation="vertical",
+         compress=False, **kwargs):
+    """绘制经验累积分布函数（ECDF）阶梯线（mpl 3.8+）。
+
+    用法:
+        plt.ecdf(data)                       # 竖向 ECDF
+        plt.ecdf(data, complementary=True)   # 1-ECDF（生存函数）
+        plt.ecdf(data, orientation='horizontal')
+
+    Args:
+        weights: 逐点权重（默认每点 1/n）
+        complementary: True 画 1-ECDF；orientation: 'vertical'/'horizontal'
+        compress: 相邻同值合并权重（渲染优化，语义等价）
+    """
+    return gca().ecdf(x, weights=weights, complementary=complementary,
+                      orientation=orientation, compress=compress, **kwargs)
+
+
+def fill(*args, **kwargs):
+    """绘制一个或多个闭合填充多边形（mpl fill）。
+
+    用法:
+        plt.fill(x, y)                       # 单个多边形
+        plt.fill(x1, y1, "r", x2, y2, "g")   # 多个多边形（颜色可内联）
+
+    Args:
+        color/facecolor: 填充色；edgecolor: 描边色；alpha: 透明度；linewidth: 描边宽
+    """
+    return gca().fill(*args, **kwargs)
+
+
+def matshow(X, fignum=None, **kwargs):
+    """以矩阵形式显示二维数组（origin='upper'、aspect='equal'，mpl matshow 语义）。
+
+    用法:
+        plt.matshow(Z, cmap='viridis')
+        plt.colorbar()                     # 附加色条
+    """
+    kwargs.pop('fignum', None)
+    kwargs.setdefault('origin', 'upper')
+    kwargs.setdefault('aspect', 'equal')
+    return gca().imshow(X, **kwargs)
+
+
+def clim(vmin=None, vmax=None):
+    """设置当前图像的色值归一化范围（None 保持现值，mpl clim 语义）。
+
+    用法:
+        plt.imshow(Z, cmap='hot')
+        plt.clim(0, 10)                    # 显式范围
+        lo, hi = plt.clim()                # 无参读取当前 (vmin, vmax)
+    """
+    ax = gca()
+    if vmin is None and vmax is None:
+        return ax.get_clim()
+    return ax.set_clim(vmin, vmax)
+
+
+def table(cell_text=None, **kwargs):
+    """在当前轴下绘制表格（参数同 Axes.table）。
+
+    用法:
+        plt.table(cell_text=[["1", "2"]], row_labels=["A"], col_labels=["x", "y"])
+    """
+    return gca().table(cell_text=cell_text, **kwargs)
+
+
+def violinplot(dataset, positions=None, vert=True, widths=0.5,
+               showmeans=False, showextrema=True, showmedians=False,
+               quantiles=None, points=100, bw_method=None):
+    """在当前轴绘制小提琴图（mpl 默认值对齐：widths=0.5、showmedians=False）。
+
+    用法:
+        plt.violinplot([data1, data2], positions=[0, 1], showmedians=True)
+    """
+    return gca().violinplot(dataset, positions=positions, vert=vert,
+                            widths=widths, showmeans=showmeans,
+                            showextrema=showextrema, showmedians=showmedians,
+                            quantiles=quantiles, points=points,
+                            bw_method=bw_method)
 
 
 def close(fig=None):
@@ -3878,6 +4011,155 @@ def _patch_axes():
 
     _rs.Axes.imshow = _imshow
 
+    # ecdf/fill：纯 Python 实现（mpl 语义对齐），路由到 plot/add_patch_data 既有通道。
+    _orig_plot_for_ecdf = _rs.Axes.plot
+
+    def _ecdf(self, x, weights=None, *, complementary=False,
+              orientation="vertical", compress=False, **kwargs):
+        """mpl Axes.ecdf（3.8+）：经验累积分布函数阶梯线，返回 Line2D。
+
+        纯 Python 实现：排序 x → 累计概率 → steps 阶梯线（drawstyle 由
+        complementary/orientation 组合决定，与 mpl _axes.py:8131-8146 一致）。
+        子集：sticky_edges 未接线；compress 为相邻同值合并（语义等价）。
+        """
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError(f"orientation must be 'horizontal' or 'vertical', got {orientation!r}")
+        if "drawstyle" in kwargs or "ds" in kwargs:
+            raise TypeError("Cannot pass 'drawstyle' or 'ds' to ecdf()")
+        vals = _to_list(x)
+        if weights is None:
+            xs = sorted(vals)
+            n = len(xs)
+            cum = [(i + 1) / n for i in range(n)]
+        else:
+            pairs = sorted(zip(_to_list(x), _to_list(weights)), key=lambda p: p[0])
+            xs = [p[0] for p in pairs]
+            total = float(sum(_to_list(weights)))
+            s = 0.0
+            cum = []
+            for _, wt in pairs:
+                s += wt
+                cum.append(s / total)
+        if compress:
+            merged_x, merged_cum = [], []
+            for xv, cv in zip(xs, cum):
+                if merged_x and xv == merged_x[-1]:
+                    merged_cum[-1] = cv
+                else:
+                    merged_x.append(xv)
+                    merged_cum.append(cv)
+            xs, cum = merged_x, merged_cum
+
+        # Rust plot 无 drawstyle：把 mpl 的 steps-pre/post 数据展开为等价折线
+        # （重复横坐标点构造阶梯；对 ECDF 单调数据与 mpl 渲染逐像素一致）。
+        def _steps_expanded(xs_, ys_):
+            px = [xs_[0]]
+            py = [ys_[0]]
+            for k in range(1, len(xs_)):
+                px.append(xs_[k])
+                py.append(ys_[k - 1])
+                px.append(xs_[k])
+                py.append(ys_[k])
+            return px, py
+
+        if orientation == "vertical":
+            if not complementary:
+                line, = self.plot(*_steps_expanded(xs, cum), **kwargs)
+            else:
+                line, = self.plot(*_steps_expanded([xs[0], *xs], [1, *[1 - c for c in cum]]),
+                                  **kwargs)
+        else:  # horizontal
+            if not complementary:
+                line, = self.plot(*_steps_expanded([0, *cum], [xs[0], *xs]), **kwargs)
+            else:
+                line, = self.plot(*_steps_expanded([1, *[1 - c for c in cum]], [*xs, xs[-1]]),
+                                  **kwargs)
+        return line
+
+    _rs.Axes.ecdf = _ecdf
+
+    def _fill(self, *args, **kwargs):
+        """mpl Axes.fill：绘制一个或多个闭合填充多边形。
+
+        子集：经 add_patch_data 通道实现，返回 None（mpl 返回 Polygon 列表
+        ——无句柄模型记录）；仅支持 color/facecolor/alpha/linewidth kwargs。
+        """
+        color = kwargs.pop('color', None) or kwargs.pop('facecolor', None)
+        edgecolor = kwargs.pop('edgecolor', None)
+        alpha = kwargs.pop('alpha', 1.0)
+        linewidth = kwargs.pop('linewidth', 1.0)
+        vals = list(args)
+        if len(vals) < 2:
+            raise ValueError("fill() requires at least an x/y pair")
+        i = 0
+        while i < len(vals):
+            # mpl fill 形态：x1, y1, [color1], x2, y2, [color2], ...（颜色可内联）
+            if i + 1 >= len(vals):
+                raise ValueError("fill() requires an even number of x/y arguments")
+            x, y = vals[i], vals[i + 1]
+            i += 2
+            pair_color = color
+            if i < len(vals) and isinstance(vals[i], str):
+                pair_color = vals[i]
+                i += 1
+            xs = _to_list(x)
+            ys = _to_list(y)
+            if len(xs) != len(ys):
+                raise ValueError("fill(): x and y must have the same length")
+            self.add_patch_data(list(zip(xs, ys)), closed=True,
+                                face=pair_color, edge=edgecolor, fill=True,
+                                linewidth=linewidth, alpha=alpha)
+
+    _rs.Axes.fill = _fill
+
+    def _bar_label(self, container, labels=None, *, fmt="%g", label_type="edge",
+                   padding=0, **kwargs):
+        """mpl Axes.bar_label（3.4+）：给条形图柱子加数值标注，返回 Text 列表。
+
+        纯 Python 实现：遍历 container 句柄取柱几何，调 self.text 标注。
+        子集：竖向 Bar 语义（BarH 横向标注位置近似——get_height 对 BarH
+        返回厚度）；sticky padding 细节未接线。
+        """
+        if label_type not in ("edge", "center", "inside", "inside-base"):
+            raise ValueError(f"bar_label() got an unexpected label_type {label_type!r}")
+        handles = list(container)
+        if labels is None:
+            labels = [h.get_height() for h in handles]
+        texts = []
+        for h, lbl in zip(handles, labels):
+            if lbl is None:
+                continue
+            x = h.get_x()
+            y = h.get_y()
+            w = h.get_width()
+            ht = h.get_height()
+            if callable(fmt):
+                s = fmt(lbl)
+            else:
+                s = fmt % lbl
+            positive = ht >= 0
+            if label_type == "edge":
+                y_pos = y + ht
+                dy = padding if positive else -padding
+                va = "bottom" if positive else "top"
+            elif label_type == "center":
+                y_pos = y + ht / 2
+                dy = 0
+                va = "center"
+            else:  # inside / inside-base：顶端内侧
+                y_pos = y + ht
+                dy = -padding
+                va = "top" if positive else "bottom"
+            x_pos = x + w / 2
+            kwargs.setdefault("ha", "center")
+            kwargs.setdefault("va", va)
+            kwargs.setdefault("dx", 0)
+            kwargs.setdefault("dy", dy)
+            texts.append(self.text(x_pos, y_pos, s, **kwargs))
+        return texts
+
+    _rs.Axes.bar_label = _bar_label
+
     _orig_tick_params = _rs.Axes.tick_params
 
     def _tick_params(self, **kwargs):
@@ -4000,21 +4282,15 @@ def _patch_axes():
                 if not (isinstance(marker, str) and marker.strip() not in ('', 'none')):
                     marker = None
                 entries.append((_render_mathtext(str(lbl)), color, ls, marker, lw, 1.0))
-            if ncol is not None:
-                warnings.warn(
-                    "legend: handles+labels 显式路径暂不支持 ncol，已忽略",
-                    stacklevel=2,
-                )
-            # 关键字传参匹配 Rust set_legend_entries 签名（16 参、无 ncol；
-            # 此前按位置传 17 参越界必 TypeError——Axes 级 handles 路径的既有
-            # bug，与模块级 legend 同批修复，2026-12-05）
+            # 关键字传参匹配 Rust set_legend_entries 签名（含 ncol——handles
+            # 路径列布局与 legend 常规路径共用 draw_legend 渲染端）
             return self.set_legend_entries(
                 entries, loc=loc, facecolor=facecolor, framealpha=framealpha,
                 edgecolor=edgecolor, fontsize=fontsize, frameon=frameon, shadow=shadow,
                 title=title, title_fontsize=title_fontsize, labelcolor=labelcolor,
                 borderpad=borderpad, labelspacing=labelspacing,
                 handlelength=handlelength, handletextpad=handletextpad,
-                columnspacing=columnspacing)
+                columnspacing=columnspacing, ncol=ncol)
         return _orig_legend(self, loc, facecolor, framealpha, edgecolor, fontsize, ncol,
                             frameon, shadow, title, title_fontsize, labelcolor,
                             borderpad, labelspacing, handlelength, handletextpad,
@@ -4026,17 +4302,17 @@ def _patch_axes():
     _orig_set_xlim = _rs.Axes.set_xlim
     _orig_set_ylim = _rs.Axes.set_ylim
 
-    def _set_xlim(self, *args, **kwargs):
-        if len(args) == 1 and isinstance(args[0], (tuple, list)):
-            lo, hi = args[0]
-            return _orig_set_xlim(self, left=lo, right=hi)
-        return _orig_set_xlim(self, *args, **kwargs)
+    def _set_xlim(self, left=None, right=None, **kwargs):
+        # mpl 签名 set_xlim(left=None, right=None, ...)：兼容元组形态 set_xlim((lo, hi))
+        if isinstance(left, (tuple, list)):
+            left, right = left
+        return _orig_set_xlim(self, left=left, right=right, **kwargs)
 
-    def _set_ylim(self, *args, **kwargs):
-        if len(args) == 1 and isinstance(args[0], (tuple, list)):
-            lo, hi = args[0]
-            return _orig_set_ylim(self, bottom=lo, top=hi)
-        return _orig_set_ylim(self, *args, **kwargs)
+    def _set_ylim(self, bottom=None, top=None, **kwargs):
+        # mpl 签名 set_ylim(bottom=None, top=None, ...)：兼容元组形态 set_ylim((lo, hi))
+        if isinstance(bottom, (tuple, list)):
+            bottom, top = bottom
+        return _orig_set_ylim(self, bottom=bottom, top=top, **kwargs)
 
     _rs.Axes.set_xlim = _set_xlim
     _rs.Axes.set_ylim = _set_ylim
@@ -4110,14 +4386,20 @@ def _patch_axes():
     _orig_set_ylabel = _rs.Axes.set_ylabel
     _orig_set_title = _rs.Axes.set_title
 
-    def _set_xlabel(self, text, *args, **kwargs):
-        return _orig_set_xlabel(self, _render_mathtext(text), *args, **kwargs)
+    def _set_xlabel(self, text, *args, labelpad=None, loc=None, **kwargs):
+        # labelpad 为 mpl 签名占位（Rust 层无对应参数——接受不生效，子集记录）
+        return _orig_set_xlabel(self, _render_mathtext(text), *args, loc=loc, **kwargs)
 
-    def _set_ylabel(self, text, *args, **kwargs):
-        return _orig_set_ylabel(self, _render_mathtext(text), *args, **kwargs)
+    def _set_ylabel(self, text, *args, labelpad=None, loc=None, **kwargs):
+        # labelpad 为 mpl 签名占位（Rust 层无对应参数——接受不生效，子集记录）
+        return _orig_set_ylabel(self, _render_mathtext(text), *args, loc=loc, **kwargs)
 
-    def _set_title(self, text, *args, **kwargs):
-        return _orig_set_title(self, _render_mathtext(text), *args, **kwargs)
+    def _set_title(self, text, *args, labelpad=None, loc=None, y=None, fontdict=None, **kwargs):
+        # labelpad → Rust pad（mpl 命名对齐）；None 不传避免覆盖 Rust 默认
+        if labelpad is not None:
+            kwargs.setdefault("pad", labelpad)
+        return _orig_set_title(self, _render_mathtext(text), *args, loc=loc, y=y,
+                               fontdict=fontdict, **kwargs)
 
     _rs.Axes.set_xlabel = _set_xlabel
     _rs.Axes.set_ylabel = _set_ylabel
