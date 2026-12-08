@@ -2,17 +2,138 @@
 import typing
 
 
-class AutoMinorLocator:
+class AnnotationHandle:
     """
-    自动次要刻度定位器
+    mpl Annotation 句柄（第八批，2026-12-06）：引用父 Axes 中的 Annotate
+    元素——mpl ax.annotate 返回 Annotation 艺术家（Text 子类 + _AnnotationBase
+    ——text.py:1910）；rsplotlib 子集：Text 族读写（text/color/fontsize/ha/
+    family）+ 位置（xytext——mpl Text.set_position@1373）+ visible（新字段
+    ——Text P0-3 先例）+ remove（Artist 基类）。与 TextHandle 同款
+    parent+index 模式（索引漂移约束相同——移除中间元素后请重新获取句柄）。
     
-    底层实现: Rust AutoMinorLocator
-    
-    Args:
-        n: 每个主要间隔中的次要刻度数 (默认: 5)
+    未接线（记录）：set_arrowprops（本 mpl 版本 Annotation API 面未见——
+    arrowprops 创建期固定）、va（patch 层已丢弃——无字段）、annotation_clip/
+    draggable（交互基础设施）；set_xy/get_xy 为 rsplotlib 扩展收录（经典 mpl
+    + 野生代码惯例——本版本 API 面未见——记录，WedgeHandle.set_explode 同
+    处理）。
     """
 
-    def __init__(self, n = 5) -> typing.Any:
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_color(self, ) -> typing.Any:
+        """
+        mpl Text.get_color——有效 hex（宽松解析回退黑色——渲染臂
+        parse_color(...).unwrap_or(RgbColor(0, 0, 0)) 语义一致；Annotate.
+        color 存原始串——渲染逐帧解析）。
+        """
+        ...
+
+    def get_family(self, ) -> typing.Any:
+        """
+        mpl Text.get_family（None = 未设置字体族（或句柄失效——TextHandle
+        同款歧义，记录）。
+        """
+        ...
+
+    def get_fontsize(self, ) -> typing.Any:
+        """
+        mpl Text.get_fontsize。
+        """
+        ...
+
+    def get_ha(self, ) -> typing.Any:
+        """
+        mpl Text.get_ha（水平对齐——"left"/"center"/"right"）。
+        """
+        ...
+
+    def get_position(self, ) -> typing.Any:
+        """
+        mpl Text.get_position@1033——有效文本位置（xytext；None = 与 xy 同
+        ——annotate 创建语义）。
+        """
+        ...
+
+    def get_text(self, ) -> typing.Any:
+        """
+        mpl Text.get_text（None = 句柄失效，如 cla/remove 后）。
+        """
+        ...
+
+    def get_visible(self, ) -> typing.Any:
+        """
+        mpl Artist.get_visible（false = 渲染跳过文本+箭头——bounds/legend
+        不受影响——Text P0-3 同款子集）。
+        """
+        ...
+
+    def get_xy(self, ) -> typing.Any:
+        """
+        rsplotlib 扩展（经典 mpl Annotation.set_xy——本 mpl 版本 API 面未见
+        ——记录，WedgeHandle.set_explode 同处理）：被标注点（= xy 字段——
+        箭头尖端）。
+        """
+        ...
+
+    def remove(self, ) -> None:
+        """
+        mpl Artist.remove——移除标注（elements.remove(index)——后续句柄索引
+        漂移——TextHandle 同约束记录；本句柄 remove 后失效（parent.take——
+        防陈旧索引误改他元素）。
+        """
+        ...
+
+    def set_color(self, color) -> None:
+        """
+        mpl Text.set_color（原始串存储——渲染逐帧宽松解析——创建路径语义
+        一致）。
+        """
+        ...
+
+    def set_family(self, family) -> typing.Any:
+        """
+        mpl Text.set_family（None = 清除字体族——回退渲染字体栈选择）。
+        """
+        ...
+
+    def set_fontsize(self, size) -> None:
+        ...
+
+    def set_ha(self, ha) -> typing.Any:
+        ...
+
+    def set_position(self, xy) -> typing.Any:
+        """
+        mpl Text.set_position@1373——文本位置（= xytext 字段）。
+        """
+        ...
+
+    def set_text(self, text) -> None:
+        """
+        mpl Text.set_text（Bound + str 回退——TextHandle 同款；绑定 `text: t`
+        改名避免参数遮蔽——第四批教训）。
+        """
+        ...
+
+    def set_visible(self, visible) -> None:
+        ...
+
+    def set_xy(self, xy) -> typing.Any:
+        ...
+
+class AutoMinorLocator:
+    """
+    AutoMinorLocator - 自动次要刻度定位器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
         ...
 
     def tick_values(self, vmin, vmax) -> typing.Any:
@@ -69,7 +190,7 @@ class Axes:
         """
         ...
 
-    def annotate(self, text, xy, xytext = None, fontsize = None, color = None, arrowprops = None, xycoords = 'data', textcoords = None, ha = None, family = None, **kwargs) -> typing.Any:
+    def annotate(self, text, xy, xytext = None, fontsize = None, color = None, arrowprops = None, xycoords = 'data', textcoords = None, ha = None, family = None, **kwargs) -> AnnotationHandle:
         """
         添加带箭头的文本标注 (由 Rust 层实现)
         
@@ -179,7 +300,7 @@ class Axes:
         """
         ...
 
-    def bar(self, x, height, width = 0.8, color = None, label = None, bottom = None, edgecolor = None, linewidth = None, **kwargs) -> typing.Any:
+    def bar(self, x, height, width = 0.8, color = None, label = None, bottom = None, edgecolor = None, linewidth = None, **kwargs) -> list[BarHandle]:
         """
         mpl Axes.bar（第四批扩参 2026-12-06）：bottom（标量或序列广播——
         显式影响 sticky 基线/margin 语义）、edgecolor/linewidth（逐柱描边——
@@ -197,7 +318,17 @@ class Axes:
         """
         ...
 
-    def barh(self, y, width, height = 0.8, color = None, label = None, left = None, edgecolor = None, linewidth = None, **kwargs) -> typing.Any:
+    def bar_label(self, container, labels = None, fmt = '%g', label_type = 'edge', padding = 0, **kwargs) -> typing.Any:
+        """
+        mpl Axes.bar_label（3.4+）：给条形图柱子加数值标注，返回 Text 列表。
+        
+        纯 Python 实现：遍历 container 句柄取柱几何，调 self.text 标注。
+        子集：竖向 Bar 语义（BarH 横向标注位置近似——get_height 对 BarH
+        返回厚度）；sticky padding 细节未接线。
+        """
+        ...
+
+    def barh(self, y, width, height = 0.8, color = None, label = None, left = None, edgecolor = None, linewidth = None, **kwargs) -> list[BarHandle]:
         """
         mpl Axes.barh（第四批扩参——left 对应 bar 的 bottom，对称；返回
         BarHandle 列表）。
@@ -252,6 +383,16 @@ class Axes:
     def contourf(self, *args, **kwargs) -> typing.Any:
         ...
 
+    def ecdf(self, x, weights = None, complementary = False, orientation = 'vertical', compress = False, **kwargs) -> typing.Any:
+        """
+        mpl Axes.ecdf（3.8+）：经验累积分布函数阶梯线，返回 Line2D。
+        
+        纯 Python 实现：排序 x → 累计概率 → steps 阶梯线（drawstyle 由
+        complementary/orientation 组合决定，与 mpl _axes.py:8131-8146 一致）。
+        子集：sticky_edges 未接线；compress 为相邻同值合并（语义等价）。
+        """
+        ...
+
     def enable_colorbar(self, ) -> typing.Any:
         """
         基于当前记录的 mappable 启用颜色条；无 mappable 时按 viridis / [0,1] 兜底。
@@ -286,6 +427,15 @@ class Axes:
         """
         ...
 
+    def fill(self, *args, **kwargs) -> typing.Any:
+        """
+        mpl Axes.fill：绘制一个或多个闭合填充多边形。
+        
+        子集：经 add_patch_data 通道实现，返回 None（mpl 返回 Polygon 列表
+        ——无句柄模型记录）；仅支持 color/facecolor/alpha/linewidth kwargs。
+        """
+        ...
+
     def fill_between(self, x, y1, y2 = None, color = None, alpha = 0.3, label = None) -> typing.Any:
         """
         mpl Axes.fill_between：填充两条水平曲线之间的区域。
@@ -309,12 +459,21 @@ class Axes:
         """
         ...
 
-    def get_clim(self, ) -> typing.Any:
+    def get_clim(self, ) -> tuple[float, float]:
         """
         mpl Axes.get_clim：最近图像元素的 (vmin, vmax)（构建时含自动范围）。
         
         示例:
             >>> lo, hi = ax.get_clim()
+        """
+        ...
+
+    def get_cmap(self, ) -> str:
+        """
+        mpl Image.get_cmap：最近图像元素的色图名。
+        
+        示例:
+            >>> print(ax.get_cmap())
         """
         ...
 
@@ -368,7 +527,7 @@ class Axes:
         """
         ...
 
-    def get_xlim(self, ) -> typing.Any:
+    def get_xlim(self, ) -> tuple[float, float]:
         """
         获取 x 轴范围
         """
@@ -394,7 +553,7 @@ class Axes:
         """
         ...
 
-    def get_ylim(self, ) -> typing.Any:
+    def get_ylim(self, ) -> tuple[float, float]:
         """
         获取 y 轴范围
         """
@@ -403,7 +562,7 @@ class Axes:
     def get_yscale(self, ) -> typing.Any:
         ...
 
-    def grid(self, visible = None, c = None, ls = None, lw = None, axis = None, which = None) -> typing.Any:
+    def grid(self, visible = None, c = None, ls = None, lw = None, axis = None, which = None) -> None:
         """
         mpl Axes.grid（第十批扩参 2026-12-06）：which（mpl grid@_base.py:
         3405 默认 'major'——'minor'/'both' → 启用 minor 网格（镜像
@@ -455,7 +614,7 @@ class Axes:
         """
         ...
 
-    def imshow(self, x, cmap = None, aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None, **kwargs) -> typing.Any:
+    def imshow(self, x, cmap = None, aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None, **kwargs) -> ScalarFormatter:
         """
         mpl Axes.imshow：显示二维图像/矩阵。
         
@@ -562,7 +721,7 @@ class Axes:
         """
         ...
 
-    def plot(self, *args, **kwargs) -> typing.Any:
+    def plot(self, *args, **kwargs) -> list[Line2D]:
         """
         mpl Axes.plot：绘制折线/标记图，返回 Line2D 句柄。
         
@@ -592,7 +751,7 @@ class Axes:
         """
         ...
 
-    def remove(self, ) -> typing.Any:
+    def remove(self, ) -> None:
         ...
 
     def scatter(self, x, y, s = None, c = None, marker = None, label = None, alpha = 1.0, edgecolor = None, linewidth = None, **kwargs) -> typing.Any:
@@ -658,7 +817,7 @@ class Axes:
         """
         ...
 
-    def set_clim(self, vmin = None, vmax = None) -> typing.Any:
+    def set_clim(self, vmin = None, vmax = None) -> None:
         """
         mpl Axes.set_clim：更新最近图像元素的色值归一化范围。
         
@@ -669,6 +828,19 @@ class Axes:
         示例:
             >>> ax.imshow(data, cmap="hot")
             >>> ax.set_clim(0, 10)
+        """
+        ...
+
+    def set_cmap(self, cmap) -> None:
+        """
+        mpl Image.set_cmap：更新最近图像元素的色图（cmap）。
+        
+        与 set_clim 同构：对原始二维数据以新色图重上色（norm 范围不变）。
+        RGB 路径图像（无 raw 快照）不受影响。找不到可更新图像时抛 ValueError。
+        
+        示例:
+            >>> ax.imshow(data)
+            >>> ax.set_cmap("cool")
         """
         ...
 
@@ -724,7 +896,7 @@ class Axes:
         """
         ...
 
-    def set_title(self, text, *args, labelpad = None, loc = None, y = None, fontdict = None, **kwargs) -> typing.Any:
+    def set_title(self, text, *args, labelpad = None, loc = None, y = None, fontdict = None, **kwargs) -> None:
         """
         mpl Axes.set_title（第十批扩参 2026-12-06）：fontdict（dict 键提取
         fontsize/color/family——fontweight/fontstyle 忽略（字体基础设施限制
@@ -756,7 +928,7 @@ class Axes:
     def set_xaxis_minor_locator(self, locator) -> typing.Any:
         ...
 
-    def set_xlabel(self, text, *args, labelpad = None, loc = None, **kwargs) -> typing.Any:
+    def set_xlabel(self, text, *args, labelpad = None, loc = None, **kwargs) -> None:
         """
         mpl Axes.set_xlabel / set_ylabel：设置轴标签。
         
@@ -773,7 +945,7 @@ class Axes:
         """
         ...
 
-    def set_xlim(self, left = None, right = None, **kwargs) -> typing.Any:
+    def set_xlim(self, left = None, right = None, **kwargs) -> None:
         """
         mpl Axes.set_xlim：设置 x 轴显示范围（set_ylim 对称）。
         
@@ -822,7 +994,7 @@ class Axes:
     def set_yaxis_minor_locator(self, locator) -> typing.Any:
         ...
 
-    def set_ylabel(self, text, *args, labelpad = None, loc = None, **kwargs) -> typing.Any:
+    def set_ylabel(self, text, *args, labelpad = None, loc = None, **kwargs) -> None:
         """
         mpl Axes.set_ylabel：设置 y 轴标签（与 set_xlabel 对称）。
         
@@ -831,7 +1003,7 @@ class Axes:
         """
         ...
 
-    def set_ylim(self, bottom = None, top = None, **kwargs) -> typing.Any:
+    def set_ylim(self, bottom = None, top = None, **kwargs) -> None:
         """
         mpl Axes.set_ylim：设置 y 轴显示范围（与 set_xlim 对称）。
         
@@ -916,7 +1088,7 @@ class Axes:
         """
         ...
 
-    def subplots_adjust(self, left, right, bottom, top, wspace, hspace) -> typing.Any:
+    def subplots_adjust(self, left, right, bottom, top, wspace, hspace) -> None:
         ...
 
     def table(self, cellText = None, colWidths = None, rowLabels = None, colLabels = None, rowColours = None, loc = 'bottom', **kwargs) -> typing.Any:
@@ -934,7 +1106,7 @@ class Axes:
         """
         ...
 
-    def text(self, x, y, s, fontsize = None, color = None, c = None, family = None, rotation = None, horizontalalignment = None, verticalalignment = None, transform = None, bbox = None, clip_on = None, alpha = None, weight = None, dx = None, dy = None, **kwargs) -> typing.Any:
+    def text(self, x, y, s, fontsize = None, color = None, c = None, family = None, rotation = None, horizontalalignment = None, verticalalignment = None, transform = None, bbox = None, clip_on = None, alpha = None, weight = None, dx = None, dy = None, **kwargs) -> Text:
         """
         在指定位置绘制文本
         
@@ -1039,6 +1211,459 @@ class Axes:
         """
         ...
 
+class Axis:
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_inverted(self, ) -> typing.Any:
+        """
+        mpl Axis.get_inverted（axis.py:1285）：轴方向是否反转。
+        """
+        ...
+
+    def get_label_text(self, ) -> typing.Any:
+        """
+        mpl Axis.get_label_text（axis.py:1852）：轴标签文本。子集：mpl 返回
+        Text 对象（常接 .get_text()）；rsplotlib 标签为字符串字段——直接返回
+        字符串（Axes.get_xlabel 同款模式，记录）。
+        """
+        ...
+
+    def get_major_formatter(self, ) -> typing.Any:
+        ...
+
+    def get_major_locator(self, ) -> typing.Any:
+        ...
+
+    def get_majorticklabels(self, ) -> typing.Any:
+        """
+        mpl Axis.get_majorticklabels（axis.py:1616）：主刻度标签字符串。子集：
+        mpl 返回 Text 对象列表（常接 set_*）；rsplotlib 返回字符串列表（与
+        get_label_text 同款模式，记录）。优先级镜像手动绘制路径：formatter
+        反射 > 非线性尺度格式 > 类别位置匹配 > 尺度格式。
+        """
+        ...
+
+    def get_majorticklocs(self, ) -> typing.Any:
+        """
+        mpl Axis.get_majorticklocs（axis.py:1751）：主刻度位置。子集：不含
+        像素稀释（渲染期优化；mpl locator 层同样不稀释——记录）。
+        """
+        ...
+
+    def get_minor_formatter(self, ) -> typing.Any:
+        """
+        mpl Axis.get_minor_formatter（axis.py:1868）：返回存储的 minor formatter
+        （未设置 → None——mpl 返回默认 formatter 对象；rsplotlib 子集 None 语义，记录）。
+        """
+        ...
+
+    def get_minor_locator(self, ) -> typing.Any:
+        ...
+
+    def get_minorticklabels(self, ) -> typing.Any:
+        """
+        mpl Axis.get_minorticklabels（axis.py:1635）：minor 刻度标签字符串——
+        rsplotlib 不渲染 minor 标签（mpl 默认亦隐藏），返回与 major 同规则的
+        格式化字符串（记录）。
+        """
+        ...
+
+    def get_minorticklocs(self, ) -> typing.Any:
+        """
+        mpl Axis.get_minorticklocs（axis.py:1755）：minor 刻度位置——minor
+        locator 反射优先；否则主刻度四等分。
+        """
+        ...
+
+    def get_scale(self, ) -> typing.Any:
+        """
+        mpl Axis.get_scale（axis.py:831）：尺度名 'linear'/'log'/'symlog'。
+        """
+        ...
+
+    def get_tick_params(self, which = 'major') -> typing.Any:
+        """
+        mpl Axis.get_tick_params（axis.py:1117）：当前刻度参数 dict。子集：仅
+        返回 rsplotlib 接线的样式字段（labelsize/rotation/pad/color/labelcolor
+        ——None 字段省略）；which 参数接受不生效（tick_labelsize 共享——记录）。
+        """
+        ...
+
+    def get_ticklabels(self, minor = False, which = None) -> typing.Any:
+        """
+        mpl Axis.get_ticklabels（axis.py:1654）：主/minor 刻度标签字符串。
+        which 参数接受不生效（rsplotlib 无 which 区分——记录）。返回字符串
+        列表（非 Text 对象——子集记录）。
+        """
+        ...
+
+    def get_ticklocs(self, minor = False) -> typing.Any:
+        """
+        mpl Axis.get_ticklocs（axis.py:1773，keyword-only minor）：主/minor
+        刻度位置。
+        """
+        ...
+
+    def get_view_interval(self, ) -> typing.Any:
+        """
+        mpl Axis.get_view_interval（axis.py:1248）：当前视图范围——与 rsplotlib
+        bounds 模型同源（含 margin/显式 limits），即 Axes.get_xlim/get_ylim。
+        """
+        ...
+
+    def grid(self, visible = None, which = 'major', ls = None, c = None, lw = None) -> None:
+        ...
+
+    def set_inverted(self, inverted) -> typing.Any:
+        """
+        mpl Axis.set_inverted（axis.py:1296）：设置轴方向反转。
+        """
+        ...
+
+    def set_label_text(self, label, fontdict = None, fontsize = None, color = None, family = None) -> typing.Any:
+        """
+        mpl Axis.set_label_text（axis.py:2106）：设置轴标签。子集：fontdict 与
+        命名 kwargs 支持 fontsize/color/family（mpl 全量传 Text 属性——rsplotlib
+        仅接线这三个，其余 kwargs 由 pyo3 签名校验 TypeError——记录）；转发
+        Axes.set_xlabel/ylabel（None 保持既有值——if-let-Some 模式）。
+        """
+        ...
+
+    def set_major_formatter(self, formatter) -> typing.Any:
+        ...
+
+    def set_major_locator(self, locator) -> typing.Any:
+        ...
+
+    def set_minor_formatter(self, formatter) -> typing.Any:
+        """
+        mpl Axis.set_minor_formatter（axis.py:2160）：存储 minor formatter。
+        子集：rsplotlib 不渲染 minor 刻度标签（mpl 默认亦隐藏）——set/get
+        往返可用（内省可用），无渲染效果（记录）。
+        """
+        ...
+
+    def set_minor_locator(self, locator) -> typing.Any:
+        ...
+
+    def set_tick_params(self, which = 'major', reset = False, pad = None, labelsize = None, rotation = None, color = None, colors = None, labelcolor = None) -> typing.Any:
+        """
+        mpl Axis.set_tick_params（axis.py:1072）：刻度参数样式。子集映射：
+        pad→labelpad、labelsize→tick_labelsize、rotation→per-axis 旋转、
+        color/colors→刻度线色+标签色（mpl color 语义两可——belt-and-suspenders
+        同时设）、labelcolor→标签色；which/reset 支持（reset 恢复样式字段与
+        可见性标志为默认——tick_labelsize 为共享字段，reset 影响双轴——记录）。
+        其余 mpl 键（direction/length/width/tick1On…）无 rsplotlib 对应字段 →
+        pyo3 签名 TypeError（显式——P0-10 先例一致）。
+        """
+        ...
+
+    def set_ticklabels(self, labels, minor = False) -> typing.Any:
+        """
+        mpl Axis.set_ticklabels（axis.py:2257）：设置刻度标签文本。子集：
+        minor → NotImplementedError（rsplotlib 不渲染 minor 标签）；fontdict/
+        kwargs Text 属性未接线（mpl 全量传递；rsplotlib 刻度标签随 per-axis
+        tick_labelsize——记录）。渲染依赖刻度位置：固定刻度（xticks）按位置
+        匹配，无固定刻度与自动刻度按序对齐（mpl 语义——第三批修复，见渲染
+        xtick_label_map）。
+        """
+        ...
+
+    def set_ticks(self, ticks, labels = None, minor = False) -> typing.Any:
+        """
+        mpl Axis.set_ticks（axis.py:2414）：设置刻度位置（及可选标签）。子集：
+        minor → NotImplementedError（自动 minor 刻度由 locator/四等分决定，
+        无显式位置——记录）；kwargs 未接线。转发 Axes.xticks/yticks。
+        """
+        ...
+
+    def set_view_interval(self, vmin, vmax, ignore = False) -> typing.Any:
+        """
+        mpl Axis.set_view_interval（axis.py:1252）：设置视图范围（= Axes.set_xlim/
+        ylim）。ignore 参数接受不生效（rsplotlib bounds 模型无 mpl ignore/
+        inverted 联动——子集记录）。
+        """
+        ...
+
+class BarHandle:
+    """
+    mpl BarContainer 逐柱句柄（第四批，2026-12-06）：引用父 Axes 中的柱元素
+    （Bar/BarH）+ 柱内位置，支持事后修改（`bars[0].set_color('r')` 等）——与
+    Text/Line2D 同款 parent+index 模式 + bar_idx（多句柄对应同一元素，逐柱）。
+    
+    子集限制：mpl 返回 BarContainer（list-like 容器对象，含容器级 set_*）；
+    rsplotlib 返回 Python list（len/index/迭代等价——容器级方法未接线记录）。
+    mpl Rectangle 几何语义从之：get_x/get_y = 左下角（非中心/基线）；
+    set_xy/set_bounds/hatch/zorder 未接线。句柄在父 Axes 元素被移除后失效
+    （set_*/get_* 均 no-op——Text 同款）。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_color(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_color —— get_facecolor 别名（超集兼容）。
+        """
+        ...
+
+    def get_edgecolor(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_edgecolor——未设置时回退填充色（mpl 默认
+        edge≈fill 视觉等价）。
+        """
+        ...
+
+    def get_facecolor(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_facecolor（有效色 hex——回退语义与渲染一致）。
+        """
+        ...
+
+    def get_height(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_height（Bar = 高度，BarH = 厚度）。
+        """
+        ...
+
+    def get_linewidth(self, ) -> typing.Any:
+        ...
+
+    def get_visible(self, ) -> typing.Any:
+        ...
+
+    def get_width(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_width（水平 extent——Bar/BarH 同语义）。
+        """
+        ...
+
+    def get_x(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_x = 左下角 x（Bar = 中心 - 宽/2；BarH = left）。
+        """
+        ...
+
+    def get_y(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_y = 左下角 y（Bar = 基线 bottom；BarH = 中心 - 厚/2）。
+        """
+        ...
+
+    def set_color(self, color) -> None:
+        """
+        mpl 语义 set_color = 同设填充与描边（belt-and-suspenders——两种
+        解读均覆盖；tick_params color 先例一致）。
+        """
+        ...
+
+    def set_edgecolor(self, color) -> typing.Any:
+        """
+        mpl Rectangle.set_edgecolor（空串 = 不描边——恢复默认外观）。
+        """
+        ...
+
+    def set_facecolor(self, color) -> typing.Any:
+        """
+        mpl Rectangle.set_facecolor（存原始色串——渲染路径解析；未解析回退
+        default_color，与创建路径语义一致）。
+        """
+        ...
+
+    def set_height(self, height) -> typing.Any:
+        ...
+
+    def set_linewidth(self, lw) -> typing.Any:
+        """
+        mpl Rectangle.set_linewidth。
+        """
+        ...
+
+    def set_visible(self, visible) -> None:
+        """
+        mpl Artist.set_visible（Bar/BarH 渲染跳过——bounds/legend 不受影响，
+        Text.set_visible 同款子集）。
+        """
+        ...
+
+    def set_width(self, width) -> typing.Any:
+        ...
+
+    def set_x(self, x) -> typing.Any:
+        ...
+
+    def set_y(self, y) -> typing.Any:
+        ...
+
+class BoxPlotHandle:
+    """
+    mpl boxplot 返回 dict artist 句柄（第六批）：BoxPlot 元素 + 箱位置 +
+    role 分派（"boxes"/"medians"）——mpl 返回 bxp dict（boxes=Rectangle/
+    medians=Line2D 艺术家）。rsplotlib 子集：箱填充+描边单色通道（set_color
+    → box_colors——fill·border 同消费——记录）+ 描边线宽 + visible；medians
+    仅颜色（线宽/visible 未接线 → set 显式 NotImplementedError）。whiskers/
+    caps/fliers/means = 空列表（无对应存储——记录）。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_color(self, ) -> typing.Any:
+        """
+        mpl get_color 别名。
+        """
+        ...
+
+    def get_facecolor(self, ) -> typing.Any:
+        """
+        mpl Rectangle.get_facecolor——箱填充色（有效 hex；medians role =
+        中线色）。
+        """
+        ...
+
+    def get_linewidth(self, ) -> typing.Any:
+        """
+        mpl Line2D.get_linewidth（仅 boxes role——medians 未接线 → None）。
+        """
+        ...
+
+    def get_visible(self, ) -> typing.Any:
+        """
+        mpl Artist.get_visible（仅 boxes role——medians 未接线 → None）。
+        """
+        ...
+
+    def set_color(self, color) -> None:
+        """
+        mpl 语义 set_color = set_facecolor（箱单色通道——填充+描边）。
+        """
+        ...
+
+    def set_facecolor(self, color) -> typing.Any:
+        """
+        mpl set_facecolor（role 分派：boxes → box_colors（填充+描边同消费）/
+        medians → median_colors）。
+        """
+        ...
+
+    def set_linewidth(self, lw) -> typing.Any:
+        """
+        mpl Line2D.set_linewidth（仅 boxes role——medians → NotImplementedError
+        显式（无存储——P0-10 先例一致））。
+        """
+        ...
+
+    def set_visible(self, visible) -> None:
+        """
+        mpl Artist.set_visible（仅 boxes role——false = 箱矩形+描边跳过；
+        whiskers/caps/median/fliers 独立（mpl showbox 语义）——medians →
+        NotImplementedError 显式）。
+        """
+        ...
+
+class ColorbarHandle:
+    """
+    mpl Colorbar 句柄（第七批，2026-12-06）：引用父 Axes 的颜色条配置
+    （ColorbarSpec——每 Axes 单一 colorbar 故无需索引，比 BarHandle 族
+    更简）——mpl Figure.colorbar/plt.colorbar 返回 Colorbar 艺术家对象
+    （set_label/set_ticks/remove… 链式）；rsplotlib 子集：label/ticks
+    读写 + remove——colorbar 为父轴窃取空间绘制（非独立轴——cb.ax 不适用，
+    记录）。
+    
+    未接线（记录）：set_alpha/set_ticklabels（format 串覆盖常见需求）/
+    minorticks_on·off/locator·formatter property/几何 setter（本 mpl 版本
+    Colorbar 无 set_size·set_anchor·set_padding 方法——几何参数在创建期
+    enable_colorbar_ex kwargs）/label 的 loc 参数；cax 仍忽略（colorbar 无
+    独立轴模型）；Figure.colorbar 入口未接线（pyplot.colorbar 覆盖常用）。
+    cla 后 colorbar 配置保持（现状行为——句柄仍可用，与 mpl 独立轴保持
+    语义一致）。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_alpha(self, ) -> typing.Any:
+        """
+        色带 alpha 读取（mpl .alpha 属性——rsplotlib 句柄方法惯例——None =
+        未设置/不透明）。
+        """
+        ...
+
+    def get_label(self, ) -> typing.Any:
+        """
+        rsplotlib 扩展便捷（mpl Colorbar 无 get_label——空串=未设置返回
+        None，句柄族 Option 语义一致）。
+        """
+        ...
+
+    def get_ticklabels(self, ) -> typing.Any:
+        """
+        色带刻度标签读取（第七批 get_ticks 对称扩展——None = 未设置）。
+        """
+        ...
+
+    def get_ticks(self, ) -> typing.Any:
+        """
+        mpl Colorbar.get_ticks（子集：仅返回显式设置的 ticks——自动刻度
+        渲染期计算不存储 → None = 自动/未设置，记录）。
+        """
+        ...
+
+    def remove(self, ) -> None:
+        """
+        mpl Colorbar.remove——移除颜色条（Axes.colorbar = None——渲染/布局
+        自动跳过（figure.rs cb_layout Some(spec) 守卫）；remove 后句柄读取
+        None / 写入 no-op）。
+        """
+        ...
+
+    def set_alpha(self, alpha) -> typing.Any:
+        """
+        mpl Colorbar.set_alpha（1008-1015——标量→存储；**array→None（用
+        cmap 透明——rsplotlib cmap 无透明通道→None=不透明——mpl 语义记录）**）
+        ——渲染消费 = bitmap 渐变/extends 填充 mix(alpha)（SVG 色带 alpha =
+        plotters SVG 行为——另探针——记录）。
+        """
+        ...
+
+    def set_label(self, label) -> typing.Any:
+        """
+        mpl Colorbar.set_label（spec.label——loc 参数未接线，记录）。
+        """
+        ...
+
+    def set_ticklabels(self, ticklabels, minor = False) -> typing.Any:
+        """
+        mpl Colorbar.set_ticklabels（934——**Discouraged**（依赖 tick 位置——
+        mpl 推荐 set_ticks(positions, labels) 替代——但 rsplotlib set_ticks
+        拒 labels kwarg（第七批 TypeError 显式）→ set_ticklabels 成 labels
+        可用路径）——tick_labels 存储（第十二批字段——渲染消费在 axes_colorbar
+        125——tick 位置依赖子集记录）；minor=True → NotImplementedError 显式
+        （无 minor 刻度基础设施——minorticks 顺延——P0-10 先例）。
+        """
+        ...
+
+    def set_ticks(self, ticks) -> typing.Any:
+        """
+        mpl Colorbar.set_ticks（labels/minor kwargs 未接线 → pyo3 签名
+        TypeError 显式——P0-10 先例；format 串覆盖刻度标签样式需求）。
+        """
+        ...
+
 class Figure:
 
     def __init__(self, *args, **kwargs) -> typing.Any:
@@ -1058,7 +1683,7 @@ class Figure:
         """
         ...
 
-    def add_subplot(self, *args, **kwargs) -> typing.Any:
+    def add_subplot(self, *args, **kwargs) -> Axes:
         ...
 
     def axes(self, ) -> typing.Any:
@@ -1120,7 +1745,7 @@ class Figure:
         """
         ...
 
-    def savefig(self, filename, dpi = None, facecolor = None) -> typing.Any:
+    def savefig(self, filename, dpi = None, facecolor = None) -> None:
         """
         保存图形到文件
         
@@ -1198,7 +1823,7 @@ class Figure:
         """
         ...
 
-    def subplots_adjust(self, left = None, right = None, bottom = None, top = None, wspace = None, hspace = None) -> typing.Any:
+    def subplots_adjust(self, left = None, right = None, bottom = None, top = None, wspace = None, hspace = None) -> None:
         """
         mpl Figure.subplots_adjust：调整子图布局边距（None = 保持现值）。
         
@@ -1211,10 +1836,10 @@ class Figure:
         """
         ...
 
-    def suptitle(self, text, pad = 5.0) -> typing.Any:
+    def suptitle(self, text, pad = 5.0) -> None:
         ...
 
-    def text(self, x, y, s, fontsize = None, color = None, ha = None, va = None, family = None) -> typing.Any:
+    def text(self, x, y, s, fontsize = None, color = None, ha = None, va = None, family = None) -> Text:
         """
         mpl Figure.text（plt.figtext）：画布分数坐标 (0-1) 绘制文本。
         
@@ -1239,53 +1864,200 @@ class Figure:
         """
         ...
 
+class FixedFormatter:
+    """
+    FixedFormatter - 固定标签格式化器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def format_ticks(self, values) -> typing.Any:
+        ...
+
+class FixedLocator:
+    """
+    FixedLocator - 固定位置定位器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def tick_values(self, vmin, vmax) -> typing.Any:
+        ...
+
+class FormatStrFormatter:
+    """
+    FormatStrFormatter - 格式化字符串
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def format_ticks(self, values) -> typing.Any:
+        ...
+
+class FuncFormatter:
+    """
+    FuncFormatter - 函数格式化器，包装一个 Python 可调用对象
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def format_ticks(self, values) -> typing.Any:
+        ...
+
 class GridSpec:
     """
     GridSpec 布局管理器
     
     用于在 Figure 中创建子图网格布局。
-    底层实现: Rust GridSpec
-    
-    Args:
-        nrows: 行数
-        ncols: 列数
-        left: 左边界 (0-1)
-        bottom: 下边界 (0-1)
-        right: 右边界 (0-1)
-        top: 上边界 (0-1)
-        wspace: 列间距
-        hspace: 行间距
-        width_ratios: 列宽比例
-        height_ratios: 行高比例
     """
 
-    def __init__(self, nrows = 1, ncols = 1, left = None, bottom = None, right = None, top = None, wspace = None, hspace = None, width_ratios = None, height_ratios = None) -> typing.Any:
-        ...
-
-    def get_subplot_params(self, figure = None) -> typing.Any:
+    def __init__(self, *args, **kwargs) -> typing.Any:
         """
-        获取子图布局参数
+        Initialize self.  See help(type(self)) for accurate signature.
         """
         ...
 
-    def tight_layout(self, figure = None, renderer = None, pad = 1.08, h_pad = None, w_pad = None, rect = None) -> typing.Any:
+    def get_subplot_params(self, _figure) -> typing.Any:
+        ...
+
+    def tight_layout(self, _figure, _renderer) -> typing.Any:
+        ...
+
+class Line2D:
+    """
+    matplotlib Line2D 兼容句柄：引用父 Axes 中某条折线元素，支持事后修改样式
+    （如 `l.set_linestyle(':')`）。修改直接作用于父 Axes 存储的绘图元素。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
         """
-        自动调整布局
+        Initialize self.  See help(type(self)) for accurate signature.
         """
+        ...
+
+    def get_alpha(self, ) -> typing.Any:
+        ...
+
+    def get_color(self, ) -> typing.Any:
+        """
+        返回已解析的线条颜色（'#rrggbb'）：与图例取色一致，空色回退到 color_idx 默认色。
+        """
+        ...
+
+    def get_label(self, ) -> typing.Any:
+        ...
+
+    def get_linestyle(self, ) -> typing.Any:
+        ...
+
+    def get_linewidth(self, ) -> typing.Any:
+        ...
+
+    def get_marker(self, ) -> typing.Any:
+        ...
+
+    def get_visible(self, ) -> typing.Any:
+        ...
+
+    def set_alpha(self, alpha) -> typing.Any:
+        """
+        mpl Line2D.set_alpha：线/marker 透明度（0-1，越界 clamp；P0-10——修改
+        作用于父 Axes 元素，下次渲染生效）
+        """
+        ...
+
+    def set_color(self, color) -> None:
+        ...
+
+    def set_label(self, label) -> typing.Any:
+        ...
+
+    def set_linestyle(self, ls) -> typing.Any:
+        ...
+
+    def set_linewidth(self, lw) -> typing.Any:
+        ...
+
+    def set_marker(self, marker) -> typing.Any:
+        ...
+
+    def set_markevery(self, markevery) -> typing.Any:
+        ...
+
+    def set_visible(self, b) -> None:
+        """
+        mpl Artist.set_visible（Line2D 继承——P0-3 子集补齐）：false = 渲染时
+        不绘制。仅影响渲染；数据范围/图例行为不变（子集语义）。
+        """
+        ...
+
+class LinearLocator:
+    """
+    LinearLocator - 线性定位器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def tick_values(self, vmin, vmax) -> typing.Any:
+        ...
+
+class LogFormatterSciNotation:
+    """
+    LogFormatterSciNotation - 科学计数法格式化器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def format_ticks(self, values) -> typing.Any:
+        ...
+
+class LogLocator:
+    """
+    LogLocator - 对数定位器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def tick_values(self, vmin, vmax) -> typing.Any:
         ...
 
 class MaxNLocator:
     """
-    最大数量定位器 - 最多 nbins+1 个刻度
-    
-    底层实现: Rust MaxNLocator
-    
-    Args:
-        nbins: 最大区间数 (默认: 10)
-        integer: 是否只使用整数 (默认: False)
+    MaxNLocator - 最大数量定位器，最多 nbins+1 个刻度
     """
 
-    def __init__(self, nbins = 10, integer = False) -> typing.Any:
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
         ...
 
     def tick_values(self, vmin, vmax) -> typing.Any:
@@ -1293,475 +2065,595 @@ class MaxNLocator:
 
 class MultipleLocator:
     """
-    倍数定位器 - 刻度位置是基数的整数倍
-    
-    底层实现: Rust MultipleLocator
-    
-    Args:
-        base: 刻度间距
+    MultipleLocator - 倍数定位器，刻度位置是基数的整数倍
     """
 
-    def __init__(self, base = 1.0) -> typing.Any:
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
         ...
 
     def tick_values(self, vmin, vmax) -> typing.Any:
         ...
 
-def _patch_rsnumpy_repr() -> typing.Any:
+class NullFormatter:
     """
-    优化 rsnumpy.ndarray 的显示格式，使其输出更简洁易读。
+    NullFormatter - 不显示标签
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def format_ticks(self, values) -> typing.Any:
+        ...
+
+class NullLocator:
+    """
+    NullLocator - 空定位器，不显示刻度
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def tick_values(self, _vmin, _vmax) -> typing.Any:
+        ...
+
+class Patch:
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_facecolor(self, ) -> typing.Any:
+        ...
+
+    def set_edgecolor(self, color) -> typing.Any:
+        ...
+
+    def set_facecolor(self, color) -> typing.Any:
+        ...
+
+class PieTextHandle:
+    """
+    mpl pie texts/autotexts 句柄（第五批）：Pie 元素 + 子位置 + role 分派
+    （"label"/"autotext"）——mpl 返回 Text 艺术家列表（常接 get_text/set_text/
+    set_fontsize…）；rsplotlib 子集：get_text/set_text（fontsize/color 等未接线
+    ——pie 标签样式为固定值（12×scale/BLACK）——记录）。与 BarHandle 同款
+    parent+index+sub_idx+role 模式。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_text(self, ) -> typing.Any:
+        """
+        mpl Text.get_text——返回标签/百分比字符串（None = 句柄失效，如 cla
+        后）。
+        """
+        ...
+
+    def set_text(self, text) -> None:
+        """
+        mpl Text.set_text（逐条可写——labels/autopct_labels 对应 role；
+        None = 句柄失效 no-op（如 cla 后））。
+        """
+        ...
+
+class ScalarFormatter:
+    """
+    ScalarFormatter - 标量格式化器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def format_ticks(self, values) -> typing.Any:
+        ...
+
+class Spine:
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_color(self, ) -> typing.Any:
+        ...
+
+    def get_visible(self, ) -> typing.Any:
+        ...
+
+    def set_color(self, color) -> None:
+        ...
+
+    def set_linewidth(self, lw) -> typing.Any:
+        ...
+
+    def set_visible(self, visible) -> None:
+        ...
+
+class SpineDict:
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def items(self, ) -> typing.Any:
+        ...
+
+class StrMethodFormatter:
+    """
+    StrMethodFormatter - 字符串方法格式化器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def format_ticks(self, values) -> typing.Any:
+        ...
+
+class Style:
+    """
+    Style - 样式管理器
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def available(self, ) -> typing.Any:
+        """
+        返回可用样式列表
+        """
+        ...
+
+    def use_(self, style_name) -> typing.Any:
+        """
+        应用样式
+        """
+        ...
+
+class SubplotSpec:
+    """
+    SubplotSpec - 子图定位器
+    
+    字段使用 snake_case （Rust 惯例），
+    通过 `#[pyo3(name = "...")]` 在 Python 侧显示为 camelCase
+    （与 matplotlib API 兼容）。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_grid_span(self, ) -> typing.Any:
+        ...
+
+    def get_position(self, _figure) -> typing.Any:
+        ...
+
+class Text:
+    """
+    matplotlib Text 兼容句柄（P0-3，2026-12-05）：引用父 Axes 中的文本元素，
+    支持事后修改（如 `t.set_fontsize(14)`）——修改直接作用于父 Axes 存储的
+    绘图元素并在下次渲染生效（与 Line2D 同款的 parent+index 模式）。
+    
+    子集限制：set_visible/set_bbox 已实现（P0-3 补齐）；set_fontweight/set_fontstyle
+    未实现——字体基础设施限制（全链路仅注册 FontStyle::Normal，plotters 无合成
+    bold/italic，无多字重字体文件设施）。remove() 后句柄失效（后续 set_*/get_*
+    均为 no-op，防止索引错位误改他元素）；多个文本句柄并存时移除中间元素会使其
+    后句柄索引错位（与 mpl 的 artist 列表同约束，届时请重新获取句柄）。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_color(self, ) -> typing.Any:
+        ...
+
+    def get_family(self, ) -> typing.Any:
+        ...
+
+    def get_fontsize(self, ) -> typing.Any:
+        ...
+
+    def get_ha(self, ) -> typing.Any:
+        ...
+
+    def get_position(self, ) -> typing.Any:
+        ...
+
+    def get_rotation(self, ) -> typing.Any:
+        ...
+
+    def get_text(self, ) -> typing.Any:
+        ...
+
+    def get_va(self, ) -> typing.Any:
+        ...
+
+    def get_visible(self, ) -> typing.Any:
+        ...
+
+    def remove(self, ) -> None:
+        """
+        从父 Axes 移除文本元素并使本句柄失效（后续 set_*/get_* 均为 no-op——
+        防止索引错位后误改其他元素）。多个文本元素并存时移除中间元素会使其
+        后句柄索引错位（与 mpl 的 artist 列表同约束，届时请重新获取句柄）。
+        """
+        ...
+
+    def set_bbox(self, rectprops = None) -> typing.Any:
+        """
+        mpl Text.set_bbox(rectprops)：设置/替换文本背景框（dict 型：
+        facecolor/edgecolor/pad/alpha）。None → 移除背景框（比 mpl 更宽松：
+        允许显式清除）。
+        """
+        ...
+
+    def set_color(self, color) -> None:
+        ...
+
+    def set_family(self, family) -> typing.Any:
+        ...
+
+    def set_fontsize(self, size) -> None:
+        ...
+
+    def set_ha(self, ha) -> typing.Any:
+        ...
+
+    def set_horizontalalignment(self, ha) -> typing.Any:
+        """
+        mpl 别名：set_horizontalalignment
+        """
+        ...
+
+    def set_position(self, pos) -> typing.Any:
+        ...
+
+    def set_rotation(self, rotation) -> typing.Any:
+        ...
+
+    def set_text(self, text) -> None:
+        ...
+
+    def set_va(self, va) -> typing.Any:
+        ...
+
+    def set_verticalalignment(self, va) -> typing.Any:
+        """
+        mpl 别名：set_verticalalignment
+        """
+        ...
+
+    def set_visible(self, b) -> None:
+        """
+        mpl Artist.set_visible（Text 继承——P0-3 子集补齐）：false = 渲染时
+        不绘制。仅影响渲染；数据范围/图例行为不变（子集语义）。
+        """
+        ...
+
+class Tick:
+    """
+    Tick - 刻度对象
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+class WedgeHandle:
+    """
+    mpl pie wedges 句柄（第五批，2026-12-06）：引用父 Axes 中的 Pie 元素 +
+    wedge 内位置——mpl 返回 (wedges, texts, autotexts)，wedges 为 Polygon
+    艺术家；rsplotlib 子集：Polygon 无独立艺术家模型——WedgeHandle 提供
+    常用 get/set（颜色/explode/visible）。与 BarHandle 同款 parent+index
+    +wedge_idx 模式。
+    
+    子集限制：set_edgecolor/set_linewidth/set_center 等未接线（wedge 渲染
+    仅填充、无描边通道——mpl wedge 默认 edge≈fill 视觉等价）；get_center
+    未接线。
+    """
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def get_color(self, ) -> typing.Any:
+        """
+        mpl Polygon.get_color——get_facecolor 别名（wedge 仅填充，无独立
+        描边通道）。
+        """
+        ...
+
+    def get_explode(self, ) -> typing.Any:
+        """
+        wedge explode 比例（半径的分数——rsplotlib 扩展便捷件：mpl 在
+        pie(explode=) 创建期给定，Polygon 无独立 setter；此处支持事后
+        调整（记录为非 mpl API）。
+        """
+        ...
+
+    def get_facecolor(self, ) -> typing.Any:
+        """
+        mpl Polygon.get_facecolor——有效色 hex（空串回退 default_color
+        (wedge_idx)——渲染臂宽松 parse_color 语义一致）。
+        """
+        ...
+
+    def get_visible(self, ) -> typing.Any:
+        """
+        mpl Artist.get_visible（false = 渲染跳过多边形——label/autopct 为
+        独立艺术家仍绘制）。
+        """
+        ...
+
+    def set_color(self, color) -> None:
+        """
+        mpl 语义 set_color = set_facecolor（wedge 仅填充——无需
+        belt-and-suspenders）。
+        """
+        ...
+
+    def set_explode(self, explode) -> typing.Any:
+        ...
+
+    def set_facecolor(self, color) -> typing.Any:
+        """
+        mpl Polygon.set_facecolor（逐 wedge 可写——colors 恒满长度 vec，
+        写入必落）。
+        """
+        ...
+
+    def set_visible(self, visible) -> None:
+        ...
+
+def apply_rcparams_font() -> typing.Any:
+    """
+    读取 rcParams["font.sans-serif"]，把第一个能解析到本地文件的字体注册到 plotters
     """
     ...
 
-def _round_float_for_display() -> typing.Any:
-    ...
-
-def axhline(**kwargs) -> typing.Any:
+def auto_locator() -> typing.Any:
     """
-    绘制水平参考线。
-    
-    Args:
-        y: y 坐标位置
-        color: 线颜色
-        linestyle: 线型 ('-', '--', ':', '-.')
-        linewidth: 线宽
-        xmin/xmax: axes fraction 跨距 (第十批——mpl axhline 语义; None = 全幅)
+    便捷函数：创建自动定位器
     """
     ...
 
-def axvline(**kwargs) -> typing.Any:
-    """
-    绘制垂直参考线。
-    
-    Args:
-        x: x 坐标位置
-        color: 线颜色
-        linestyle: 线型
-        linewidth: 线宽
-        ymin/ymax: axes fraction 跨距 (第十批——同 axhline 对称)
-    """
+def axhline(color = None, linestyle = None, linewidth = None, xmin = None, xmax = None) -> typing.Any:
     ...
 
-def bar(height, width = 0.8, color = None, label = None, bottom = None, edgecolor = None, linewidth = None) -> typing.Any:
-    """
-    绘制柱状图。
-    
-    Args:
-        x: 每个柱子的 x 坐标 (list / tuple / array)
-        height: 每个柱子的高度 (y 值)
-        width: 柱子的宽度 (默认 0.8)
-        color: 柱子的颜色字符串
-        label: 图例标签
-        bottom: 基线（标量或逐柱序列广播——mpl 语义；显式 bottom 影响自动缩放）
-        edgecolor: 描边色（标量或逐柱序列）
-        linewidth: 描边线宽（标量或逐柱序列）
-    
-    用法:
-        plt.bar([0, 1, 2], [1, 2, 3])
-        plt.bar(["A", "B", "C"], [1, 2, 3])  # 字符串 x 作为类别标签
-    
-    Returns:
-        BarHandle 列表（mpl BarContainer 子集——逐柱 get/set；mpl 返回容器
-        对象，容器级方法未接线记录）。
-    """
+def axhspan(ymax, color = None, alpha = 0.3, label = None) -> typing.Any:
     ...
 
-def barh(width, height = 0.8, color = None, label = None, left = None, edgecolor = None, linewidth = None) -> typing.Any:
-    """
-    绘制水平柱状图。
-    
-    Args:
-        y: 每个柱子的 y 坐标
-        width: 每个柱子的宽度 (x 方向长度)
-        height: 柱子的高度 (y 方向, 默认 0.8)
-        color: 颜色
-        label: 图例标签
-        left: 起点 (标量或逐柱序列广播——对应 bar 的 bottom)
-        edgecolor: 描边色（标量或逐柱序列）
-        linewidth: 描边线宽（标量或逐柱序列）
-    
-    Returns:
-        BarHandle 列表（与 bar 对称）。
-    """
+def axline(xy2 = None, slope = None, color = None, linestyle = None, linewidth = None) -> typing.Any:
     ...
 
-def box() -> typing.Any:
-    """
-    设置坐标轴边框。
-    """
+def axvline(color = None, linestyle = None, linewidth = None, ymin = None, ymax = None) -> typing.Any:
     ...
 
-def boxplot(labels = None, vert = True, positions = None, widths = None, whis = 1.5, showfliers = True, **kwargs) -> typing.Any:
-    """
-    绘制箱线图 (box-and-whisker plot)。
-    
-    展示数据的中位数、四分位、离群值等统计信息。
-    
-    用法:
-        plt.boxplot([data1, data2, data3])
-        bp = plt.boxplot([data1, data2]); bp['boxes'][0].set_color('r')
-    
-    Args:
-        x: 数据集 (可以是一个或多个一维数组)
-        labels: 每个箱的标签列表
-        vert: 是否垂直绘制 (默认 True——第六批：False 真实接线（水平）；
-            此前静默忽略恒竖直)
-        positions: 箱位置 (默认 1..n)
-        widths: 箱宽 (默认 0.6)
-        whis: 须栏因子 (默认 1.5——fence = Q±whis×IQR; tuple 形式未接线)
-        showfliers: 是否绘制离群值 (默认 True——第六批渲染补全，此前缺失)
-        sym: 离群值标记符号 (默认 None——现状 'o'+box 循环色；''=隐藏离群值；
-            其余 parse_fmt_string 解析 marker/color 独立覆盖——mpl 4638-4662)
-        showmeans: 是否渲染均值 (默认 None→False——mpl rcParams boxplot.showmeans
-            一致——rcParams 消费顺延)；meanline: 均值以线段渲染 (默认 None→
-            False——仅 showmeans=True 生效——'--' 虚线 C2 色；否则 '^' marker
-            点——mpl 4895-4898)
-        notch: 凹口箱 (CI notch——默认 None→False——rcParams boxplot.notch 一致;
-            True → 11 顶点 notch 多边形 + median 线 notch 宽度跨度（±0.25 宽）
-            ——CI = med±1.57×iqr/√N——mpl 4985-4995)
-        **kwargs: 其他关键字参数
-    
-    Returns:
-        dict (mpl bxp 契约——子集): 'boxes'/'medians' = 句柄列表
-        (get/set_color, boxes 另有 linewidth/visible); 'fliers'/'whiskers'/
-        'caps'/'means' = 空列表（无对应存储——记录）。2D 输入取向:
-        ndarray 2D = 列箱（第十七批修复——mpl _reshape_2D 类型判别）;
-        list/sequence = 行箱（逐元素 = 1 箱）。whisker 语义 = fence 内最远
-        数据点（mpl——此前 clamp min/max，本批修复）。
-    """
+def axvspan(xmax, color = None, alpha = 0.3, label = None) -> typing.Any:
+    ...
+
+def bar(height, width = 0.8, color = None, label = None, bottom = None, edgecolor = None, linewidth = None) -> list[BarHandle]:
+    ...
+
+def barh(width, height = 0.8, color = None, label = None, left = None, edgecolor = None, linewidth = None) -> list[BarHandle]:
+    ...
+
+def box_() -> typing.Any:
+    ...
+
+def boxplot(labels = None, vert = True, positions = None, widths = None, whis = 1.5, showfliers = True, sym = None, showmeans = None, meanline = None, notch = None, patch_artist = None) -> typing.Any:
     ...
 
 def cla() -> typing.Any:
+    ...
+
+def clear_font_stack() -> typing.Any:
     """
-    清空当前 Axes 内容。
+    清空字体栈（主要用于测试 / 重置）。
+    """
+    ...
+
+def clear_style_overrides() -> typing.Any:
+    """
+    清空 override 表（style.use('default') revert 语义）
     """
     ...
 
 def clf() -> typing.Any:
-    """
-    清空当前 Figure 内容 (清除所有子图)。
-    """
     ...
 
 def close() -> typing.Any:
+    ...
+
+def color_to_rgba() -> typing.Any:
     """
-    关闭图形（mpl close 兼容语义，#21——2026-12-05；此前忽略参数恒关当前图）。
+    matplotlib colors.to_rgba 兼容的严格颜色解析（P0-5，2026-12-05）。
     
-    Args:
-        fig: None = 当前图；'all' = 全部打开的图；
-             Figure 对象 = 按身份关闭；编号 = 按编号关闭。
-             关闭当前图后清除当前态（后续模块函数调用会惰性创建新图，
-             编号续增——与 mpl 的自动重建行为近似）。
+    支持：#RRGGBB、C0-C9 循环记号、命名颜色（140 CSS 色 + 单字母缩写，大小写不敏感）。
+    未知颜色抛 ValueError——与渲染路径的 parse_color 不同，不回退默认色：
+    颜色转换失败必须显式，杜绝静默错色（审计报告 P0-5）。
+    返回 (r, g, b, a) 浮点（0-1）；后端暂不支持逐色 alpha，a 恒为 1.0。
     """
     ...
 
-def errorbar(y, yerr = None, xerr = None, fmt = '', color = None, label = None, capsize = 3.0, ecolor = None, elinewidth = None, capthick = None, lolims = False, uplims = False, xlolims = False, xuplims = False, **kwargs) -> typing.Any:
+def colormap_hex(cmap = 'viridis', vmin = None, vmax = None) -> typing.Any:
     """
-    绘制带误差棒的图。
+    将一组数值按 colormap 映射为 `#rrggbb` 颜色字符串。
     
-    用法:
-        plt.errorbar(x, y, yerr=0.1)
-    
-    Args:
-        x: x 坐标数据
-        y: y 坐标数据
-        yerr: y 方向误差 (标量或数组)
-        xerr: x 方向误差 (标量或数组)
-        fmt: 数据点/线格式字符串 (默认 'o')
-        color: 颜色
-        label: 图例标签
-        capsize: 误差棒末端横线长度 (默认 3.0)
-        lolims: y 下限标记 (False→双侧 dep±err; True→yerr 仅向上延伸——单侧
-            极限 mpl 4302 公式; array-like 未接线——标量子集 TypeError 显式)
-        uplims: y 上限标记 (True→仅向下延伸)
-        xlolims / xuplims: x 方向单侧极限 (xerr 同公式 4302)
-        ecolor: 误差棒颜色 (None 随 color——mpl 语义)
-        elinewidth: 误差棒线宽 (None=1.0——mpl elinewidth)
-        capthick: 端帽线宽 (None 随 elinewidth——mpl capthick)
-    
-    子集记录: barsabove/lolims/errorevery/elinestyle 及 **kwargs 的 Text 属性
-    未接线（既有行为）；mpl 返回 errorbar 容器——rsplotlib 返回 None。
+    用于 scatter 的 `c=数值数组, cmap=...` 场景：Python 层把数值映射为颜色后，
+    再作为逐点颜色传给 `scatter_multi`。未指定 vmin/vmax 时按数据的 min/max 归一化。
     """
     ...
 
-def figure(figsize = None, dpi = None, **kwargs) -> typing.Any:
+def debug_font_stack() -> typing.Any:
     """
-    创建或获取 Figure 对象（mpl figure 兼容语义，#21——2026-12-05）。
-    
-    Args:
-        num: 图形编号——已打开则激活并返回该图（同时设为当前图）；
-             未打开则以该编号创建；None 表示自动分配编号
-        figsize: (width, height) 英寸数
-        dpi: 分辨率
-        **kwargs: 其他关键字参数（layout 等）
-    
-    Returns:
-        Figure 对象（mpl 兼容：带 .number 属性）
+    Python 可调用：返回当前字体栈中所有字体的家族名称列表（调试用）。
     """
     ...
 
-def fill_between(y1, y2 = 0.0, color = None, alpha = 0.3, label = None, **kwargs) -> typing.Any:
+def debug_select_family() -> typing.Any:
     """
-    填充两条曲线之间的区域。
-    
-    用法:
-        plt.fill_between(x, y1, y2, color='red', alpha=0.3)
-    
-    Args:
-        x: x 坐标数据
-        y1: 第一条曲线的 y 坐标
-        y2: 第二条曲线的 y 坐标 (默认 0.0)
-        color: 填充颜色
-        alpha: 透明度 (0.0-1.0, 默认 0.3)
-        label: 图例标签
+    Python 可调用：测试某段文本会选择哪个字体（调试用）。
     """
     ...
 
-def gca(**kwargs) -> typing.Any:
+def errorbar(y, yerr = None, xerr = None, fmt = '', color = None, label = None, capsize = 3.0, ecolor = None, elinewidth = None, capthick = None, lolims = False, uplims = False, xlolims = False, xuplims = False) -> typing.Any:
+    ...
+
+def figure(figsize = None, dpi = None, layout = None) -> Figure:
     """
-    获取当前 Axes；无当前 figure/axes 时自动新建（与 matplotlib 一致）。
+    plt.figure：创建新 Figure（无参 = 新建并置为当前）。
+    
+    参数:
+        num: 图编号（已有则复用置前）；figsize: (宽, 高) 英寸；dpi: 分辨率
+    
+    示例:
+        >>> fig = plt.figure(figsize=(10, 4), dpi=120)
+        >>> ax = fig.add_subplot()
     """
     ...
 
-def gcf() -> typing.Any:
+def fill_between(y1, y2 = None, color = None, alpha = 0.3, label = None) -> typing.Any:
+    ...
+
+def fill_betweenx(x1, x2 = None, color = None, alpha = 0.3, label = None) -> typing.Any:
+    ...
+
+def gca() -> Axes:
+    ...
+
+def gcf() -> Figure:
+    ...
+
+def get_default_dpi() -> typing.Any:
     """
-    获取当前 Figure。
+    返回默认 DPI
     """
     ...
 
-def grid(**kwargs) -> typing.Any:
+def get_default_figsize() -> typing.Any:
     """
-    显示或隐藏网格线。
-    
-    Args:
-        visible: 是否显示 (默认 True)
-        color/c: 线颜色
-        linestyle/ls: 线型
-        linewidth/lw: 线宽
-        axis: 坐标轴 ('x', 'y', 或 'both')
+    返回默认图形尺寸 (width, height)
     """
     ...
 
-def hist(bins = None, range = None, density = False, weights = None, cumulative = False, bottom = None, histtype = 'bar', align = 'mid', orientation = 'vertical', rwidth = None, log = False, color = None, label = None, stacked = False, **kwargs) -> typing.Any:
+def get_fignums() -> typing.Any:
+    ...
+
+def get_style_overrides() -> typing.Any:
     """
-    绘制直方图。
-    
-    用法:
-        plt.hist(data, bins=20)
-        plt.hist([data1, data2], bins=10, color=['red', 'blue'], stacked=True)
-        plt.hist(data, histtype='step', cumulative=True, density=True)
-        plt.hist(data, orientation='horizontal', log=True)
-    
-    Args:
-        x: 数据 (一维数组, 或多组数据组成的列表)
-        bins: 分箱数量 (默认 10)、箱边界列表、或策略字符串
-             ('auto'/'sturges'/'fd'/'scott'，numpy.histogram_bin_edges 对齐子集)
-        range: 值域范围 (lo, hi)，None 表示使用数据的最小/最大值
-        density: 是否归一化为概率密度 (默认 False)
-        weights: 每个数据点的权重
-        cumulative: 是否绘制累积分布 (True/False/-1)
-        bottom: 每个柱子的起始基线 (默认 0)
-        histtype: 'bar' | 'barstacked' | 'step' | 'stepfilled'
-        align: 'left' | 'mid' | 'right'
-        orientation: 'vertical' | 'horizontal'
-        rwidth: 每个柱子相对于分箱宽度的比例 (0~1)
-        log: 计数轴是否使用对数刻度
-        color: 颜色或颜色列表
-        label: 图例标签
-        stacked: 是否堆叠多组直方图
-        **kwargs: 额外关键字参数 (facecolor, alpha)
+    读回当前 override 表（context 管理器保存/恢复用；(键, 值) 元组列表）
     """
     ...
 
-def hlines(xmin = None, xmax = None, **kwargs) -> typing.Any:
+def glyph_supported() -> typing.Any:
     """
-    在指定 y 位置绘制多条水平线段（mpl Axes.hlines 语义）。
-    
-    每个 y 绘制一条从 xmin 到 xmax 的线段（数据坐标）；支持标量或序列
-    （序列长度须为 len(y) 或 1 以广播，否则 ValueError——numpy 广播
-    语义）。未指定时按 mpl 经典默认 xmin=0、xmax=1。线段端点参与
-    autoscale（mpl LineCollection datalim 语义）。axhline/axvline 仍为
-    全幅参考线（其 axes-fraction 参数 xmin/xmax/ymin/ymax 尚未接线）。
-    
-    Args:
-        y: 单个 y 值 或 多个 y 值的列表
-        xmin: 线段起始 x（默认 0）
-        xmax: 线段结束 x（默认 1）
-        **kwargs: color/colors、linestyle/linestyles、linewidth
-    
-    Returns:
-        与其它 pyplot 绘图函数一致（Figure；mpl 返回 LineCollection——
-        偏差记录于 docs/API_GAP_ANALYSIS.md）。
+    Python 侧查询：给定单个字符，判断实际渲染字体能否绘制其字形。
+    供 `_convert_math` 的数学字体命令（\\mathcal/\\mathbb/…）映射到 Unicode
+    数学字母符号时做回退决策，缺字形则退回普通字符，避免「豆腐块」。
     """
     ...
 
-def imshow(cmap = None, norm = None, aspect = None, interpolation = None, alpha = None, vmin = None, vmax = None, origin = None, extent = None, **kwargs) -> typing.Any:
+def grid(c = None, ls = None, lw = None, axis = None, which = None) -> None:
+    ...
+
+def gridspec_from_subplotspec(ncols, _subplot_spec = None, left = None, bottom = None, right = None, top = None, wspace = None, hspace = None, width_ratios = None, height_ratios = None) -> typing.Any:
     """
-    显示图像 (矩阵热力图 / 灰度图 / RGB 彩色图)。
-    
-    Args:
-        x: 图像数据。2D 数组 (行->y 轴, 列->x 轴) 经 cmap 上色；
-           3D 数组 (H, W, 3/4) 视为 RGB(A) 彩色图，直接按像素颜色绘制
-           (浮点取值 [0,1]，整数取值 [0,255])。
-        cmap: 颜色映射名称 (默认 rcParams['image.cmap']，初值 'viridis'；P0-7)，
-           仅对 2D 数据生效
-        aspect: 宽高比。'equal'(默认) 使 X/Y 轴单位长度相同 (图像单元为正方形)；
-           'auto' 让图像填满子图框；也可传数值比例
-        alpha: 图像整体透明度 (0.0-1.0)
-        vmin, vmax: 2D 数据的颜色映射值域 (缺省取数据 min/max)
-        origin: 'upper' (默认, 首行在顶部) 或 'lower' (首行在底部)
-        interpolation: 插值方法，控制平滑程度。'nearest'/'none'/'antialiased'(默认)
-           为块状显示、有明显分界线；'bilinear'/'bicubic' 等对像素做平滑上采样，
-           颜色渐变、无硬分界线
-        norm: matplotlib Normalize/LogNorm 或 'linear'/'log'。LogNorm 时按对数刻度
-           归一化上色，颜色条刻度呈 10 的幂；extent 等: 接受但当前不生效
+    从 SubplotSpec 创建 GridSpec
     """
     ...
 
-def legend(**kwargs) -> typing.Any:
+def hist(bins = None, range = None, density = False, weights = None, cumulative = 0, bottom = None, histtype = None, align = None, orientation = None, rwidth = None, log = False, color = None, facecolor = None, label = None, stacked = False, alpha = 1.0) -> typing.Any:
+    ...
+
+def hlines(xmin = None, xmax = None, color = None, linestyle = None, linewidth = None) -> typing.Any:
+    ...
+
+def imread(format = None) -> typing.Any:
     """
-    显示图例 (需要 plot 时设置 label 参数)。
+    matplotlib.pyplot.imread 兼容：从图像文件读取像素数据，返回 rsnumpy ndarray。
     
-    Args:
-        *args: matplotlib 兼容位置形式——legend(handles, labels)、legend(handles)、
-               legend(labels) 或 legend(loc)
-        handles: 显式图例句柄（如 plot 返回的对象）；与 labels 联用时构建显式
-                 图例条目，替代自动收集
-        labels: 图例文本列表
-        loc: 图例位置 ('best', 'upper right', 'upper left', 'lower left',
-              'lower right', 'upper center', 'lower center',
-              'center left', 'center right', 'center')，也支持整数 0-10
-        facecolor: 图例框背景色 (颜色名或 '#RRGGBB')，默认沿用半透明白底
-        framealpha: 图例框背景不透明度 (0-1)，默认 0.8
-        edgecolor: 图例框边框色，默认浅灰
-        fontsize: 图例文字字号 (point)，默认 11.0
-        ncol: 图例列数，默认根据位置和空间自动判定（上部/下部居中位置自动启用多列）
-        frameon: 是否绘制图例框（背景 + 边框），默认 True
-        shadow: 是否绘制图例阴影，默认 False
-        title: 图例标题文本，默认 None
-        title_fontsize: 图例标题字号 (point)
-        labelcolor: 图例标签文字颜色（如 'white'、'#RRGGBB'），默认黑色
-        borderpad: 图例框内边距（字号单位），默认 0.4
-        labelspacing: 标签行间距（字号单位），默认 0.5
-        handlelength: 句柄长度（字号单位），默认 2.0
-        handletextpad: 句柄与文本间距（字号单位），默认 0.8
-        columnspacing: 列间距（字号单位），默认 2.0
-    
-    中文用法示例：
-        >>> plt.plot([1, 2, 3], label="线条A")
-        >>> plt.plot([3, 2, 1], label="线条B")
-        >>> plt.legend()  # 默认 best 位置
-        >>> plt.legend(loc='upper right')  # 右上角
-        >>> plt.legend(loc='upper right', frameon=False)  # 无边框
-        >>> plt.legend(shadow=True)  # 带阴影
-        >>> plt.legend(title="图例标题", title_fontsize=13)  # 带标题
-        >>> plt.legend(labelcolor='white', facecolor='black')  # 暗色主题
-        >>> plt.legend(ncol=2, columnspacing=1.5)  # 两列，缩小列间距
+    形状约定：灰度图为 2D `(nrows, ncols)`；彩色图为 3D `(nrows, ncols, nchannels)`，
+    nchannels 为 3 (RGB) 或 4 (RGBA)。数值约定：PNG 归一化为 [0,1] 浮点，其余格式
+    (JPEG 等) 为 [0,255] 整数，与 matplotlib 一致。格式由 `format` 显式指定，否则先按
+    文件 magic 字节嗅探，再退回扩展名。图像解码完全由 Rust 底层完成（png / jpeg-decoder）。
     """
     ...
 
-def loglog(**kwargs) -> typing.Any:
+def imsave(arr, cmap = 'viridis', vmin = None, vmax = None, origin = None, format = None, dpi = 100.0) -> typing.Any:
     """
-    绘制双对数刻度图。
+    matplotlib.pyplot.imsave 兼容：把图像数组直接写入图片文件（无坐标轴 / 边距 / 留白），
+    输出像素尺寸等于数组尺寸（N 列 -> 宽，M 行 -> 高）。
     
-    等价于 plt.xscale('log') + plt.yscale('log') 后 plt.plot(*args,
-    **kwargs)（mpl Axes.loglog 语义：base 等 scale kwargs 同时转发两
-    轴，其余参数原样直通 plot）。
+    - 二维标量数组：按 vmin/vmax（缺省取数据 min/max）归一化后经 `cmap`（默认 viridis）上色；
+    - 三维 RGB(A) 数组：直接作为逐像素颜色（浮点取 [0,1]，整数取 [0,255]）。
+    
+    `origin` 默认 "upper"（数组首行在图像顶部）；"lower" 时上下翻转。格式由 `format`
+    显式指定，否则按文件扩展名推断，支持 PNG 与 JPEG。`dpi` 仅写入 PNG 的分辨率元数据。
     """
+    ...
+
+def imshow(cmap = 'viridis', aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None) -> ScalarFormatter:
+    ...
+
+def legend(facecolor = None, framealpha = None, edgecolor = None, fontsize = None, ncol = None, frameon = None, shadow = None, title = None, title_fontsize = None, labelcolor = None, borderpad = None, labelspacing = None, handlelength = None, handletextpad = None, columnspacing = None) -> typing.Any:
     ...
 
 def margins(x = None, y = None, tight = None) -> typing.Any:
-    """
-    设置或查询自动缩放边距（作用于当前 Axes；mpl margins 完整兼容语义，#18）。
-    
-    - 无参数：返回 (xmargin, ymargin)，不修改任何值（getter 模式，mpl 一致）
-    - 单个位置参数：同时设置 x/y 两轴；两个位置参数：依次设置 x/y
-    - 关键字 x=/y=：设置单轴；位置与关键字混用抛 TypeError（mpl 一致）
-    - margin 必须 > -0.5，否则 ValueError（mpl 一致）；负值向内收缩（zoom in）
-    - tight 参数仅接受不生效（rsplotlib 自动缩放为边距占比惰性计算，
-      无刻度对齐 padding 机制）
-    
-    默认边距：x=0.05、y=0.05（与 mpl rcParams axes.xmargin/ymargin 一致；
-    #18 将 y 轴既有的 0.10 不对称对齐到 mpl——用户 2026-12-05 决策）。
-    显式 set_xlim/set_ylim 优先，不受边距影响。
-    另可用轴方法：ax.margins(...)（Axes 方法，同语义）。
-    """
     ...
 
 def minorticks_off() -> typing.Any:
-    """
-    隐藏次要刻度。
-    """
     ...
 
 def minorticks_on() -> typing.Any:
-    """
-    显示次要刻度。
-    """
     ...
 
-def pie(labels = None, colors = None, autopct = None, startangle = 0.0, explode = None, radius = 1.0, center = None, counterclock = True, pctdistance = None, labeldistance = None, **kwargs) -> typing.Any:
-    """
-    绘制饼图。
-    
-    用法:
-        plt.pie([30, 40, 30], labels=['A', 'B', 'C'])
-    
-    Args:
-        x: 数据列表 (各部分数值)
-        labels: 每部分的标签列表
-        colors: 每部分的颜色列表
-        autopct: 百分比格式字符串 (如 '%1.1f%%')、callable(pct) 或布尔值 True
-            (第五批：callable 直通——此前被搅成默认格式串)
-        startangle: 起始角度 (度), 默认从 x 轴正方向逆时针画起
-        explode: 各扇形沿半径方向向外偏移的比例列表 (如 (0, 0.1, 0, 0))
-        radius: 整体半径 (mpl — 默认 1.0)
-        center: 圆心数据坐标 (mpl — 默认 (0, 0))
-        counterclock: 逆时针 (mpl — 默认 True; False = 顺时针)
-        pctdistance: autopct 径向距离 (rsplotlib 默认 0.7 — mpl 0.6)
-        labeldistance: 标签径向距离 (rsplotlib 默认 1.3 — mpl ≈1.1)
-        **kwargs: 其他关键字参数
-    
-    Returns:
-        (wedges, texts, autotexts) 三元组句柄列表 (mpl 经典契约——现代版 mpl
-        返回 pc 容器对象; rsplotlib 子集用元组——记录)。子集未接线 (TypeError):
-        shadow/wedgeprops/textprops/frame/rotatelabels/normalize/hatch/
-        wedge_labels。
-    """
+def pie(labels = None, colors = None, autopct = None, startangle = 0.0, explode = None, radius = 1.0, center = None, counterclock = True, pctdistance = None, labeldistance = None) -> typing.Any:
     ...
 
-def plot(**kwargs) -> typing.Any:
+def plot(y, fmt = None, label = None, color = None, linestyle = None, marker = None, linewidth = None, lw = None, c = None, ls = None, markersize = None, markeredgewidth = None, markerfacecolor = None, markeredgecolor = None, solid_capstyle = None, alpha = None) -> list[Line2D]:
     """
-    绘制折线图。
+    plt.plot：在当前轴上绘制折线/标记图（语义同 Axes.plot），返回 Line2D 列表。
     
-    用法:
-        plt.plot(x, y)              # 以 x 为横坐标, y 为纵坐标
-        plt.plot(y)                 # 仅提供 y, 自动 x = [0, 1, ...]
-        plt.plot(x, y, lw=2.0)     # 自定义线宽
-        plt.plot(x, y, x, z)       # 绘制多条线
-        plt.plot(y, 'o:r')         # 格式字符串: 圆标记 + 点线 + 红色
-    
-    格式字符串 fmt = '[marker][line][color]', 各部分均可省略, 例如:
-        'o'   仅圆形标记        '--'  仅虚线
-        'o:r' 圆标记+点线+红色  '^-g' 三角标记+实线+绿色
-    颜色单字母: b=blue g=green r=red c=cyan m=magenta y=yellow k=black w=white
-    (注意 black 用 'k' 而非 'b', 'b' 表示 blue, 避免与 blue 首字母冲突)
-    显式关键字参数优先于 fmt 中的同名设置。
-    
-    关键字参数 (matplotlib 兼容别名):
-        lw / linewidth: 线宽 (float)
-        c / color: 颜色 (如 'red', '#FF0000')
-        ls / linestyle: 线型 ('-', '--', ':', '-.')
-        marker: 数据点标记 ('o', 's', '^', 'D', '*', 'x', '+')
-        ms / markersize: 标记大小 (float)
-        mfc / markerfacecolor: 标记内部填充色
-        mec / markeredgecolor: 标记边框色
-        solid_capstyle: 端点 ('butt', 'round', 'projecting')
-        label: 图例标签
-        alpha: 透明度 (0.0 - 1.0；P0-10 落地——位图渲染完整支持，SVG 输出忽略)
-    
-    Returns:
-        (Figure, Axes) 元组
+    示例:
+        >>> plt.plot([0, 1, 2], [0, 1, 4], "ro-", label="平方")
+        >>> plt.legend()
     """
     ...
 
@@ -1788,360 +2680,142 @@ def register_sans_serif_font(family_name = None) -> typing.Any:
     """
     ...
 
-def savefig(**kwargs) -> typing.Any:
+def resolve_font_path() -> typing.Any:
     """
-    保存图形到文件。
-    
-    支持的文件格式:
-        - .png: 便携式网络图形 (位图)
-        - .jpg: JPEG 图像
-        - .svg: 可缩放矢量图形
-    
-    Args:
-        fname: 输出文件名 (含扩展名)
-        dpi: 分辨率 (每英寸点数, 默认与创建时一致)。
-             对于高清晰度出版物, 使用 300 或更高。
-        facecolor: 仅覆盖本次保存的图形背景色（不改变 figure 持久状态）
-        bbox_inches: 'tight' → 保存前应用智能紧凑布局；None/'standard' → 原样
-        orientation: 接受但不生效（mpl 仅对 PostScript 打印应用该参数，对齐）
-        pad_inches, edgecolor, transparent: 暂未支持——显式提供时会
-            UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
-    
-    用法:
-        plt.savefig('figure.png')
-        plt.savefig('figure.png', dpi=300)   # 高分辨率
-        plt.savefig('figure.png', facecolor='white', bbox_inches='tight')
-        plt.savefig('figure.svg')
+    根据字体族名查找本地的字体文件路径（Python 可调用）
     """
     ...
 
-def scatter(y, s = None, c = None, marker = None, cmap = None, norm = None, vmin = None, vmax = None, alpha = None, linewidths = None, edgecolors = None, colorizer = None, plotnonfinite = False, data = None, **kwargs) -> typing.Any:
+def savefig(dpi = None, facecolor = None) -> None:
     """
-    绘制散点图，兼容 matplotlib.pyplot.scatter 的参数签名。
+    plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式）。
     
-    用法:
-        plt.scatter(x, y)                              # 默认大小 36（mpl lines.markersize²）、默认蓝色
-        plt.scatter(x, y, s=50, c='red')               # 统一大小和颜色
-        plt.scatter(x, y, s=[10, 20, 30], c=['r','g','b'])   # 逐点大小/颜色
-        plt.scatter(x, y, c=values, cmap='viridis')    # 数值经 colormap 映射
-        plt.scatter(x, y, c=[[1,0,0],[0,1,0]])         # RGB(A) 二维行数组
-        plt.scatter(x, y, edgecolors='black', linewidths=1.5)  # 黑色描边
-    
-    Args:
-        x, y: 长度相同的数据点坐标 (list / tuple / array)
-        s: 点大小, 默认 36 (matplotlib lines.markersize ** 2); 可为标量或与点数等长的数组
-        c: 颜色; 默认蓝色; 可为颜色字符串、颜色字符串数组、数值数组
-           (配合 cmap) 或 RGB(A) 二维行数组
-        marker: 标记形状, 默认 'o'
-        cmap: 当 c 为数值数组时使用的 colormap 名称 (缺省 rcParams['image.cmap']，
-           初值 'viridis'；P0-7)
-        vmin, vmax: colormap 归一化范围
-        alpha: 透明度 (0.0 - 1.0)
-        linewidths: 标记边缘线宽 (points); 后端取统一线宽, 序列取首个元素
-        edgecolors: 标记边缘颜色; 'face'/'none' 表示不额外描边, 其他颜色启用描边
-            (后端仅支持统一描边色, 逐点颜色取首个元素)。也接受单数别名 edgecolor。
-        norm / colorizer / plotnonfinite: 接受但当前不生效
-        data: 若提供 (如 dict / DataFrame)，x/y/s/c 等字符串参数将按键在 data 中查找取值
-        **kwargs: 额外关键字参数 (color 将作为 c 的别名)
+    示例:
+        >>> plt.savefig("output.png", dpi=200)
+        >>> plt.savefig("output.svg", facecolor="white")
     """
     ...
 
-def semilogx(**kwargs) -> typing.Any:
+def sca() -> typing.Any:
     """
-    绘制 x 轴对数刻度图。
+    plt.sca(ax)：把 ax 设为当前 Axes（ax 必须属于当前 Figure）。
     
-    等价于 plt.xscale('log') 后 plt.plot(*args, **kwargs)（mpl
-    Axes.semilogx 语义：scale kwargs 转发 xscale，其余 plot 参数——
-    fmt 字符串/alpha/markersize/多线等——原样直通）。
+    参数:
+        ax: 目标 Axes（须由当前 figure 的 add_subplot/subplots 创建；twin 轴
+        不在 axes_list 中，传入将抛 ValueError——子集记录）
     
-    Args:
-        *args: plot 位置参数 ([x], y, [fmt], [x2], y2, [fmt2], ...)
-        **kwargs: plot 关键字参数；其中 base（对数底数，默认 10，须
-            >0 且 ≠1）转发 xscale('log')；subs/nonpositive 尚未支持
-            （显式 TypeError）。
-    
-    Returns:
-        与 plt.plot 一致。
+    示例:
+        >>> fig, axes = plt.subplots(2, 2)
+        >>> plt.sca(axes[1, 0])   # 后续 plt.* 调用作用于该子图
+        >>> plt.plot([1, 2], [1, 2])
     """
     ...
 
-def semilogy(**kwargs) -> typing.Any:
+def scatter(y, s = None, c = None, marker = 'o', label = None, alpha = 1.0, edgecolor = None, linewidths = None) -> typing.Any:
     """
-    绘制 y 轴对数刻度图。
+    plt.scatter：在当前轴上绘制散点图（语义同 Axes.scatter）。
     
-    等价于 plt.yscale('log') 后 plt.plot(*args, **kwargs)（mpl
-    Axes.semilogy 语义；参数说明同 semilogx，base 转发 yscale('log')）。
+    示例:
+        >>> plt.scatter(x, y, s=50, c="red", marker="^", label="观测")
+        >>> plt.legend()
     """
+    ...
+
+def scatter_multi(y, s = None, c = None, marker = 'o', label = None, alpha = 1.0, edgecolor = None, linewidths = None, cmap = None, vmin = None, vmax = None) -> typing.Any:
+    ...
+
+def set_dpi() -> typing.Any:
     ...
 
 def set_size(height) -> typing.Any:
+    ...
+
+def set_style_overrides(values) -> typing.Any:
     """
-    设置图形像素尺寸。
+    推入 override 表（先清后插——style.use 全量替换语义）。键/值为两个平行
+    列表（值由 Python 侧字符串化）。
     """
     ...
 
 def show() -> typing.Any:
     """
-    在默认应用中显示图形。无当前 figure 时静默返回（与 matplotlib 一致）。
+    plt.show：显示当前图形（阻塞式窗口或当前后端的展示方式）。
+    
+    示例:
+        >>> plt.plot([1, 2, 3])
+        >>> plt.show()
     """
     ...
 
-def stem(y, linefmt = None, markerfmt = None, label = None, **kwargs) -> typing.Any:
+def stackplot(*args, labels = None, colors = None, alpha = 1.0) -> typing.Any:
+    ...
+
+def stem(y, linefmt = '-', markerfmt = 'o', label = None) -> typing.Any:
+    ...
+
+def step(y, where_ = 'pre', label = None, color = None, linestyle = '-', linewidth = None) -> typing.Any:
+    ...
+
+def subplot(ncols = 1, index = None) -> typing.Any:
+    ...
+
+def subplots(ncols = 1, figsize = None, dpi = None, width_ratios = None, height_ratios = None, layout = None, projection = None) -> tuple[Figure, Axes] | tuple[Figure, typing.Any]:
     """
-    绘制茎叶图 (火柴杆图)。
+    plt.subplots：创建 Figure + Axes 网格，返回 (fig, ax) 或 (fig, axes 数组)。
     
-    Args:
-        x: x 坐标数据
-        y: y 坐标数据
-        linefmt: 线样式
-        markerfmt: 标记样式
-        label: 图例标签
+    参数:
+        nrows/ncols: 子图行列数；figsize: (宽, 高) 英寸；dpi: 分辨率
+        width_ratios/height_ratios: 各子图宽/高比例序列
+        projection: 'polar' 等投影类型
+    
+    示例:
+        >>> fig, ax = plt.subplots(figsize=(8, 6))
+        >>> fig, axes = plt.subplots(2, 2, width_ratios=[1, 2])
     """
     ...
 
-def step(y, where = 'pre', label = None, color = None, linestyle = '-', linewidth = None, **kwargs) -> typing.Any:
-    """
-    绘制阶梯图。
-    
-    Args:
-        x: x 坐标数据
-        y: y 坐标数据
-        where: 阶梯位置 ('pre', 'mid', 'post', 默认 'pre')
-        label: 图例标签
-        color: 颜色
-        linestyle: 线型
-        linewidth: 线宽
-    """
-    ...
-
-def subplot(**kwargs) -> typing.Any:
-    """
-    在当前 figure 中添加一个子图 (Axes)，兼容 matplotlib 的调用签名。
-    
-    调用签名:
-        subplot(nrows, ncols, index, **kwargs)
-        subplot(pos, **kwargs)   # pos 为三位整数, 如 subplot(131) 等价于 subplot(1, 3, 1)
-        subplot(**kwargs)        # 无位置参数, 默认为 (1, 1, 1)
-    
-    *args 描述子图位置, 可为下列之一:
-        - 三个整数 (nrows, ncols, index): 子图占据 nrows 行 ncols 列网格中的 index
-          位置, index 从左上角的 1 开始向右递增。index 也可为二元组 (first, last)
-          (基于 1, 含 last), 表示子图跨越 first 到 last 的格子, 例如
-          subplot(3, 1, (1, 2)) 创建一个跨越上部 2/3 的子图。
-        - 一个三位整数 (如 131 等价于 1, 3, 1), 仅在子图数不超过 9 时可用。
-        - 一个 SubplotSpec。
-    
-    关键字参数:
-        projection: 投影类型。当前后端仅支持默认的直角坐标 (rectilinear),
-                    其他值被接受但不生效。
-        polar (bool): 为 True 时等价于 projection='polar' (当前后端不支持, 接受但不生效)。
-        sharex, sharey: 与之共享 x / y 轴的 Axes (当前接受但不生效)。
-        label (str): 返回 Axes 的标签。
-    
-    Returns:
-        Axes: 新建或已存在的子图。
-    """
-    ...
-
-def subplots(ncols = 1, figsize = None, dpi = None, squeeze = True, **kwargs) -> typing.Any:
-    """
-    创建子图网格 (Figure + Axes)。
-    
-    用法:
-        fig, ax = plt.subplots()                    # 单图 (1x1)
-        fig, axes = plt.subplots(2, 2)             # 2x2 网格
-        fig, axes = plt.subplots(1, 2, figsize=(10, 5))  # 自定义尺寸
-        fig, ax = plt.subplots(subplot_kw={'projection': 'polar'})  # 极坐标
-    
-    Args:
-        nrows: 子图行数 (默认 1)
-        ncols: 子图列数 (默认 1)
-        figsize: 图的尺寸 (width, height), 单位英寸
-        dpi: 分辨率 (每英寸点数)
-        squeeze: 是否压缩返回的 Axes 数组维度 (默认 True), 与 matplotlib 一致
-        **kwargs: 其他关键字参数，包括 subplot_kw 用于传递子图参数如 projection
-    
-    Returns:
-        与 matplotlib 一致的返回值 (squeeze=True 时):
-        - 1x1: (Figure, Axes)
-        - 1xN 或 Nx1: (Figure, 一维 ndarray[Axes])
-        - MxN: (Figure, 二维 ndarray[Axes]), 支持 axs[i, j] 索引
-    """
+def text(y, text, fontsize = None, color = None, c = None, family = None, ha = None, va = None, rotation = None, dx = None, dy = None, bbox = None) -> Text:
     ...
 
 def tight_layout() -> typing.Any:
-    """
-    自动调整子图布局, 避免标签重叠。
-    """
     ...
 
-def title(fontdict = None, loc = None, **kwargs) -> typing.Any:
-    """
-    设置图表标题文本，并可通过 fontdict / 关键字参数自定义字体属性。
-    
-        支持的字体属性 (fontdict 的键或直接关键字参数, 关键字参数优先):
-            family / fontfamily / fontname: 字体族名 (如 'Courier'、'Times New Roman'、
-                'SimHei' 等)
-            size / fontsize: 字号 (points)
-            color: 文本颜色 (如 'r'、'#ff0000'、'SeaGreen')
-    
-        loc: 标题水平位置，可选 'left'、'center'、'right'，默认 'center'。
-        pad: 标题与数据区顶部的间距（points，默认 5.0）。
-        y: 标题 y 位置（axes fraction——第十批；默认 None = 轴顶现状）。
-    
-        用法:
-            plt.title("标题")
-            plt.title("标题", fontdict={"family": "Courier", "size": 18, "color": "red"})
-            plt.title("标题", fontsize=18, color='b')
-            plt.title("标题", loc="left")
-            plt.title("第一行
-    第二行", pad=0.02)
-        
-    """
+def title(color = None, fontsize = None, family = None, loc = None, pad = None, y = None) -> typing.Any:
     ...
 
 def twinx() -> typing.Any:
-    """
-    创建共享 x 轴的双 y 轴。
-    """
     ...
 
 def twiny() -> typing.Any:
-    """
-    创建共享 y 轴的双 x 轴。
-    """
     ...
 
-def use() -> typing.Any:
-    """
-    选择后端 (兼容 matplotlib API)
-    
-    Args:
-        backend: 后端名称 (如 'Agg', 'SVG')
-    """
+def use_() -> typing.Any:
     ...
 
-def vlines(ymin = None, ymax = None, **kwargs) -> typing.Any:
-    """
-    在指定 x 位置绘制多条垂直线段（mpl Axes.vlines 语义）。
-    
-    每个 x 绘制一条从 ymin 到 ymax 的线段（数据坐标）；支持标量或序列
-    （广播规则同 hlines）。未指定时按 mpl 经典默认 ymin=0、ymax=1。
-    
-    Args:
-        x: 单个 x 值 或 多个 x 值的列表
-        ymin: 线段起始 y（默认 0）
-        ymax: 线段结束 y（默认 1）
-        **kwargs: color/colors、linestyle/linestyles、linewidth
-    
-    Returns:
-        与 hlines 一致（Figure；mpl 返回 LineCollection）。
-    """
+def vlines(ymin = None, ymax = None, color = None, linestyle = None, linewidth = None) -> typing.Any:
     ...
 
-def xlabel(fontdict = None, loc = None, **kwargs) -> typing.Any:
-    """
-    设置 x 轴标签文本，并可通过 fontdict / 关键字参数自定义字体属性。
-    
-    支持的字体属性 (fontdict 的键或直接关键字参数, 关键字参数优先):
-        family / fontfamily / fontname: 字体族名 (如 'Courier'、'STHeiti Light' 等)
-        size / fontsize: 字号 (points)
-        color: 文本颜色 (如 'r'、'#ff0000'、'SeaGreen')
-    
-    loc: 标签水平位置，可选 'left'、'center'、'right'，默认 'center'。
-    
-    用法:
-        plt.xlabel("x - label")
-        plt.xlabel("x 轴", fontdict={"family": "STHeiti Light", "size": 16, "color": "b"})
-        plt.xlabel("x 轴", loc="left")
-    """
+def xlabel(color = None, fontsize = None, family = None, loc = None) -> typing.Any:
     ...
 
-def xlim(right = None, **kwargs) -> typing.Any:
-    """
-    设置 x 轴显示范围。
-    
-    Args:
-        left: x 轴最小值
-        right: x 轴最大值
-    """
+def xlim(right = None) -> typing.Any:
     ...
 
-def xscale(**kwargs) -> typing.Any:
-    """
-    设置 x 轴刻度类型 ('linear'/'log'/'symlog')。
-    
-    symlog 附加参数（mpl pyplot.xscale(value, **kwargs) 直通）：
-        linthresh: 线性区半宽（默认 2，mpl SymmetricalLogScale）
-        base: 对数底数（默认 10，须 >1）
-        linscale: 线性区拉伸系数（默认 1）
-    """
+def xscale(linthresh = None, base = None, linscale = None) -> typing.Any:
     ...
 
-def xticks(labels = None, rotation = None, labelpad = None, **kwargs) -> typing.Any:
-    """
-    设置 x 轴刻度。
-    
-    Args:
-        ticks: 刻度位置列表（可选）
-        labels: 刻度标签列表（可选）
-        rotation: 刻度标签旋转角度（默认：0，不旋转）
-        labelpad: 刻度标签与坐标轴的距离（默认：None，自动计算）
-    
-    中文用法示例：
-        >>> plt.xticks([0, 1, 2], ["一月", "二月", "三月"])  # 设置刻度位置和标签
-        >>> plt.xticks(rotation=45)  # 旋转 x 轴刻度标签 45 度
-        >>> plt.xticks(labelpad=10)  # 设置刻度标签与轴的距离为 10 像素
-        >>> plt.xticks([0, 1, 2], ["一月", "二月", "三月"], rotation=45, labelpad=10)  # 同时设置所有参数
-    """
+def xticks(labels = None, rotation = None, labelpad = None) -> typing.Any:
     ...
 
-def ylabel(fontdict = None, loc = None, **kwargs) -> typing.Any:
-    """
-    设置 y 轴标签文本，并可通过 fontdict / 关键字参数自定义字体属性。
-    
-    支持的字体属性同 xlabel（family / size / color，关键字参数优先于 fontdict）。
-    
-    loc: 标签垂直位置，可选 'bottom'、'center'、'top'，默认 'center'。
-    
-    用法:
-        plt.ylabel("y - label")
-        plt.ylabel("y 轴", fontdict={"family": "STHeiti Light", "size": 16, "color": "g"})
-        plt.ylabel("y 轴", loc="top")
-    """
+def ylabel(color = None, fontsize = None, family = None, loc = None) -> typing.Any:
     ...
 
-def ylim(top = None, **kwargs) -> typing.Any:
-    """
-    设置 y 轴显示范围。
-    
-    Args:
-        bottom: y 轴最小值
-        top: y 轴最大值
-    """
+def ylim(top = None) -> typing.Any:
     ...
 
-def yscale(**kwargs) -> typing.Any:
-    """
-    设置 y 轴刻度类型（参数同 xscale）。
-    """
+def yscale(linthresh = None, base = None, linscale = None) -> typing.Any:
     ...
 
-def yticks(labels = None, rotation = None, labelpad = None, **kwargs) -> typing.Any:
-    """
-    设置 y 轴刻度。
-    
-    Args:
-        ticks: 刻度位置列表（可选）
-        labels: 刻度标签列表（可选）
-        rotation: 刻度标签旋转角度（默认：0，不旋转）
-        labelpad: 刻度标签与坐标轴的距离（默认：None，自动计算）
-    
-    中文用法示例：
-        >>> plt.yticks([0, 1, 2], ["低", "中", "高"])  # 设置刻度位置和标签
-        >>> plt.yticks(rotation=45)  # 旋转 y 轴刻度标签 45 度
-        >>> plt.yticks(labelpad=10)  # 设置刻度标签与轴的距离为 10 像素
-        >>> plt.yticks([0, 1, 2], ["低", "中", "高"], rotation=45, labelpad=10)  # 同时设置所有参数
-    """
+def yticks(labels = None, rotation = None, labelpad = None) -> typing.Any:
     ...
 
