@@ -280,6 +280,10 @@ impl Figure {
     /// 未接线（记录）：cax（colorbar 无独立轴模型——仍忽略）、use_gridspec、
     /// on-the-fly Colorizer；format 与 enable_colorbar_ex 同款 duck（str/
     /// callable——callable → enable 期刻度标签预计算）。
+    ///
+    /// 示例:
+    ///     >>> im = ax.imshow(data, cmap="hot")
+    ///     >>> fig.colorbar(im, label="强度", shrink=0.8)
     #[pyo3(signature = (mappable=None, ax=None, location=None, orientation=None,
         shrink=None, aspect=None, pad=None, fraction=None, label=None, extend=None,
         ticks=None, format=None))]
@@ -344,6 +348,14 @@ impl Figure {
     }
 
     #[pyo3(signature = (left=None, right=None, bottom=None, top=None, wspace=None, hspace=None))]
+    /// mpl Figure.subplots_adjust：调整子图布局边距（None = 保持现值）。
+    ///
+    /// 参数:
+    ///     left/right/bottom/top: 画布四边留白（0–1 画布分数）
+    ///     wspace/hspace: 子图间水平/垂直间距（相对子图平均宽/高）
+    ///
+    /// 示例:
+    ///     >>> fig.subplots_adjust(wspace=0.4, top=0.9)
     pub fn subplots_adjust(
         &mut self,
         left: Option<f64>,

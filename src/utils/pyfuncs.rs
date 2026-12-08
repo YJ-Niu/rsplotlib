@@ -286,6 +286,11 @@ pub fn ylim(py: Python, bottom: Option<f64>, top: Option<f64>) -> PyResult<()> {
 
 #[pyfunction]
 #[pyo3(signature = (x, y, s=None, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None))]
+/// plt.scatter：在当前轴上绘制散点图（语义同 Axes.scatter）。
+///
+/// 示例:
+///     >>> plt.scatter(x, y, s=50, c="red", marker="^", label="观测")
+///     >>> plt.legend()
 #[allow(clippy::too_many_arguments)]
 pub fn scatter<'a>(
     py: Python<'a>,
@@ -1322,6 +1327,16 @@ pub fn subplot<'py>(
 
 #[pyfunction]
 #[pyo3(signature = (nrows=1, ncols=1, figsize=None, dpi=None, width_ratios=None, height_ratios=None, layout=None, projection=None))]
+/// plt.subplots：创建 Figure + Axes 网格，返回 (fig, ax) 或 (fig, axes 数组)。
+///
+/// 参数:
+///     nrows/ncols: 子图行列数；figsize: (宽, 高) 英寸；dpi: 分辨率
+///     width_ratios/height_ratios: 各子图宽/高比例序列
+///     projection: 'polar' 等投影类型
+///
+/// 示例:
+///     >>> fig, ax = plt.subplots(figsize=(8, 6))
+///     >>> fig, axes = plt.subplots(2, 2, width_ratios=[1, 2])
 pub fn subplots<'a>(
     py: Python<'a>,
     nrows: usize,
@@ -1423,6 +1438,11 @@ pub fn subplots<'a>(
 
 #[pyfunction]
 #[pyo3(signature = (x, y, fmt=None, label=None, color=None, linestyle=None, marker=None, linewidth=None, lw=None, c=None, ls=None, markersize=None, markeredgewidth=None, markerfacecolor=None, markeredgecolor=None, solid_capstyle=None, alpha=None))]
+/// plt.plot：在当前轴上绘制折线/标记图（语义同 Axes.plot），返回 Line2D 列表。
+///
+/// 示例:
+///     >>> plt.plot([0, 1, 2], [0, 1, 4], "ro-", label="平方")
+///     >>> plt.legend()
 #[allow(clippy::too_many_arguments)]
 pub fn plot<'a>(
     py: Python<'a>,
@@ -1473,6 +1493,11 @@ pub fn plot<'a>(
 
 #[pyfunction]
 #[pyo3(signature = (filename, dpi=None, facecolor=None))]
+/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式）。
+///
+/// 示例:
+///     >>> plt.savefig("output.png", dpi=200)
+///     >>> plt.savefig("output.svg", facecolor="white")
 pub fn savefig(
     py: Python,
     filename: &str,
@@ -1486,6 +1511,11 @@ pub fn savefig(
 }
 
 #[pyfunction]
+/// plt.show：显示当前图形（阻塞式窗口或当前后端的展示方式）。
+///
+/// 示例:
+///     >>> plt.plot([1, 2, 3])
+///     >>> plt.show()
 pub fn show(py: Python) -> PyResult<()> {
     let fig = get_current_figure(py)?;
     fig.call_method0("show")?;
@@ -1494,6 +1524,14 @@ pub fn show(py: Python) -> PyResult<()> {
 
 #[pyfunction]
 #[pyo3(signature = (num=None, figsize=None, dpi=None, layout=None))]
+/// plt.figure：创建新 Figure（无参 = 新建并置为当前）。
+///
+/// 参数:
+///     num: 图编号（已有则复用置前）；figsize: (宽, 高) 英寸；dpi: 分辨率
+///
+/// 示例:
+///     >>> fig = plt.figure(figsize=(10, 4), dpi=120)
+///     >>> ax = fig.add_subplot()
 pub fn figure(
     py: Python,
     num: Option<u32>,

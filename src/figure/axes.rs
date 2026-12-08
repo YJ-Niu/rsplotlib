@@ -2793,6 +2793,24 @@ impl Axes {
         Ok(out)
     }
 
+    /// mpl Axes.plot：绘制折线/标记图，返回 Line2D 句柄。
+    ///
+    /// 签名: plot(x, y, fmt=None, label=None, color=None, linestyle="-", marker=None,
+    ///     linewidth=None, lw=None, c=None, ls=None, markersize=None,
+    ///     markeredgewidth=None, markerfacecolor=None, markeredgecolor=None,
+    ///     solid_capstyle=None, alpha=1.0)
+    ///
+    /// 参数:
+    ///     x, y: 等长数据序列
+    ///     fmt: 格式串（第 3 位置参数），如 "ro-"=红圆实线、"g^"=绿三角
+    ///     label: 图例标签；color/c: 颜色；linestyle/ls: '-'、'--'、'-.'、':'
+    ///     marker: 'o'、'^'、's' 等；linewidth/lw 线宽；markersize 标记大小
+    ///     alpha: 透明度 [0, 1]
+    ///
+    /// 示例:
+    ///     >>> ax.plot([0, 1, 2], [0, 1, 4], "ro-", label="平方")
+    ///     >>> ax.plot([0, 1, 2], [1, 2, 3], linestyle="--", color="blue")
+    ///     >>> ax.legend()
     #[pyo3(signature = (x, y, fmt=None, label=None, color=None, linestyle="-", marker=None, linewidth=None, lw=None, c=None, ls=None, markersize=None, markeredgewidth=None, markerfacecolor=None, markeredgecolor=None, solid_capstyle=None, alpha=1.0))]
     #[allow(clippy::too_many_arguments)]
     pub fn plot(
@@ -2899,6 +2917,20 @@ impl Axes {
         Py::new(py, line)
     }
 
+    /// mpl Axes.scatter：散点图。
+    ///
+    /// 签名: scatter(x, y, s=None, c=None, marker="o", label=None, alpha=1.0,
+    ///     edgecolor=None, linewidths=None)
+    ///
+    /// 参数:
+    ///     x, y: 等长数据序列
+    ///     s: 标记面积（mpl 语义 = markersize²，默认 36.0）
+    ///     c: 颜色；marker: 标记样式（默认 'o'）；label: 图例标签
+    ///     edgecolor/linewidths: 标记描边色与线宽；alpha: 透明度
+    ///
+    /// 示例:
+    ///     >>> ax.scatter(x, y, s=50, c="red", marker="^", label="观测")
+    ///     >>> ax.legend()
     #[pyo3(signature = (x, y, s=None, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn scatter(
@@ -2948,6 +2980,15 @@ impl Axes {
     /// 显式影响 sticky 基线/margin 语义）、edgecolor/linewidth（逐柱描边——
     /// mpl kwargs 子集）；返回 BarHandle 列表（mpl BarContainer 子集——
     /// list-like 逐柱 get/set，容器级方法未接线记录）。
+    ///
+    /// 签名: bar(x, height, width=0.8, color=None, label=None, bottom=None,
+    ///     edgecolor=None, linewidth=None)
+    ///
+    /// 示例:
+    ///     >>> ax.bar(["A", "B", "C"], [3, 7, 5], width=0.6,
+    ///     ...        color="steelblue", label="销量")
+    ///     >>> ax.bar(x2, h2, bottom=h1, label="堆叠段")  # 堆叠
+    ///     >>> ax.legend()
     #[pyo3(signature = (x, height, width=0.8, color=None, label=None, bottom=None, edgecolor=None, linewidth=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn bar(
@@ -3023,6 +3064,13 @@ impl Axes {
 
     /// mpl Axes.barh（第四批扩参——left 对应 bar 的 bottom，对称；返回
     /// BarHandle 列表）。
+    ///
+    /// 签名: barh(y, width, height=0.8, color=None, label=None, left=None,
+    ///     edgecolor=None, linewidth=None)
+    ///
+    /// 示例:
+    ///     >>> ax.barh(["任务1", "任务2"], [5, 8], color="orange", label="耗时")
+    ///     >>> ax.legend()
     #[pyo3(signature = (y, width, height=0.8, color=None, label=None, left=None, edgecolor=None, linewidth=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn barh(
@@ -3093,6 +3141,24 @@ impl Axes {
             .collect()
     }
 
+    /// mpl Axes.hist：直方图，返回 (n, bins, patches)。
+    ///
+    /// 签名: hist(x, bins=None, range=None, density=False, weights=None,
+    ///     cumulative=0, bottom=None, histtype=None, align=None, orientation=None,
+    ///     rwidth=None, log=False, color=None, facecolor=None, label=None,
+    ///     stacked=False, alpha=1.0)
+    ///
+    /// 参数:
+    ///     x: 数据（序列或多数据集嵌套序列）
+    ///     bins: 柱数(int)或显式分箱边界序列；range: 统计范围 (min, max)
+    ///     density: 归一化为概率密度；cumulative: 累积直方图
+    ///     histtype: 'bar'、'step'；color/facecolor: 填充色
+    ///     label: 图例标签；alpha: 透明度
+    ///
+    /// 示例:
+    ///     >>> n, bins, patches = ax.hist(data, bins=20, density=True,
+    ///     ...                             color="skyblue", label="分布")
+    ///     >>> ax.legend()
     #[pyo3(signature = (x, bins=None, range=None, density=false, weights=None, cumulative=0, bottom=None, histtype=None, align=None, orientation=None, rwidth=None, log=false, color=None, facecolor=None, label=None, stacked=false, alpha=1.0))]
     #[allow(clippy::too_many_arguments)]
     pub fn hist(
@@ -3392,6 +3458,16 @@ impl Axes {
     }
 
     #[pyo3(signature = (dataset, positions=None, widths=None, showmeans=false, showmedians=true, showextrema=true, vert=true, quantiles=None, points=100, bw_method=None))]
+    /// mpl Axes.violinplot：小提琴图，返回含各部件的 dict。
+    ///
+    /// 参数:
+    ///     dataset: 数据（序列或多数据集嵌套序列）
+    ///     positions: 各小提琴中心位置；widths: 小提琴最大宽度
+    ///     showmeans/showmedians/showextrema: 均值/中位数/极值线开关
+    ///     quantiles: 分位数线；vert: 竖向（False 为横向）
+    ///
+    /// 示例:
+    ///     >>> ax.violinplot([data1, data2], positions=[0, 1], showmedians=True)
     pub fn violinplot(
         &mut self,
         dataset: &Bound<'_, PyAny>,
@@ -3468,6 +3544,20 @@ impl Axes {
         Ok(())
     }
 
+    /// mpl Axes.imshow：显示二维图像/矩阵。
+    ///
+    /// 签名: imshow(x, cmap="viridis", aspect="equal", vmin=None, vmax=None,
+    ///     alpha=None, origin=None, interpolation=None, norm=None)
+    ///
+    /// 参数:
+    ///     x: 2D 数组（嵌套序列）或 RGB(A) 3D 数组
+    ///     cmap: 色图名（"viridis"、"hot"、"coolwarm" 等）
+    ///     vmin/vmax: 色值归一化上下限；alpha: 透明度
+    ///     origin: 'upper'（默认）或 'lower'，行序方向
+    ///
+    /// 示例:
+    ///     >>> ax.imshow([[0, 1], [2, 3]], cmap="hot", vmin=0, vmax=3)
+    ///     >>> fig.colorbar()  # 附加色条
     #[pyo3(signature = (x, cmap="viridis", aspect="equal", vmin=None, vmax=None, alpha=None, origin=None, interpolation=None, norm=None))]
     pub fn imshow(
         &mut self,
@@ -3720,6 +3810,18 @@ impl Axes {
         })
     }
 
+    /// mpl Axes.set_xlabel / set_ylabel：设置轴标签。
+    ///
+    /// 签名: set_xlabel(text, color=None, fontsize=None, family=None, loc=None)
+    ///
+    /// 参数:
+    ///     text: 标签文本；fontsize: 字号；color: 颜色
+    ///     family: 字体族（"sans-serif"、"monospace"、具体字体名）
+    ///     loc: 对齐 'left'、'center'、'right'
+    ///
+    /// 示例:
+    ///     >>> ax.set_xlabel("时间 (s)", fontsize=12, color="black")
+    ///     >>> ax.set_ylabel("幅度 (dB)")
     #[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None))]
     pub fn set_xlabel(
         &mut self,
@@ -3743,6 +3845,10 @@ impl Axes {
         }
     }
 
+    /// mpl Axes.set_ylabel：设置 y 轴标签（与 set_xlabel 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.set_ylabel("幅度 (dB)", fontsize=12)
     #[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None))]
     pub fn set_ylabel(
         &mut self,
@@ -3773,6 +3879,13 @@ impl Axes {
     /// fraction——mpl 默认 1.0 = 轴顶；None = title_y None → draw_title
     /// 用 y_max 现状）。返回仍 ()——mpl 返回 Text——title 无元素模型不能
     /// 返 TextHandle（记录）。
+    ///
+    /// 签名: set_title(text, color=None, fontsize=None, family=None, loc=None,
+    ///     pad=None, fontdict=None, y=None)
+    ///
+    /// 示例:
+    ///     >>> ax.set_title("频响曲线", fontsize=14, loc="center")
+    ///     >>> ax.set_title("局部放大", y=0.85)  # 标题下移（axes fraction）
     #[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, pad=None, fontdict=None, y=None))]
     pub fn set_title(
         &mut self,
@@ -3859,6 +3972,22 @@ impl Axes {
         &self.ylabel
     }
 
+    /// mpl Axes.legend：在轴上放置图例。
+    ///
+    /// 签名: legend(loc="best", facecolor=None, framealpha=None, edgecolor=None,
+    ///     fontsize=None, ncol=None, frameon=None, shadow=None, title=None,
+    ///     title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None,
+    ///     handlelength=None, handletextpad=None, columnspacing=None)
+    ///
+    /// 参数:
+    ///     loc: 位置 'best'、'upper right'、'lower left'、'center' 等
+    ///     ncol: 图例列数；fontsize: 字号；title: 图例标题
+    ///     frameon: 是否显示边框；facecolor/edgecolor/framealpha: 框样式
+    ///     labelspacing/handlelength/handletextpad/columnspacing: 间距微调
+    ///
+    /// 示例:
+    ///     >>> ax.plot(x, y, label="正弦")
+    ///     >>> ax.legend(loc="upper right", ncol=2, frameon=False, title="图例")
     #[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn legend(
@@ -3929,6 +4058,16 @@ impl Axes {
     }
 
     #[pyo3(signature = (cell_text=None, col_widths=None, row_labels=None, col_labels=None, row_colors=None, loc="bottom"))]
+    /// mpl Axes.table：在轴下方（或指定位置）绘制表格。
+    ///
+    /// 参数:
+    ///     cell_text: 单元格文本（行×列嵌套序列）
+    ///     col_widths: 各列相对宽度；row_labels/col_labels: 行/列表头
+    ///     row_colors: 行底色序列；loc: 表格位置 'bottom' 等
+    ///
+    /// 示例:
+    ///     >>> ax.table(cell_text=[["1.0", "2.0"], ["3.0", "4.0"]],
+    ///     ...          row_labels=["行A", "行B"], col_labels=["列1", "列2"])
     pub fn table(
         &mut self,
         cell_text: Option<Vec<Vec<String>>>,
@@ -4026,6 +4165,12 @@ impl Axes {
     }
 
     #[pyo3(signature = (_v=None))]
+    /// mpl Axes.axis：读取或设置轴显隐状态。
+    ///
+    /// 示例:
+    ///     >>> ax.axis("off")     # 隐藏坐标轴（图片显示常用）
+    ///     >>> ax.axis("on")
+    ///     >>> print(ax.axis())   # 读取当前 (xmin, xmax, ymin, ymax)
     pub fn axis(&mut self, _v: Option<String>) {
         if let Some(v) = _v {
             match v.as_str() {
@@ -4055,6 +4200,12 @@ impl Axes {
     /// None/'major' → 不触碰 minor 状态（零变化默认）；major 抑制/minor
     /// 样式字段（minor_grid_color 等独立）未接线——子集记录；无效值静默
     /// 忽略（宽松——记录）。
+    ///
+    /// 签名: grid(visible=None, c=None, ls=None, lw=None, axis=None, which=None)
+    ///
+    /// 示例:
+    ///     >>> ax.grid(True, ls="--", lw=0.5, axis="y")  # 仅 y 向网格
+    ///     >>> ax.grid(True, which="both")               # 含 minor 网格
     #[pyo3(signature = (visible=None, c=None, ls=None, lw=None, axis=None, which=None))]
     pub fn grid(
         &mut self,
@@ -4084,6 +4235,14 @@ impl Axes {
         }
     }
 
+    /// mpl Axes.set_xlim：设置 x 轴显示范围（set_ylim 对称）。
+    ///
+    /// 签名: set_xlim(left=None, right=None) 或 set_xlim(l, r)；
+    ///     get_xlim() 返回当前 (left, right)。
+    ///
+    /// 示例:
+    ///     >>> ax.set_xlim(0, 10)          # 等价 set_xlim(left=0, right=10)
+    ///     >>> lo, hi = ax.get_xlim()
     #[pyo3(signature = (left=None, right=None, _auto=None, xmin=None, xmax=None, emit=true, auto=None))]
     pub fn set_xlim(
         &mut self,
@@ -4213,6 +4372,11 @@ impl Axes {
         Ok(self.projection.clone())
     }
 
+    /// mpl Axes.set_ylim：设置 y 轴显示范围（与 set_xlim 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.set_ylim(-1, 1)          # 等价 set_ylim(bottom=-1, top=1)
+    ///     >>> lo, hi = ax.get_ylim()
     #[pyo3(signature = (bottom=None, top=None, emit=true, auto=None))]
     pub fn set_ylim(
         &mut self,
@@ -4365,6 +4529,11 @@ impl Axes {
     /// 两 None → 全幅参考线（现状零变化）。bounds 不变（fraction 与全幅
     /// 同语义——不参与 x 范围）。
     #[pyo3(signature = (y=None, color=None, linestyle=None, linewidth=None, xmin=None, xmax=None))]
+    /// mpl Axes.axhline：水平参考线（横贯 x 轴全宽）。
+    ///
+    /// 示例:
+    ///     >>> ax.axhline(0, color="red", linestyle="--", linewidth=1)
+    ///     >>> ax.axhline(0.5, xmin=0.2, xmax=0.8)  # 轴分数范围
     pub fn axhline(
         &mut self,
         y: Option<f64>,
@@ -4399,6 +4568,11 @@ impl Axes {
     /// 跨距（同 axhline 对称——get_xaxis_transform 语义——y 取 axes 分数、
     /// x 取数据）。
     #[pyo3(signature = (x=None, color=None, linestyle=None, linewidth=None, ymin=None, ymax=None))]
+    /// mpl Axes.axvline：垂直参考线（纵贯 y 轴全高）。
+    ///
+    /// 示例:
+    ///     >>> ax.axvline(0, color="gray", linestyle=":")
+    ///     >>> ax.axvline(2.5, ymin=0.1, ymax=0.9)
     pub fn axvline(
         &mut self,
         x: Option<f64>,
@@ -4432,6 +4606,9 @@ impl Axes {
     /// 从 xmin 到 xmax 的线段，数据坐标；标量或序列广播）。未提供端点 →
     /// mpl 经典默认 0.0/1.0。axhline 支持 axes-fraction xmin/xmax（第十批
     /// ——x_frac 字段；hlines 自身端点仍数据坐标）。
+    ///
+    /// 示例:
+    ///     >>> ax.hlines([1, 2, 3], 0, 10, color="green", linestyle="-")
     #[pyo3(signature = (y, xmin=None, xmax=None, color=None, linestyle=None, linewidth=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn hlines(
@@ -4473,6 +4650,9 @@ impl Axes {
     /// 从 ymin 到 ymax 的线段，数据坐标；标量或序列广播）。未提供端点 →
     /// mpl 经典默认 0.0/1.0。axvline 支持 axes-fraction ymin/ymax（第十批
     /// ——y_frac 字段；vlines 自身端点仍数据坐标）。
+    ///
+    /// 示例:
+    ///     >>> ax.vlines([1, 2, 3], 0, 5, color="purple", linewidth=2)
     #[pyo3(signature = (x, ymin=None, ymax=None, color=None, linestyle=None, linewidth=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn vlines(
@@ -4650,6 +4830,15 @@ impl Axes {
     }
 
     #[pyo3(signature = (x, y1, y2=None, color=None, alpha=0.3, label=None))]
+    /// mpl Axes.fill_between：填充两条水平曲线之间的区域。
+    ///
+    /// 参数:
+    ///     x: 共享横坐标；y1/y2: 上下边界曲线（y2 缺省 = 0）
+    ///     color: 填充色；alpha: 透明度（默认 0.3）；label: 图例标签
+    ///
+    /// 示例:
+    ///     >>> ax.fill_between(x, y - err, y + err, color="blue", alpha=0.2)
+    ///     >>> ax.fill_between(x, y, 0, label="面积")  # 曲线到 0 基线
     pub fn fill_between(
         &mut self,
         _py: Python<'_>,
@@ -4696,6 +4885,10 @@ impl Axes {
     }
 
     #[pyo3(signature = (y, x1, x2=None, color=None, alpha=0.3, label=None))]
+    /// mpl Axes.fill_betweenx：填充两条垂直曲线之间的区域（fill_between 横纵对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.fill_betweenx(y, x1, x2, color="teal", alpha=0.3)
     pub fn fill_betweenx(
         &mut self,
         _py: Python<'_>,
@@ -4741,6 +4934,15 @@ impl Axes {
     }
 
     #[pyo3(signature = (x, *args, labels=None, colors=None, alpha=1.0))]
+    /// mpl Axes.stackplot：堆叠面积图。
+    ///
+    /// 参数:
+    ///     x: 共享横坐标；args: 多条数据序列（逐层堆叠）
+    ///     labels: 各层图例标签；colors: 各层颜色序列
+    ///
+    /// 示例:
+    ///     >>> ax.stackplot(x, a, b, c, labels=["甲", "乙", "丙"])
+    ///     >>> ax.legend(loc="upper left")
     pub fn stackplot(
         &mut self,
         _py: Python<'_>,
@@ -4794,6 +4996,11 @@ impl Axes {
     /// capthick（端帽线宽——None 随 elinewidth）。barsabove/lolims/errorevery/
     /// elinestyle 未接线（子集记录）。返回 None（mpl 返回 errorbar 容器——
     /// 子集记录）。
+    ///
+    /// 示例:
+    ///     >>> ax.errorbar(x, y, yerr=err, fmt="o-", capsize=4,
+    ///     ...             ecolor="gray", label="测量")
+    ///     >>> ax.legend()
     #[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, lolims=false, uplims=false, xlolims=false, xuplims=false))]
     #[allow(clippy::too_many_arguments)]
     pub fn errorbar(
@@ -4886,6 +5093,14 @@ impl Axes {
     }
 
     #[pyo3(signature = (x, y, linefmt="-", markerfmt="o", label=None))]
+    /// mpl Axes.stem：茎叶图（stem plot），返回 (markerline, stemlines, baseline)。
+    ///
+    /// 参数:
+    ///     linefmt: 茎线格式串（如 "-r" 实线红）；markerfmt: 顶端标记（如 "o"）
+    ///
+    /// 示例:
+    ///     >>> ml, sl, bl = ax.stem(x, y, linefmt="-b", markerfmt="o")
+    ///     >>> ax.stem(x, y, label="采样")  # linefmt 支持 mpl 复合格式
     pub fn stem(
         &mut self,
         py: Python<'_>,
@@ -4934,6 +5149,13 @@ impl Axes {
 
     #[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=None))]
     #[allow(clippy::too_many_arguments)]
+    /// mpl Axes.step：阶梯折线图（数据点间以台阶方式连接）。
+    ///
+    /// 参数:
+    ///     where_: 台阶位置 'pre'（默认）、'post'、'mid'
+    ///
+    /// 示例:
+    ///     >>> ax.step(x, y, where="post", color="darkgreen", linewidth=1.5)
     pub fn step(
         &mut self,
         _py: Python<'_>,
@@ -5406,6 +5628,10 @@ impl Axes {
 
     #[doc = "绘制水平区间填充 (在 y 方向高亮 ymin 到 ymax 的水平带)\n\n参数:\n    ymin: y 轴下限\n    ymax: y 轴上限\n    color: 填充颜色\n    alpha: 透明度 (0.0-1.0, 默认 0.3)\n    label: 图例标签"]
     #[pyo3(signature = (ymin, ymax, color=None, alpha=0.3, label=None))]
+    /// mpl Axes.axhspan：横跨 y ∈ [ymin, ymax] 的水平色带。
+    ///
+    /// 示例:
+    ///     >>> ax.axhspan(0.8, 1.0, color="green", alpha=0.2)
     pub fn axhspan(
         &mut self,
         ymin: f64,
@@ -5432,6 +5658,10 @@ impl Axes {
 
     #[doc = "绘制垂直区间填充 (在 x 方向高亮 xmin 到 xmax 的垂直带)\n\n参数:\n    xmin: x 轴下限\n    xmax: x 轴上限\n    color: 填充颜色\n    alpha: 透明度 (0.0-1.0, 默认 0.3)\n    label: 图例标签"]
     #[pyo3(signature = (xmin, xmax, color=None, alpha=0.3, label=None))]
+    /// mpl Axes.axvspan：纵跨 x ∈ [xmin, xmax] 的垂直色带。
+    ///
+    /// 示例:
+    ///     >>> ax.axvspan(2, 3.5, color="orange", alpha=0.2, label="异常区")
     pub fn axvspan(
         &mut self,
         xmin: f64,
@@ -5515,6 +5745,15 @@ impl Axes {
     }
 
     #[pyo3(signature = (scale, linthresh=None, base=None, linscale=None))]
+    /// mpl Axes.set_yscale：设置 y 轴尺度（set_xscale 对称）。
+    ///
+    /// 参数:
+    ///     scale: 'linear'、'log'、'symlog'
+    ///     linthresh/base/linscale: symlog 专属参数（mpl scale.py 语义）
+    ///
+    /// 示例:
+    ///     >>> ax.set_yscale("log")                    # 对数轴
+    ///     >>> ax.set_yscale("symlog", linthresh=2.0)  # 0/负值可用的对称对数
     pub fn set_yscale(
         &mut self,
         scale: &str,
@@ -5527,6 +5766,11 @@ impl Axes {
     }
 
     #[pyo3(signature = (ticks=None, labels=None, rotation=None, labelpad=None))]
+    /// mpl Axes.xticks：读取或设置 x 轴刻度（yticks 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.xticks([0, 5, 10], ["零", "五", "十"], rotation=45)
+    ///     >>> locs = ax.xticks()  # 无参读取当前刻度位置
     pub fn xticks(
         &mut self,
         ticks: Option<Vec<f64>>,
@@ -5545,6 +5789,11 @@ impl Axes {
     }
 
     #[pyo3(signature = (ticks=None, labels=None, rotation=None, labelpad=None))]
+    /// mpl Axes.set_xticks：设置 x 轴刻度位置（可带标签，set_yticks 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.set_xticks([0, 0.5, 1], ["0", "50%", "100%"])
+    ///     >>> ax.set_yticks(range(0, 11, 2))
     pub fn set_xticks(
         &mut self,
         ticks: Option<Vec<f64>>,
@@ -5563,6 +5812,10 @@ impl Axes {
     }
 
     #[pyo3(signature = (ticks=None, labels=None, rotation=None, labelpad=None))]
+    /// mpl Axes.yticks：读取或设置 y 轴刻度（与 xticks 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.yticks([-1, 0, 1], ["低", "中", "高"])
     pub fn yticks(
         &mut self,
         ticks: Option<Vec<f64>>,
@@ -5581,6 +5834,10 @@ impl Axes {
     }
 
     #[pyo3(signature = (ticks=None, labels=None, rotation=None, labelpad=None))]
+    /// mpl Axes.set_yticks：设置 y 轴刻度位置（与 set_xticks 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.set_yticks([-0.5, 0, 0.5], ["负", "零", "正"])
     pub fn set_yticks(
         &mut self,
         ticks: Option<Vec<f64>>,
@@ -5600,12 +5857,22 @@ impl Axes {
 
     #[doc = "设置 x 轴刻度标签文本（须先经 set_xticks 固定刻度位置）。\n\n仅更新标签文本，不改动刻度位置；标签按位置与 xticks_val 对应（类别型 x 轴）。"]
     #[pyo3(signature = (labels))]
+    /// mpl Axes.set_xticklabels：设置 x 轴刻度标签文本（set_yticklabels 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.set_xticks([0, 1, 2])
+    ///     >>> ax.set_xticklabels(["一月", "二月", "三月"])
     pub fn set_xticklabels(&mut self, labels: Vec<String>) {
         self.xtick_labels = Some(labels);
     }
 
     #[doc = "设置 y 轴刻度标签文本（须先经 set_yticks 固定刻度位置）。\n\n仅更新标签文本，不改动刻度位置；标签按位置与 yticks_val 对应（类别型 y 轴）。"]
     #[pyo3(signature = (labels))]
+    /// mpl Axes.set_yticklabels：设置 y 轴刻度标签文本（与 set_xticklabels 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.set_yticks([0, 1, 2])
+    ///     >>> ax.set_yticklabels(["低", "中", "高"])
     pub fn set_yticklabels(&mut self, labels: Vec<String>) {
         self.ytick_labels = Some(labels);
     }
@@ -5663,6 +5930,11 @@ impl Axes {
         Ok(())
     }
 
+    /// mpl Axes.twinx：共享 x 轴的双 y 轴（右侧），返回新 Axes。
+    ///
+    /// 示例:
+    ///     >>> ax2 = ax.twinx()
+    ///     >>> ax2.plot(x, pressure, color="red", label="压强")
     pub fn twinx(&mut self, py: Python) -> PyResult<Py<Axes>> {
         let mut twin = Axes::new();
         twin.xlim = self.xlim;
@@ -5678,6 +5950,11 @@ impl Axes {
         Ok(twin_py)
     }
 
+    /// mpl Axes.twiny：共享 y 轴的双 x 轴（顶部），返回新 Axes。
+    ///
+    /// 示例:
+    ///     >>> ax2 = ax.twiny()
+    ///     >>> ax2.set_xlabel("温度 (K)")
     pub fn twiny(&mut self, py: Python) -> PyResult<Py<Axes>> {
         let mut twin = Axes::new();
         twin.ylim = self.ylim;
@@ -5771,6 +6048,17 @@ impl Axes {
     #[pyo3(signature = (axis="both", labelsize=None, rotation=None, labelpad=None, color=None, labelcolor=None, bottom=None, top=None, left=None, right=None, labelbottom=None, labeltop=None, labelleft=None, labelright=None, which="major"))]
     #[allow(unused_variables)]
     #[allow(clippy::too_many_arguments)]
+    /// mpl Axes.tick_params：刻度线与刻度标签样式。
+    ///
+    /// 参数:
+    ///     axis: 'both'、'x'、'y'；which: 'major'、'minor'、'both'
+    ///     labelsize/rotation/labelpad: 标签字号/旋转/边距
+    ///     color/labelcolor: 刻度线色/标签色
+    ///     bottom/top/left/right: 刻度线显隐；labelbottom 等: 标签显隐
+    ///
+    /// 示例:
+    ///     >>> ax.tick_params(axis="y", labelsize=10, labelcolor="blue")
+    ///     >>> ax.tick_params(top=False, right=True)  # 显隐刻度线
     pub fn tick_params(
         &mut self,
         axis: &str,
@@ -5918,6 +6206,11 @@ impl Axes {
         Ok(())
     }
 
+    /// mpl Axis.set_major_locator：设置主刻度定位器（Python Locator 对象）。
+    ///
+    /// 示例:
+    ///     >>> from rsplotlib.ticks.ticker import MultipleLocator
+    ///     >>> ax.yaxis.set_major_locator(MultipleLocator(0.2))
     pub fn set_xaxis_major_locator(&mut self, locator: Py<PyAny>) {
         self.xaxis_major_locator = Some(locator);
     }
@@ -5939,6 +6232,11 @@ impl Axes {
     }
 
     #[getter]
+    /// mpl Axes.xaxis：返回 x 轴 Axis 句柄（yaxis 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.xaxis.set_major_locator(MultipleLocator(1))
+    ///     >>> ax.yaxis.get_majorticklabels()
     pub fn get_xaxis(&self, py: Python) -> PyResult<Py<Axis>> {
         let mut axis = Axis::new();
         axis.which = "x".to_string();
@@ -5947,6 +6245,10 @@ impl Axes {
     }
 
     #[getter]
+    /// mpl Axes.yaxis：返回 y 轴 Axis 句柄（与 xaxis 对称）。
+    ///
+    /// 示例:
+    ///     >>> ax.yaxis.set_major_formatter(ScalarFormatter())
     pub fn get_yaxis(&self, py: Python) -> PyResult<Py<Axis>> {
         let mut axis = Axis::new();
         axis.which = "y".to_string();
@@ -5965,6 +6267,10 @@ impl Axes {
     }
 
     #[getter]
+    /// mpl Axes.patch：返回轴背景矩形 Patch 句柄（可设 facecolor 等）。
+    ///
+    /// 示例:
+    ///     >>> ax.patch.set_facecolor("#f8f8f8")
     pub fn get_patch(&self, py: Python) -> PyResult<Py<Patch>> {
         let mut patch = Patch::new();
         patch.facecolor = self.facecolor.clone();
@@ -5973,6 +6279,11 @@ impl Axes {
     }
 
     #[getter]
+    /// mpl Axes.spines：返回四条轴脊的句柄字典（top/bottom/left/right）。
+    ///
+    /// 示例:
+    ///     >>> ax.spines["top"].set_visible(False)   # 隐藏顶脊
+    ///     >>> ax.spines["right"].set_color("gray")
     pub fn get_spines(&self, py: Python) -> PyResult<Py<SpineDict>> {
         let mut sd = SpineDict::new();
         for spine in &mut sd.spines {

@@ -349,7 +349,12 @@ impl ScalarFormatter {
 
     fn __call__(&self, value: f64) -> String {
         let abs_val = value.abs();
-        if abs_val >= 1e5 || (abs_val < 1e-3 && abs_val > 0.0) {
+        // 浮点累积噪声（如 0.2 步进定位器算出的 0 刻度 = -2.2e-16）：
+        // 绝对阈值内视为 0，避免显示成 -2.2e-16 这类噪声值。
+        if abs_val < 1e-12 {
+            return "0".to_string();
+        }
+        if abs_val >= 1e5 || abs_val < 1e-3 {
             format!("{:.1e}", value)
         } else {
             format_g_value(value)
@@ -357,7 +362,24 @@ impl ScalarFormatter {
     }
 
     fn format_ticks(&self, values: Vec<f64>) -> Vec<String> {
-        values.iter().map(|&v| self.__call__(v)).collect()
+        // 相对判据：噪声幅度随数据量级缩放（0.2 步进 @ 1e9 量级的 0 刻度
+        // 噪声 ~1e-7，绝对阈值 1e-12 兜不住）——以相邻刻度最小差为参照，
+        // |v| < step*1e-9 的非零值即定位器浮点噪声，显示为 "0"。
+        let step = values
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .filter(|d| *d > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        values
+            .iter()
+            .map(|&v| {
+                if v != 0.0 && step.is_finite() && v.abs() < step * 1e-9 {
+                    "0".to_string()
+                } else {
+                    self.__call__(v)
+                }
+            })
+            .collect()
     }
 }
 
