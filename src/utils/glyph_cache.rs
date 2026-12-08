@@ -170,6 +170,10 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
         style: &TStyle,
         pos: BackendCoord,
     ) -> Result<(), DrawingErrorKind<Self::ErrorType>> {
+        // TEMP 验证开关——bypass glyph cache（plotters 字节对比——验证后移除）。
+        if std::env::var_os("RSPLOT_NO_GLYPH_CACHE").is_some() {
+            return self.inner.draw_text(text, style, pos);
+        }
         let color = style.color();
         if color.alpha == 0.0 {
             return Ok(());
@@ -232,6 +236,23 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
             if let Some(cg) = cached.as_ref() {
                 let y_shift = ((size as f32) / 2.0 + cg.rect_min_y) as i32;
                 let x_shift_i = x_shift as i32;
+                // TEMP DIAG — 字形放置分析（诊断后移除）。
+                if std::env::var_os("RSPLOT_GLYPH_DIAG").is_some() {
+                    let gx_min = cg.px.iter().map(|p| p.0).min().unwrap_or(0);
+                    let gx_max = cg.px.iter().map(|p| p.0).max().unwrap_or(0);
+                    let adv = scaled.h_advance(gid);
+                    let ink_w = (gx_max - gx_min) as f32;
+                    eprintln!(
+                        "DIAG c={:?} pen={:.2} adv={:.2} gx=[{},{}] ink_w={} sbear={:.2}",
+                        c,
+                        x_shift,
+                        adv,
+                        gx_min,
+                        gx_max,
+                        ink_w,
+                        adv - ink_w
+                    );
+                }
                 let angle = get_current_rotation();
                 if angle.abs() > 0.5 {
                     // 应用任意角度旋转
@@ -261,8 +282,10 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     }
                 }
             }
+            // 字体真实 advance（mpl/plotters 同款——旧 ' ' ×1.2 hack 系间距
+            // 不均根因：空格比字体度量宽 20%——词隙与字隙节奏不一致——移除；
+            // 诊断验证：无空格文本 cache 与 plotters 字节一致——hack 为唯一差异）。
             let advance = scaled.h_advance(gid);
-            let advance = if c == ' ' { advance * 1.2 } else { advance };
             x_shift += advance;
         }
         Ok(())

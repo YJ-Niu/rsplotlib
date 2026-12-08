@@ -333,6 +333,13 @@ pub enum PlotElement {
         /// 1253-1254 Gaussian 渐近）——默认 False——rcParams boxplot.notch
         /// 消费顺延——记录）。
         notch: bool,
+        /// 箱填充（mpl patch_artist——bxp 5005 do_box = do_patch if patch_artist
+        /// else do_plot——4924-4932：do_plot = self.plot（Line2D 不填充轮廓）/
+        /// do_patch = closed PathPatch（填充）；False 默认→仅轮廓不填充
+        /// （rsplotlib 恒填充 mix(0.3) = mpl 默认偏差——修正——视觉变化记录）；
+        /// True→填充（现 mix 0.3 子集——mpl patch.facecolor 差异记录）——notch
+        /// 多边形同步 gate。
+        patch_artist: bool,
     },
     Violin {
         data: Vec<Vec<f64>>,

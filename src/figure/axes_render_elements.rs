@@ -3342,6 +3342,7 @@ where
                 show_means,
                 mean_line,
                 notch,
+                patch_artist,
             } => {
                 for (i, series) in data.iter().enumerate() {
                     if series.is_empty() {
@@ -3492,14 +3493,19 @@ where
                                 pt(v_cilo, pos - bw / 2.0),
                                 pt(va1, pos - bw / 2.0),
                             ];
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    notch_pts.clone(),
-                                    fill_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("BoxPlot notch: {}", e))
-                                })?;
+                            // 第二十八批：patch_artist gate——填充仅 True（mpl
+                            // do_patch）；False 默认→仅轮廓（do_plot 不填充——
+                            // 偏差修正）。
+                            if *patch_artist {
+                                chart
+                                    .draw_series(std::iter::once(PathElement::new(
+                                        notch_pts.clone(),
+                                        fill_style,
+                                    )))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!("BoxPlot notch: {}", e))
+                                    })?;
+                            }
                             chart
                                 .draw_series(std::iter::once(PathElement::new(
                                     notch_pts, line_style,
@@ -3510,14 +3516,18 @@ where
                         } else {
                             // notch=False → 既有 Rectangle 对（字节级守卫——
                             // 零变化）。
-                            chart
-                                .draw_series(std::iter::once(Rectangle::new(
-                                    [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
-                                    fill_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("BoxPlot box: {}", e))
-                                })?;
+                            // 第二十八批：patch_artist gate——填充仅 True；False
+                            // 默认→仅轮廓 Rectangle 线（不填充——偏差修正）。
+                            if *patch_artist {
+                                chart
+                                    .draw_series(std::iter::once(Rectangle::new(
+                                        [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
+                                        fill_style,
+                                    )))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!("BoxPlot box: {}", e))
+                                    })?;
+                            }
                             chart
                                 .draw_series(std::iter::once(Rectangle::new(
                                     [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],

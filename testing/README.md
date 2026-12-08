@@ -74,6 +74,7 @@ CI（main 分支 `.github/workflows/ci.yml`）会自动构建 wheel、安装后�
 | `test_colorbar_alpha_ticklabels.py` | colorbar 句柄补齐回归（第二十五批：ticklabels×4（渲染≠默认数字标签/get 往返/minor NotImplementedError/plt 句柄同方法）+ alpha×5（渲染≠默认不透明/get 往返/array→None mpl 语义/set_alpha(None)≡默认字节守卫/组合）——with_cb/read_cb 机制+replace_all 6 处填充 mix） |
 | `test_errorbar_onesided.py` | errorbar 单侧极限回归（第二十六批：lolims/uplims/双True零棒/xlolims/xuplims/xy组合/显式False×4≡默认守卫/array TypeError/plt直通容器——mpl 4302 公式 low=dep-(1-lolims)×err/high=dep+(1-uplims)×err——caps 随端点） |
 | `test_linecollection_live.py` | LineCollection 活更新回归（第二十七批：post-add set_colors/set_linewidths live≠字节/scalar broadcast/错长 ValueError/pre-add 存储/未 add no crash/add_collection 返 collection 契约/多 setters 组合——add_line_collection 返 (start,n_pushed)+_owner 接线+elements.get_mut 区间更新） |
+| `test_boxplot_patch_artist.py` | boxplot patch_artist 回归（第二十八批：True≠默认不填充/False≡默认守卫/notch+True 组合/vert=False/多箱/box_colors+True/plt 直通——do_plot 不填充/do_patch 填充——默认不填充偏差修正+fill gate notch/plain 两分支） |
 
 ## 约定
 
