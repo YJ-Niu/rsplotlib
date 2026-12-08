@@ -75,7 +75,7 @@
 |---|---|---|
 | 1 | A 类 colormap 族 16 个 + `pcolormesh` 别名路由补 `pcolor`（近似）+ `broken_barh` | 本批 |
 | 2 | B 类统计/频谱族（纯 Python FFT） | 待做 |
-| 3 | `get_legend_handles_labels` / `bxp` / `violin` 别名 / `spy` marker 路径 | 待做 |
+| 3 | `get_legend_handles_labels` / `bxp` / `violin` 别名 / **`figlegend`（Figure 级图例——自动收集各轴条目 + root 渲染，样例线仅实线）** | 已做 |
 | 4+ | C 类 Rust 渲染新通道（按使用频率：contour → quiver → hexbin → streamplot） | 待做 |
 
 ## 四、已确认的实现子集（记录项）
