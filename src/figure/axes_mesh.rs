@@ -360,6 +360,11 @@ pub fn compute_grid_style(
 /// 大数字 (>= 1e5) 和极小数字 (< 1e-3) 使用科学计数法，避免标签过长挤压网格线。
 pub fn format_linear_tick(val: f64) -> String {
     let abs_val = val.abs();
+    // 浮点累积噪声（如 0.2 步进定位器算出的 0 刻度 = -5.6e-17）：近零直接显示
+    // "0"，否则 <1e-3 落进科学计数分支显示成 -5.6e-17 噪声值。
+    if abs_val < 1e-12 {
+        return "0".to_string();
+    }
     if abs_val >= 1e5 || (abs_val < 1e-3 && abs_val > 0.0) {
         format!("{:.1e}", val)
     } else if (val - val.round()).abs() < 1e-9 {

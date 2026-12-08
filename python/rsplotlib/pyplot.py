@@ -1544,8 +1544,8 @@ def pie(x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None,
         autopct_arg = None
     explode_list = _to_list(explode) if explode is not None else None
     return _route_to_ax('pie', _rsplotlib.pie, x, labels, colors, autopct_arg,
-                          startangle, explode_list, radius, center, counterclock,
-                          pctdistance, labeldistance)
+                        startangle, explode_list, radius, center, counterclock,
+                        pctdistance, labeldistance)
 
 
 def boxplot(x, labels=None, vert=True, positions=None, widths=None, whis=1.5, showfliers=True, **kwargs):
@@ -1683,7 +1683,7 @@ def stem(x, y, linefmt=None, markerfmt=None, label=None, **kwargs):
     # →渲染守卫无标记——mpl 3492-3493 ''→' ' 语义；旧 or-collapse
     # ''→'o' 偏差——修复）。
     return _route_to_ax('stem', _rsplotlib.stem, x, y, linefmt or '-',
-                         markerfmt if markerfmt is not None else 'o', label)
+                        markerfmt if markerfmt is not None else 'o', label)
 
 
 def step(x, y, where='pre', label=None, color=None, linestyle='-', linewidth=None, **kwargs):
@@ -2005,7 +2005,7 @@ def axhline(y=0, **kwargs):
         xmin/xmax: axes fraction 跨距 (第十批——mpl axhline 语义; None = 全幅)
     """
     return _rsplotlib.axhline(y, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'),
-                               kwargs.get('xmin'), kwargs.get('xmax'))
+                              kwargs.get('xmin'), kwargs.get('xmax'))
 
 
 def axvline(x=0, **kwargs):
@@ -2019,7 +2019,7 @@ def axvline(x=0, **kwargs):
         ymin/ymax: axes fraction 跨距 (第十批——同 axhline 对称)
     """
     return _rsplotlib.axvline(x, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'),
-                               kwargs.get('ymin'), kwargs.get('ymax'))
+                              kwargs.get('ymin'), kwargs.get('ymax'))
 
 
 def axhspan(ymin=None, ymax=None, **kwargs):
@@ -2093,7 +2093,6 @@ def axline(xy1, xy2=None, *, slope=None, **kwargs):
 
 # annotate 默认字号：基准 12.0 随其余默认字号一并放大 DEFAULT_FONT_SCALE(=2.0) 倍。
 # 与 axes.rs 中默认字号在调用点乘以 DEFAULT_FONT_SCALE 的约定保持一致。
-
 
 
 def annotate(text, xy, xytext=None, fontsize=None, color=None, arrowprops=None, **kwargs):
@@ -3689,6 +3688,14 @@ def _patch_axes():
     """为 Rust Axes 类添加 Python 级别的 API 兼容补丁。"""
     from . import rsplotlib as _rs
 
+    # Rust pyclass 方法 docstring 快照：下方补丁赋值会以无 doc 的 Python 函数
+    # 遮蔽同名 Rust 方法（help()/__doc__ 变空）——函数尾统一回填保持可发现性。
+    _rust_method_docs = {}
+    for _name in dir(_rs.Axes):
+        _attr = getattr(_rs.Axes, _name)
+        if callable(_attr) and getattr(_attr, "__doc__", None):
+            _rust_method_docs[_name] = _attr.__doc__
+
     # secondary_xaxis / secondary_yaxis: 在主轴对侧绘制变换后的刻度（见 _SecondaryAxis）。
     # functions 为 (forward, inverse) 元组或单个可调用；forward 把主轴数据映射到副轴刻度值。
     def _parse_secondary_functions(functions):
@@ -3921,7 +3928,7 @@ def _patch_axes():
             x = list(range(len(x)))
         if isinstance(label, str):
             label = _render_mathtext(label)
-        # 第四批：新 Rust 参位置转发（签名同步陷阱——位置错位会令 bottom 
+        # 第四批：新 Rust 参位置转发（签名同步陷阱——位置错位会令 bottom
         # 串流入 color 参数；转发序与 Rust 签名严格一致）。
         result = _orig_bar(self, x, height, width, color, label, bottom, edgecolor, linewidth)
         if tick_labels is not None:
@@ -4009,9 +4016,9 @@ def _patch_axes():
                 handlelength=handlelength, handletextpad=handletextpad,
                 columnspacing=columnspacing)
         return _orig_legend(self, loc, facecolor, framealpha, edgecolor, fontsize, ncol,
-                           frameon, shadow, title, title_fontsize, labelcolor,
-                           borderpad, labelspacing, handlelength, handletextpad,
-                           columnspacing)
+                            frameon, shadow, title, title_fontsize, labelcolor,
+                            borderpad, labelspacing, handlelength, handletextpad,
+                            columnspacing)
 
     _rs.Axes.legend = _legend
 
@@ -4497,6 +4504,13 @@ def _patch_axes():
             )
 
     _rs.Axes.add_patch = _add_patch
+
+    # docstring 回填：补丁函数自身无 doc 时，继承被遮蔽的 Rust 方法 docstring
+    # （含 mpl 一致签名与用法示例），保持 help(ax.plot) 等 introspection 可用。
+    for _name, _doc in _rust_method_docs.items():
+        _patched = _rs.Axes.__dict__.get(_name)
+        if callable(_patched) and not getattr(_patched, "__doc__", None):
+            _patched.__doc__ = _doc
 
 
 _patch_figure_add_subplot()
