@@ -3559,6 +3559,27 @@ for _name in ("autumn", "bone", "cool", "copper", "hot", "hsv", "jet",
     globals()[_fn_name] = _fn
 
 
+def figlegend(handles=None, labels=None, loc=None, fontsize=None, title=None, **kwargs):
+    """在 Figure 级绘制图例（mpl fig.legend）。
+
+    用法:
+        fig, (ax1, ax2) = plt.subplots(1, 2)
+        ax1.plot(x, y, label="甲")
+        ax2.plot(x, y2, label="乙")
+        fig.legend(loc="upper center")           # 自动收集各轴图例条目
+        fig.legend(handles, labels, loc="upper right")
+
+    Args:
+        handles: artist 句柄列表（None = 自动收集各轴条目）
+        labels: 显式标签列表（覆盖条目文本）
+        loc: 'center'、'upper right'、'lower left' 等九方位（figure 语义，无 'best'）
+        fontsize/title: 图例字号与标题
+    """
+    kwargs.pop('fontdict', None)  # mpl 签名占位（接受不生效——子集记录）
+    return gcf().legend(handles=handles, labels=labels, loc=loc,
+                        fontsize=fontsize, title=title)
+
+
 def matshow(X, fignum=None, **kwargs):
     """以矩阵形式显示二维数组（origin='upper'、aspect='equal'，mpl matshow 语义）。
 
@@ -4613,11 +4634,9 @@ def _patch_axes():
         t = [i / Fs for i in range(NFFT // 2, len(x) - NFFT // 2 + 1, step)] if step > 0 else [0]
         return specs, freqs, t
 
-    def _psd_data(x, NFFT=256, Fs=2, noverlap=None, **_):
-        d = _sp_detrend_none
-        noverlap = int(NFFT / 2) if noverlap is None else noverlap
+    def _psd_data(x, NFFT=256, Fs=2, noverlap=None, detrend_func=None, **_):
         res, freqs, _ = _sp_spectral_helper(x, NFFT=NFFT, Fs=Fs,
-                                            detrend_func=d, noverlap=noverlap,
+                                            detrend_func=detrend_func, noverlap=noverlap,
                                             mode="psd")
         avg = [sum(col[k] for col in res) / len(res) for k in range(len(freqs))]
         return avg, freqs
@@ -4755,7 +4774,8 @@ def _patch_axes():
         det = {"none": _sp_detrend_none, "mean": _sp_detrend_mean,
                "linear": _sp_detrend_linear}.get(detrend, _sp_detrend_none)
         nov = int(nfft / 2) if noverlap is None else noverlap
-        avg, freqs = _psd_data(x, NFFT=nfft, Fs=fs, noverlap=nov)
+        avg, freqs = _psd_data(x, NFFT=nfft, Fs=fs, noverlap=nov,
+                               detrend_func=det)
         return avg, freqs
 
     _rs.Axes.xcorr = _xcorr_impl

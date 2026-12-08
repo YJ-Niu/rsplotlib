@@ -128,6 +128,23 @@ pub struct FigureText {
     pub family: Option<String>,
 }
 
+/// Figure 级图例（plt.figlegend / fig.legend）。
+#[derive(Clone)]
+pub struct FigureLegendSpec {
+    /// 条目 (label, color, linestyle, marker, linewidth, alpha)
+    pub entries: Vec<(
+        String,
+        crate::core::colors::RgbColor,
+        String,
+        Option<String>,
+        f64,
+        f64,
+    )>,
+    pub loc: String,
+    pub fontsize: f64,
+    pub title: Option<String>,
+}
+
 #[pyclass]
 pub struct Figure {
     pub axes_list: Vec<Py<Axes>>,
@@ -137,6 +154,8 @@ pub struct Figure {
     pub suptitle_pad: f64,
     /// Figure 级文本（plt.figtext / fig.text）。
     pub figure_texts: Vec<FigureText>,
+    /// Figure 级图例（plt.figlegend / fig.legend）。
+    pub figure_legend: Option<FigureLegendSpec>,
     pub width: u32,
     pub height: u32,
     pub dpi: f64,
@@ -199,6 +218,7 @@ impl Figure {
             suptitle: String::new(),
             suptitle_pad: 5.0,
             figure_texts: Vec::new(),
+            figure_legend: None,
             width: w,
             height: h,
             dpi,       // P0-7：override 种子（局部变量已解析）
@@ -284,6 +304,87 @@ impl Figure {
     fn suptitle(&mut self, text: String, pad: f64) {
         self.suptitle = text;
         self.suptitle_pad = pad;
+    }
+
+    /// mpl Figure.legend（plt.figlegend）：Figure 级图例。
+    ///
+    /// handles 未传时自动收集各 Axes 的图例条目（labels 可覆盖条目文本）。
+    /// 子集：返回 None（mpl 返回 Legend）；样例线仅实线渲染
+    /// （linestyle/marker 样式记录为子集）。
+    #[pyo3(signature = (handles=None, labels=None, loc=None, fontsize=None, title=None))]
+    fn legend(
+        &mut self,
+        py: Python<'_>,
+        handles: Option<Bound<'_, PyAny>>,
+        labels: Option<Bound<'_, PyAny>>,
+        loc: Option<String>,
+        fontsize: Option<f64>,
+        title: Option<String>,
+    ) -> PyResult<()> {
+        let mut entries: Vec<(
+            String,
+            crate::core::colors::RgbColor,
+            String,
+            Option<String>,
+            f64,
+            f64,
+        )> = Vec::new();
+        if let Some(h) = handles {
+            let mut lbls: Vec<String> = Vec::new();
+            if let Some(l) = labels {
+                lbls = l.extract::<Vec<String>>().unwrap_or_else(|_| {
+                    let mut out = Vec::new();
+                    if let Ok(it) = l.try_iter() {
+                        for v in it.flatten() {
+                            out.push(v.to_string());
+                        }
+                    }
+                    out
+                });
+            }
+            for item in h.try_iter()?.flatten() {
+                let color = item
+                    .getattr("get_color")
+                    .ok()
+                    .and_then(|f| f.call0().ok())
+                    .and_then(|v| v.extract::<String>().ok())
+                    .and_then(|s| crate::core::colors::parse_color(&s, 0).ok())
+                    .unwrap_or(crate::core::colors::RgbColor(0, 0, 0));
+                let label = lbls.get(entries.len()).cloned().unwrap_or_default();
+                entries.push((label, color, "-".to_string(), None, 1.5, 1.0));
+            }
+        } else {
+            for ax_py in &self.axes_list {
+                let ax_ref = ax_py.bind(py);
+                entries.extend(ax_ref.borrow().legend_labels.iter().cloned());
+            }
+            if let Some(l) = labels {
+                let lbls = l.extract::<Vec<String>>().unwrap_or_else(|_| {
+                    let mut out = Vec::new();
+                    if let Ok(it) = l.try_iter() {
+                        for v in it.flatten() {
+                            out.push(v.to_string());
+                        }
+                    }
+                    out
+                });
+                for (i, e) in entries.iter_mut().enumerate() {
+                    if i < lbls.len() {
+                        e.0 = lbls[i].clone();
+                    }
+                }
+            }
+        }
+        if entries.is_empty() {
+            return Ok(());
+        }
+        self.figure_legend = Some(FigureLegendSpec {
+            entries,
+            loc: loc.unwrap_or_else(|| "center".to_string()),
+            fontsize: fontsize.unwrap_or(10.0),
+            title,
+        });
+        Ok(())
     }
 
     /// mpl Figure.text（plt.figtext）：画布分数坐标 (0-1) 绘制文本。
@@ -1891,6 +1992,73 @@ impl Figure {
                 h,
                 v,
             )?;
+        }
+
+        // Figure 级图例（plt.figlegend / fig.legend）：按 loc 布局逐条绘制。
+        if let Some(leg) = &self.figure_legend {
+            let row_h = leg.fontsize + 8.0;
+            let n = leg.entries.len();
+            let est_w = |s: &str| -> f64 {
+                s.chars()
+                    .map(|c| if c.is_ascii() { 0.6 } else { 1.0 })
+                    .sum::<f64>()
+                    * leg.fontsize
+            };
+            let block_w = 44.0
+                + leg
+                    .entries
+                    .iter()
+                    .map(|(l, ..)| est_w(l))
+                    .fold(0.0, f64::max);
+            let block_h = n as f64 * row_h + 10.0;
+            let loc = leg.loc.as_str();
+            let bx = if loc.contains("right") {
+                total_w - block_w - 20.0
+            } else if loc.contains("left") {
+                20.0
+            } else {
+                (total_w - block_w) / 2.0
+            };
+            let by = if loc.contains("upper") || loc.contains("top") {
+                20.0
+            } else if loc.contains("lower") || loc.contains("bottom") {
+                total_h - block_h - 20.0
+            } else {
+                (total_h - block_h) / 2.0
+            };
+            if let Some(t) = &leg.title {
+                crate::utils::mathtext::draw_math_area(
+                    &root,
+                    bx + block_w / 2.0,
+                    by,
+                    t,
+                    leg.fontsize + 1.0,
+                    RGBColor(0, 0, 0),
+                    None,
+                    crate::utils::mathtext::HAlign::Center,
+                    crate::utils::mathtext::VAlign::Bottom,
+                )?;
+            }
+            for (i, (label, color, _ls, _marker, _lw, _alpha)) in leg.entries.iter().enumerate() {
+                let cy = (by + 10.0 + i as f64 * row_h + row_h / 2.0).round() as i32;
+                let line_x0 = (bx.round() as i32) + 8;
+                let line_x1 = line_x0 + 30;
+                let style_color = crate::core::colors::to_plotters_color(*color);
+                for px in line_x0..=line_x1 {
+                    let _ = root.draw_pixel((px, cy), &style_color);
+                }
+                crate::utils::mathtext::draw_math_area(
+                    &root,
+                    (line_x1 + 6) as f64,
+                    cy as f64,
+                    label,
+                    leg.fontsize,
+                    style_color,
+                    None,
+                    crate::utils::mathtext::HAlign::Left,
+                    crate::utils::mathtext::VAlign::Center,
+                )?;
+            }
         }
 
         root.present()
