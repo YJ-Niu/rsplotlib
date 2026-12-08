@@ -3760,6 +3760,58 @@ impl Axes {
         Err(PyValueError::new_err("No mappable was found to get clim"))
     }
 
+    /// mpl Image.set_cmap：更新最近图像元素的色图（cmap）。
+    ///
+    /// 与 set_clim 同构：对原始二维数据以新色图重上色（norm 范围不变）。
+    /// RGB 路径图像（无 raw 快照）不受影响。找不到可更新图像时抛 ValueError。
+    ///
+    /// 示例:
+    ///     >>> ax.imshow(data)
+    ///     >>> ax.set_cmap("cool")
+    #[pyo3(signature = (cmap))]
+    pub fn set_cmap(&mut self, cmap: &str) -> PyResult<()> {
+        for e in self.elements.iter_mut().rev() {
+            if let PlotElement::Image {
+                pixels,
+                raw: Some(r),
+                ..
+            } = e
+            {
+                let use_log =
+                    r.is_log && r.lo > 0.0 && r.hi > 0.0 && (r.hi.ln() - r.lo.ln()).abs() > 1e-12;
+                let img_h = r.data.len();
+                let img_w = r.data.first().map(|row| row.len()).unwrap_or(0);
+                let mut px = colorize_2d(&r.data, cmap, r.lo, r.hi, use_log);
+                if r.flip_rows {
+                    flip_image_rows(&mut px, img_w, img_h);
+                }
+                r.cmap = cmap.to_string();
+                *pixels = px;
+                if let Some((m_cmap, _, _, _)) = self.mappable.as_mut() {
+                    *m_cmap = r.cmap.clone();
+                }
+                return Ok(());
+            }
+        }
+        Err(PyValueError::new_err(
+            "No mappable was found to update cmap",
+        ))
+    }
+
+    /// mpl Image.get_cmap：最近图像元素的色图名。
+    ///
+    /// 示例:
+    ///     >>> print(ax.get_cmap())
+    #[pyo3(signature = ())]
+    pub fn get_cmap(&self) -> PyResult<String> {
+        for e in self.elements.iter().rev() {
+            if let PlotElement::Image { raw: Some(r), .. } = e {
+                return Ok(r.cmap.clone());
+            }
+        }
+        Err(PyValueError::new_err("No mappable was found to get cmap"))
+    }
+
     /// 记录最近一次可映射绘制的 (cmap, vmin, vmax[, norm])，供随后的 colorbar() 使用。
     /// norm 缺省为 "linear"（scatter 数值上色恒为线性）。
     #[pyo3(signature = (cmap, vmin, vmax, norm=None))]

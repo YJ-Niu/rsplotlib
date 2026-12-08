@@ -3338,6 +3338,24 @@ def fill(*args, **kwargs):
     return gca().fill(*args, **kwargs)
 
 
+def bar_label(container, labels=None, *, fmt="%g", label_type="edge",
+              padding=0, **kwargs):
+    """给条形图柱子加数值标注（mpl 3.4+）。
+
+    用法:
+        bars = plt.bar(["A", "B"], [3, 7])
+        plt.bar_label(bars, fmt="%d")            # 自动用柱高做标签
+        plt.bar_label(bars, labels=["甲", "乙"], label_type="center")
+
+    Args:
+        labels: 显式标签列表（None = 自动用柱高）；fmt: 格式串或 callable
+        label_type: 'edge'（柱顶外侧）、'center'、'inside'、'inside-base'
+        padding: 标注与柱边缘的偏移（像素）
+    """
+    return gca().bar_label(container, labels=labels, fmt=fmt,
+                           label_type=label_type, padding=padding, **kwargs)
+
+
 def matshow(X, fignum=None, **kwargs):
     """以矩阵形式显示二维数组（origin='upper'、aspect='equal'，mpl matshow 语义）。
 
@@ -3363,6 +3381,18 @@ def clim(vmin=None, vmax=None):
     if vmin is None and vmax is None:
         return ax.get_clim()
     return ax.set_clim(vmin, vmax)
+
+
+def set_cmap(cmap):
+    """设置最近图像的色图（对原始数据重上色，norm 范围不变）。
+
+    用法:
+        plt.imshow(Z)
+        plt.set_cmap('cool')
+
+    子集：作用于当前轴最近图像（mpl 为全局 rcParams 语义——差异记录）。
+    """
+    return gca().set_cmap(cmap)
 
 
 def table(cell_text=None, **kwargs):
@@ -4135,6 +4165,8 @@ def _patch_axes():
             ht = h.get_height()
             if callable(fmt):
                 s = fmt(lbl)
+            elif isinstance(lbl, str):
+                s = lbl
             else:
                 s = fmt % lbl
             positive = ht >= 0
