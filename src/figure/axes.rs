@@ -4986,7 +4986,7 @@ impl Axes {
     /// labels/manage_ticks/autorange/zorder/label；2D 输入取向偏差（rsplotlib
     /// 按行箱、mpl 按列箱）；median 线宽/visible（句柄 set → NotImplementedError
     /// 显式）。
-    #[pyo3(signature = (x, labels=None, vert=true, positions=None, widths=None, whis=1.5, showfliers=true, sym=None, showmeans=None, meanline=None, notch=None))]
+    #[pyo3(signature = (x, labels=None, vert=true, positions=None, widths=None, whis=1.5, showfliers=true, sym=None, showmeans=None, meanline=None, notch=None, patch_artist=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn boxplot<'py>(
         &mut self,
@@ -5007,6 +5007,9 @@ impl Axes {
         // 第二十四批：mpl notch（None→False——rcParams boxplot.notch 默认
         // 一致 3349——消费顺延——记录）。
         notch: Option<bool>,
+        // 第二十八批：mpl patch_artist（None→False——do_plot 不填充轮廓 /
+        // do_patch 填充——恒填充偏差修正——默认视觉变化记录）。
+        patch_artist: Option<bool>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let mut data = py_to_vec_vec_f64(&x)?;
         // 第十七批：mpl _reshape_2D@cbook.py:1426-1454——**类型判别**：
@@ -5076,6 +5079,9 @@ impl Axes {
         // 第二十四批：notch 解析（None→False——rcParams boxplot.notch 默认
         // 一致——消费顺延——记录）。
         let notch_val = notch.unwrap_or(false);
+        // 第二十八批：patch_artist 解析（None→False——mpl 默认——do_plot
+        // 不填充轮廓）。
+        let patch_artist_val = patch_artist.unwrap_or(false);
         self.elements.push(PlotElement::BoxPlot {
             data,
             labels,
@@ -5092,6 +5098,7 @@ impl Axes {
             show_means,
             mean_line,
             notch: notch_val,
+            patch_artist: patch_artist_val,
         });
         Ok(dict)
     }
