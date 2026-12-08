@@ -4298,6 +4298,25 @@ impl Axes {
         }
     }
 
+    /// 当前图例条目 (label, color_hex, linestyle, marker, linewidth, alpha) 列表
+    /// ——get_legend_handles_labels 的数据源，与 set_legend_entries 输入形态一致。
+    #[pyo3(signature = ())]
+    pub fn get_legend_entries(&self) -> Vec<(String, String, String, Option<String>, f64, f64)> {
+        self.legend_labels
+            .iter()
+            .map(|(label, color, ls, marker, lw, alpha)| {
+                (
+                    label.clone(),
+                    format!("#{:02x}{:02x}{:02x}", color.0, color.1, color.2),
+                    ls.clone(),
+                    marker.clone(),
+                    *lw,
+                    *alpha,
+                )
+            })
+            .collect()
+    }
+
     #[pyo3(signature = (_v=None))]
     /// mpl Axes.axis：读取或设置轴显隐状态。
     ///

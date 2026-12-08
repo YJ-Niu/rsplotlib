@@ -8,6 +8,7 @@ import math
 import warnings
 
 from . import rsplotlib as _rsplotlib
+from .rsplotlib import AnnotationHandle, Axes, Figure  # noqa: F401  # 类型注解用（Pylance 悬停链路）
 from .figure._defaults import DEFAULT_FIGSIZE
 # ============ 样式接口 ============
 from .utils import style as _style_module
@@ -500,7 +501,11 @@ def _route_to_ax(ax_method_name, module_method, *args, **kwargs):
         **kwargs: 关键字参数（必须同时转发到 axes 端，否则会丢参）
     """
     ax = _get_axes()
-    if ax is not None and hasattr(ax, ax_method_name):
+    if ax is None:
+        # mpl plt.* 语义：无 figure 时惰性创建 figure + axes，
+        # 使 plt.plot 等返回 artist（而非 (fig, lines) 元组）
+        ax = gca()
+    if hasattr(ax, ax_method_name):
         method = getattr(ax, ax_method_name)
         # 第四批（2026-12-06）：直接返回方法结果（mpl 语义——plt.bar 返回
         # BarHandle 列表等 artist；此前恒返 figure 丢弃 artist 返回值）。
@@ -2095,7 +2100,7 @@ def axline(xy1, xy2=None, *, slope=None, **kwargs):
 # 与 axes.rs 中默认字号在调用点乘以 DEFAULT_FONT_SCALE 的约定保持一致。
 
 
-def annotate(text, xy, xytext=None, fontsize=None, color=None, arrowprops=None, **kwargs):
+def annotate(text, xy, xytext=None, fontsize=None, color=None, arrowprops=None, **kwargs) -> "AnnotationHandle":
     """在指定坐标添加文本标注, 可选带箭头。
 
     用法:
@@ -2771,7 +2776,7 @@ def _apply_layout(fig, kwargs):
         setter(True)
 
 
-def subplots(nrows=1, ncols=1, figsize=None, dpi=None, squeeze=True, **kwargs):
+def subplots(nrows=1, ncols=1, figsize=None, dpi=None, squeeze=True, **kwargs) -> "tuple[Figure, Axes] | tuple[Figure, list]":
     """创建子图网格 (Figure + Axes)。
 
     用法:
@@ -3108,7 +3113,7 @@ def get_fignums():
     return _rsplotlib.get_fignums()
 
 
-def figure(num=None, figsize=None, dpi=None, **kwargs):
+def figure(num=None, figsize=None, dpi=None, **kwargs) -> "Figure":
     """创建或获取 Figure 对象（mpl figure 兼容语义，#21——2026-12-05）。
 
     Args:
@@ -3224,7 +3229,7 @@ def draw(*args, **kwargs):
     return None
 
 
-def gca(*args, **kwargs):
+def gca(*args, **kwargs) -> Axes:
     """获取当前 Axes；无当前 figure/axes 时自动新建（与 matplotlib 一致）。"""
     try:
         return _rsplotlib.gca()
@@ -3236,7 +3241,7 @@ def gca(*args, **kwargs):
     return fig.add_subplot()
 
 
-def gcf(**kwargs):
+def gcf(**kwargs) -> Figure:
     """获取当前 Figure。"""
     return _rsplotlib.gcf()
 
@@ -3338,6 +3343,37 @@ def fill(*args, **kwargs):
     return gca().fill(*args, **kwargs)
 
 
+def broken_barh(xranges, yheight, **kwargs):
+    """绘制横向断续条形（mpl broken_barh）。
+
+    用法:
+        plt.broken_barh([(10, 50), (100, 30)], (20, 8), facecolors="tab:blue")
+
+    Args:
+        xranges: [(起点, 宽度), ...] 序列
+        yheight: (y 起点, 高度) 元组
+    """
+    y0, h = yheight
+    for xr in xranges:
+        x0, w = xr
+        ax = gca()
+        ax.add_patch_data([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)],
+                          closed=True, face=kwargs.pop("facecolor", None) or
+                          kwargs.pop("color", None), edge=kwargs.pop("edgecolor", None),
+                          fill=True, linewidth=kwargs.pop("linewidth", 1.0),
+                          alpha=kwargs.pop("alpha", 1.0))
+    return None
+
+
+def pcolor(*args, **kwargs):
+    """伪彩色图（mpl pcolor——经 pcolormesh 近似路径实现）。
+
+    用法:
+        plt.pcolor(X, Y, Z, cmap="viridis")
+    """
+    return gca().pcolormesh(*args, **kwargs)
+
+
 def bar_label(container, labels=None, *, fmt="%g", label_type="edge",
               padding=0, **kwargs):
     """给条形图柱子加数值标注（mpl 3.4+）。
@@ -3354,6 +3390,173 @@ def bar_label(container, labels=None, *, fmt="%g", label_type="edge",
     """
     return gca().bar_label(container, labels=labels, fmt=fmt,
                            label_type=label_type, padding=padding, **kwargs)
+
+
+def eventplot(positions, orientation="horizontal", lineoffsets=1,
+              linelengths=1, linewidths=None, colors=None, alpha=None,
+              linestyles="solid", **kwargs):
+    """在给定位置绘制相同组平行线（spike raster，mpl eventplot）。
+
+    用法:
+        plt.eventplot([t1, t2, t3])          # 每组事件一行
+        plt.eventplot(data, lineoffsets=0.5, colors="red")
+
+    Args:
+        positions: 事件位置的序列（或序列的序列，每组一行）
+        orientation: 'horizontal'（指示线为竖线）/ 'vertical'
+        lineoffsets/linelengths: 行偏移与线段总长（标量或逐行序列）
+        colors/linewidths/linestyles/alpha: 线样式（标量或逐行序列）
+    """
+    return gca().eventplot(positions, orientation=orientation,
+                           lineoffsets=lineoffsets, linelengths=linelengths,
+                           linewidths=linewidths, colors=colors, alpha=alpha,
+                           linestyles=linestyles, **kwargs)
+
+
+def xcorr(x, y=None, normed=True, detrend=None, usevlines=False,
+          maxlags=None, **kwargs):
+    """绘制互相关并返回 (lags, c, a, b)（mpl xcorr）。
+
+    用法:
+        lags, c, a, b = plt.xcorr(x, y, normed=True, maxlags=20)
+
+    Args:
+        normed: True 时按 sqrt(Σx²·Σy²) 归一化；maxlags: 最大滞后（缺省 N-1）
+        usevlines: True 用竖线 + 零基线，False 用折线（marker='o'）
+    """
+    return gca().xcorr(x, y=y, normed=normed, detrend=detrend,
+                       usevlines=usevlines, maxlags=maxlags, **kwargs)
+
+
+def acorr(x, normed=True, detrend=None, usevlines=False, maxlags=10, **kwargs):
+    """绘制自相关（x 与自身），返回 (lags, c, a, b)（mpl acorr，maxlags 默认 10）。"""
+    return gca().acorr(x, normed=normed, detrend=detrend,
+                       usevlines=usevlines, maxlags=maxlags, **kwargs)
+
+
+def psd(x, NFFT=None, Fs=None, detrend=None, noverlap=None, **kwargs):
+    """计算功率谱密度，返回 (Pxx, freqs)（mpl psd；不绘制）。
+
+    用法:
+        pxx, freqs = plt.psd(data, NFFT=256, Fs=2)
+    """
+    return gca().psd(x, NFFT=NFFT, Fs=Fs, detrend=detrend, noverlap=noverlap, **kwargs)
+
+
+def csd(x, y, NFFT=None, Fs=None, noverlap=None, **kwargs):
+    """计算交叉谱密度（复数），返回 (Pxy, freqs)（mpl csd；不绘制）。"""
+    return gca().csd(x, y, NFFT=NFFT, Fs=Fs, noverlap=noverlap, **kwargs)
+
+
+def cohere(x, y, NFFT=256, Fs=None, noverlap=None, **kwargs):
+    """计算相干性 |Pxy|²/(Pxx·Pyy)，返回 (Cxy, freqs)（mpl cohere）。"""
+    return gca().cohere(x, y, NFFT=NFFT, Fs=Fs, noverlap=noverlap, **kwargs)
+
+
+def specgram(x, NFFT=None, Fs=None, noverlap=None, **kwargs):
+    """计算逐窗功率谱（不平均），返回 (Pxx, freqs, t)（mpl specgram）。
+
+    Pxx 为每窗一列的谱列表；t 为各窗中心时间。
+    """
+    return gca().specgram(x, NFFT=NFFT, Fs=Fs, noverlap=noverlap, **kwargs)
+
+
+def magnitude_spectrum(x, Fs=None, **kwargs):
+    """计算并绘制幅值谱 |X|/win.sum()，返回 (spectrum, freqs)（mpl magnitude_spectrum）。"""
+    return gca().magnitude_spectrum(x, Fs=Fs, **kwargs)
+
+
+def angle_spectrum(x, Fs=None, **kwargs):
+    """计算并绘制相位谱 angle(X)，返回 (spectrum, freqs)（mpl angle_spectrum）。"""
+    return gca().angle_spectrum(x, Fs=Fs, **kwargs)
+
+
+def phase_spectrum(x, Fs=None, **kwargs):
+    """计算并绘制解缠绕相位谱，返回 (spectrum, freqs)（mpl phase_spectrum）。"""
+    return gca().phase_spectrum(x, Fs=Fs, **kwargs)
+
+
+def setp(obj, *args, **kwargs):
+    """批量设置 artist 属性（mpl setp）。
+
+    用法:
+        lines = plt.plot(x, y)
+        plt.setp(lines, color="red", linewidth=2)   # 批量设置
+        plt.setp(lines)                             # 无 kwargs：打印可设置属性
+
+    Args:
+        obj: artist 对象或其列表；args: 属性名/值交替对；kwargs: 属性名=值
+    """
+    objs = list(obj) if hasattr(obj, "__iter__") and not isinstance(obj, (str, bytes)) else [obj]
+    if not objs:
+        return None
+    # 无属性可设时打印目标对象的可设置属性名（mpl getter 语义）
+    if not kwargs and not args:
+        print("\n".join(sorted(m[4:] for m in dir(objs[0])
+                               if m.startswith("set_") and callable(getattr(objs[0], m)))))
+        return None
+    # args：属性名/值交替对
+    for i in range(0, len(args), 2):
+        name = args[i]
+        val = args[i + 1] if i + 1 < len(args) else None
+        kwargs[name] = val
+    for o in objs:
+        for name, val in kwargs.items():
+            setter = getattr(o, "set_" + name, None)
+            if setter is None:
+                raise AttributeError(f"{type(o).__name__} has no property '{name}'")
+            setter(val)
+    return None
+
+
+def spy(Z, precision=0, marker=None, markersize=None, aspect="equal",
+        origin="upper", **kwargs):
+    """绘制矩阵的稀疏模式（非零元可视化，mpl spy）。
+
+    用法:
+        plt.spy(sparse_matrix)
+        plt.spy(dense_2d, precision=0.1)
+
+    Args:
+        precision: 0 时画所有非零元；>0 时画 |Z| > precision 的元素
+        aspect: 'equal'/'auto'；origin: 'upper'/'lower'
+    """
+    return gca().spy(Z, precision=precision, marker=marker,
+                     markersize=markersize, aspect=aspect,
+                     origin=origin, **kwargs)
+
+
+def stairs(values, edges=None, *, orientation="vertical", baseline=0,
+           fill=False, **kwargs):
+    """绘制阶梯平台图（mpl stairs，平台边界由 edges 给出）。
+
+    用法:
+        plt.stairs([1, 3, 2], [0, 1, 2, 3])          # 3 个平台
+        plt.stairs(values, edges, fill=True, color="skyblue")
+
+    Args:
+        values: 各平台高度（len = len(edges) - 1）
+        edges: 平台边界（缺省 0..len(values)）；baseline: 基线高度（标量）
+        fill: 是否填充；orientation: 'vertical'/'horizontal'
+    """
+    return gca().stairs(values, edges=edges, orientation=orientation,
+                        baseline=baseline, fill=fill, **kwargs)
+
+
+def _make_cmap_shortcut(name):
+    def _cmap_shortcut():
+        """返回同名 Colormap（mpl colormap 快捷函数语义）。"""
+        return get_cmap(name)
+    _cmap_shortcut.__doc__ = f"返回 Colormap：{name}（mpl 同名快捷函数语义）。"
+    _cmap_shortcut.__name__ = name
+    return name, _cmap_shortcut
+
+
+for _name in ("autumn", "bone", "cool", "copper", "hot", "hsv", "jet",
+              "magma", "pink", "plasma", "prism", "spring", "summer",
+              "winter", "inferno", "nipy_spectral", "viridis"):
+    _fn_name, _fn = _make_cmap_shortcut(_name)
+    globals()[_fn_name] = _fn
 
 
 def matshow(X, fignum=None, **kwargs):
@@ -4042,7 +4245,7 @@ def _patch_axes():
     _rs.Axes.imshow = _imshow
 
     # ecdf/fill：纯 Python 实现（mpl 语义对齐），路由到 plot/add_patch_data 既有通道。
-    _orig_plot_for_ecdf = _rs.Axes.plot
+    # _orig_plot_for_ecdf = _rs.Axes.plot
 
     def _ecdf(self, x, weights=None, *, complementary=False,
               orientation="vertical", compress=False, **kwargs):
@@ -4192,6 +4395,430 @@ def _patch_axes():
 
     _rs.Axes.bar_label = _bar_label
 
+    def _eventplot(self, positions, orientation="horizontal", lineoffsets=1,
+                   linelengths=1, linewidths=None, colors=None, alpha=None,
+                   linestyles="solid", **kwargs):
+        """mpl Axes.eventplot：在给定位置绘制相同组平行线（spike raster）。
+
+        纯 Python 实现：逐行经 vlines/hlines 通道绘制（与 mpl 广播逻辑一致）。
+        子集：返回 None（mpl 返回 EventCollection 列表——无该容器模型
+        记录）；sticky_edges 未接线。
+        """
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError(f"orientation must be 'horizontal' or 'vertical', got {orientation!r}")
+        if not hasattr(positions, "__iter__"):
+            positions = [positions]
+        rows = [_to_list(p) for p in positions]
+        n = len(rows)
+        if not hasattr(lineoffsets, "__iter__"):
+            lineoffsets = [lineoffsets]
+        if not hasattr(linelengths, "__iter__"):
+            linelengths = [linelengths]
+        if not hasattr(colors, "__iter__") or isinstance(colors, str):
+            colors = [colors]
+        if len(lineoffsets) == 1 and n != 1:
+            # mpl 广播：标量 offset 多行时首行置 0 后逐行累计（0, 1, 2, ...）
+            step = lineoffsets[0]
+            lineoffsets = [step * i for i in range(n)]
+        if len(linelengths) == 1:
+            linelengths = linelengths * n
+        if len(colors) == 1:
+            colors = colors * n
+        for i in range(n):
+            off = float(lineoffsets[i])
+            half = float(linelengths[i]) / 2
+            lo, hi = off - half, off + half
+            lw = (linewidths[i] if hasattr(linewidths, "__iter__")
+                  and not isinstance(linewidths, str) else linewidths)
+            color = colors[i % len(colors)] if colors else None
+            ls = (linestyles[i] if hasattr(linestyles, "__iter__")
+                  and not isinstance(linestyles, str) else linestyles)
+            if orientation == "horizontal":
+                self.vlines(rows[i], lo, hi,
+                            color=color, linestyle=ls, linewidth=lw)
+            else:
+                self.hlines(rows[i], lo, hi,
+                            color=color, linestyle=ls, linewidth=lw)
+        return None
+
+    _rs.Axes.eventplot = _eventplot
+
+    def _get_legend_handles_labels(self, legend_handler_map=None):
+        """mpl Axes.get_legend_handles_labels：返回当前轴的 (handles, labels)。
+
+        handles 为内部条目元组 (label, color_hex, ls, marker, lw, alpha)——
+        可无损传回 ax.legend(handles, labels)（legend 的 handles 路径已兼容
+        元组条目）。子集：不含 patch/collection 句柄对象（无句柄模型记录）。
+        """
+        entries = list(self.get_legend_entries())
+        return entries, [e[0] for e in entries]
+
+    _rs.Axes.get_legend_handles_labels = _get_legend_handles_labels
+
+    def _bxp(self, *args, **kwargs):
+        """mpl Axes.bxp：boxplot 的底层名（rsplotlib 转发 boxplot）。
+
+        子集：mpl bxp 接受预计算统计量（bxpstats），rsplotlib 仅支持原始
+        数据形态——统计量形态按 boxplot 的原始数据路径处理（记录）。
+        """
+        return self.boxplot(*args, **kwargs)
+
+    _rs.Axes.bxp = _bxp
+
+    def _violin(self, *args, **kwargs):
+        """mpl Axes.violin：violinplot 的别名转发（子集：签名以 violinplot 为准）。"""
+        return self.violinplot(*args, **kwargs)
+
+    _rs.Axes.violin = _violin
+
+    # ==================== 统计/频谱族（纯 Python 实现，无 numpy 依赖） ====================
+    # mpl mlab.py 语义对齐：分块 + hanning 窗 + DFT + 块平均。
+    # 子集：O(numFreqs×NFFT) 直接 DFT（大数据集性能记录）；detrend 支持 none/mean/linear。
+
+    def _sp_hanning(n):
+        if n <= 1:
+            return [1.0] * n
+        return [0.5 * (1 - math.cos(2 * math.pi * i / (n - 1))) for i in range(n)]
+
+    def _sp_detrend_none(v):
+        return list(v)
+
+    def _sp_detrend_mean(v):
+        m = sum(v) / len(v)
+        return [w - m for w in v]
+
+    def _sp_detrend_linear(v):
+        n = len(v)
+        xm = (n - 1) / 2
+        ym = sum(v) / n
+        num = sum((i - xm) * (w - ym) for i, w in enumerate(v))
+        den = sum((i - xm) ** 2 for i in range(n)) or 1.0
+        slope = num / den
+        return [w - slope * (i - xm) for i, w in enumerate(v)]
+
+    def _sp_dft(block, nfreqs):
+        """实数块的一侧 DFT（前 nfreqs 个频率 bin，复数）。"""
+        n = len(block)
+        out = []
+        for k in range(nfreqs):
+            re = im = 0.0
+            for t, v in enumerate(block):
+                ang = -2 * math.pi * k * t / n
+                re += v * math.cos(ang)
+                im += v * math.sin(ang)
+            out.append(complex(re, im))
+        return out
+
+    def _sp_spectral_helper(x, y=None, NFFT=256, Fs=2, detrend_func=None,
+                            window=None, noverlap=0, pad_to=None, mode="psd",
+                            scale_by_freq=None):
+        """mpl mlab._spectral_helper 的纯 Python 版：返回 (复/实谱列, freqs, t)。"""
+        if mode not in ("psd", "csd", "complex", "magnitude", "angle", "phase"):
+            raise ValueError(f"mode must be psd/csd/complex/magnitude/angle/phase, got {mode!r}")
+        x = list(x)
+        if len(x) < NFFT:
+            x = x + [0.0] * (NFFT - len(x))
+        if pad_to is None:
+            pad_to = NFFT
+        if mode != "psd" and scale_by_freq is None:
+            scale_by_freq = False
+        elif scale_by_freq is None:
+            scale_by_freq = True
+        num_freqs = pad_to // 2 + 1  # onesided
+        win = window(NFFT) if callable(window) else _sp_hanning(NFFT)
+        win_sum = sum(win)
+        win_sum2 = sum(w * w for w in win)
+        step = NFFT - noverlap
+        blocks = []
+        pos = 0
+        while pos + NFFT <= len(x):
+            blocks.append(x[pos:pos + NFFT])
+            pos += step
+        if not blocks:
+            blocks = [x[:]]
+        cols = []
+        for blk in blocks:
+            blk = detrend_func(blk) if detrend_func else blk
+            blk = [b * w for b, w in zip(blk, win)]
+            cols.append(_sp_dft(blk, num_freqs))
+        # y 序列（csd）
+        if mode == "csd" or (y is not None and mode != "psd"):
+            ycols = []
+            ylist = list(y)
+            if len(ylist) < NFFT:
+                ylist = ylist + [0.0] * (NFFT - len(ylist))
+            ypos = 0
+            yblocks = []
+            while ypos + NFFT <= len(ylist):
+                yblocks.append(ylist[ypos:ypos + NFFT])
+                ypos += step
+            if not yblocks:
+                yblocks = [ylist[:]]
+            for blk in yblocks:
+                blk = detrend_func(blk) if detrend_func else blk
+                blk = [b * w for b, w in zip(blk, win)]
+                ycols.append(_sp_dft(blk, num_freqs))
+        freqs = [k * Fs / pad_to for k in range(num_freqs)]
+        if pad_to % 2 == 0 and freqs:
+            freqs[-1] *= -1  # Nyquist 负号修正（mpl fftfreq 语义）
+        # 逐窗缩放/组合
+        specs = []
+        for i, c in enumerate(cols):
+            if mode == "psd":
+                s = [(abs(z) ** 2) for z in c]
+                for k in range(1, num_freqs - (0 if pad_to % 2 else 1)):
+                    s[k] *= 2
+                if scale_by_freq:
+                    s = [v / (Fs * win_sum2) for v in s]
+                else:
+                    s = [v / (win_sum ** 2) for v in s]
+                specs.append(s)
+            elif mode == "csd" or mode == "complex" or mode == "csd_complex":
+                pass  # csd_complex 与 complex 同为复数谱，稍后统一处理
+            elif mode == "magnitude":
+                specs.append([abs(z) / win_sum for z in c])
+            elif mode in ("angle", "phase"):
+                specs.append([math.atan2(z.imag, z.real) for z in c])
+        if mode == "csd":
+            # conj(x)·y 复数谱：缩放与 psd 分支一致（scale_by_freq 语义），
+            # 否则 cohere 的 |Pxy|²/(Pxx·Pyy) 分子分母量纲不一致。
+            out = []
+            for i in range(len(cols)):
+                cx, cy = cols[i], ycols[i]
+                col = [cx[k].conjugate() * cy[k] for k in range(num_freqs)]
+                for k in range(1, num_freqs - (0 if pad_to % 2 else 1)):
+                    col[k] *= 2
+                if scale_by_freq:
+                    col = [v / (Fs * win_sum2) for v in col]
+                else:
+                    col = [v / (win_sum ** 2) for v in col]
+                out.append(col)
+            specs = out
+        elif mode == "complex":
+            specs = cols
+        # phase 的 unwrap
+        if mode == "phase":
+            unwrapped = []
+            for s in specs:
+                u = [s[0]]
+                for a, b in zip(s, s[1:]):
+                    d = b - a
+                    while d > math.pi:
+                        d -= 2 * math.pi
+                    while d < -math.pi:
+                        d += 2 * math.pi
+                    u.append(u[-1] + d)
+                unwrapped.append(u)
+            specs = unwrapped
+        t = [i / Fs for i in range(NFFT // 2, len(x) - NFFT // 2 + 1, step)] if step > 0 else [0]
+        return specs, freqs, t
+
+    def _psd_data(x, NFFT=256, Fs=2, noverlap=None, **_):
+        d = _sp_detrend_none
+        noverlap = int(NFFT / 2) if noverlap is None else noverlap
+        res, freqs, _ = _sp_spectral_helper(x, NFFT=NFFT, Fs=Fs,
+                                            detrend_func=d, noverlap=noverlap,
+                                            mode="psd")
+        avg = [sum(col[k] for col in res) / len(res) for k in range(len(freqs))]
+        return avg, freqs
+
+    def _bar_label_guard():  # 占位（避免空函数体告警，后续批次填充）
+        return None
+
+    def _csd_impl(self, x, y, NFFT=None, Fs=None, noverlap=None, **_):
+        """mpl Axes.csd：交叉谱密度（复数），返回 (Pxy, freqs)。"""
+        nfft = NFFT if NFFT is not None else 256
+        fs = Fs if Fs is not None else 2
+        nov = int(nfft / 2) if noverlap is None else noverlap
+        res, freqs, _ = _sp_spectral_helper(x, y=y, NFFT=nfft, Fs=fs,
+                                            noverlap=nov, mode="csd")
+        avg = [sum(col[k] for col in res) / len(res) for k in range(len(freqs))]
+        return avg, freqs
+
+    def _cohere_impl(self, x, y, NFFT=256, Fs=None, noverlap=None, **_):
+        """mpl Axes.cohere：相干性 |Pxy|²/(Pxx·Pyy)，返回 (Cxy, freqs)。"""
+        fs = Fs if Fs is not None else 2
+        nov = int(NFFT / 2) if noverlap is None else noverlap
+        res, freqs, _ = _sp_spectral_helper(x, y=y, NFFT=NFFT, Fs=fs,
+                                            noverlap=nov, mode="csd",
+                                            scale_by_freq=True)
+        pxx_res, _, _ = _sp_spectral_helper(x, NFFT=NFFT, Fs=fs,
+                                            noverlap=nov, mode="psd",
+                                            scale_by_freq=True)
+        pyy_res, _, _ = _sp_spectral_helper(y, NFFT=NFFT, Fs=fs,
+                                            noverlap=nov, mode="psd",
+                                            scale_by_freq=True)
+        cxy = [sum(col[k] for col in res) / len(res) for k in range(len(freqs))]
+        pxx = [sum(col[k] for col in pxx_res) / len(pxx_res) for k in range(len(freqs))]
+        pyy = [sum(col[k] for col in pyy_res) / len(pyy_res) for k in range(len(freqs))]
+        return [abs(c) ** 2 / (p * q if p * q else 1.0)
+                for c, p, q in zip(cxy, pxx, pyy)], freqs
+
+    def _specgram_impl(self, x, NFFT=None, Fs=None, noverlap=None, **_):
+        """mpl Axes.specgram：逐窗功率谱（不平均），返回 (Pxx, freqs, t)。
+
+        Pxx 为每窗一列的谱列表（未平均——与 mpl 的逐列语义对应）。
+        """
+        nfft = NFFT if NFFT is not None else 256
+        fs = Fs if Fs is not None else 2
+        nov = int(nfft / 2) if noverlap is None else noverlap
+        return _sp_spectral_helper(x, NFFT=nfft, Fs=fs, noverlap=nov, mode="psd")
+
+    def _single_spectrum(ax, mode, x, NFFT=None, Fs=None, pad_to=None, **kwargs):
+        """mpl magnitude/angle/phase_spectrum 公共实现：单窗频谱 + 绘制。"""
+        nfft = pad_to if pad_to is not None else (NFFT if NFFT is not None else len(list(x)))
+        fs = Fs if Fs is not None else 2
+        res, freqs, _ = _sp_spectral_helper(x, NFFT=nfft, Fs=fs,
+                                            noverlap=0, pad_to=nfft, mode=mode)
+        spectrum = res[0]
+        kwargs.setdefault("marker", "o")
+        kwargs.setdefault("linestyle", "None")
+        ax.plot(freqs, spectrum, **kwargs)
+        return spectrum, freqs
+
+    def _magnitude_spectrum_impl(self, x, Fs=None, **kwargs):
+        """mpl Axes.magnitude_spectrum：幅值谱 |X|/win.sum()，返回 (spectrum, freqs)。"""
+        fs = Fs if Fs is not None else 2
+        return _single_spectrum(self, "magnitude", x, Fs=fs, **kwargs)
+
+    def _angle_spectrum_impl(self, x, Fs=None, **kwargs):
+        """mpl Axes.angle_spectrum：相位谱 angle(X)，返回 (spectrum, freqs)。"""
+        fs = Fs if Fs is not None else 2
+        return _single_spectrum(self, "angle", x, Fs=fs, **kwargs)
+
+    def _phase_spectrum_impl(self, x, Fs=None, **kwargs):
+        """mpl Axes.phase_spectrum：解缠绕相位谱，返回 (spectrum, freqs)。"""
+        fs = Fs if Fs is not None else 2
+        return _single_spectrum(self, "phase", x, Fs=fs, **kwargs)
+
+    _rs.Axes.csd = _csd_impl
+    _rs.Axes.cohere = _cohere_impl
+    _rs.Axes.specgram = _specgram_impl
+    _rs.Axes.magnitude_spectrum = _magnitude_spectrum_impl
+    _rs.Axes.angle_spectrum = _angle_spectrum_impl
+    _rs.Axes.phase_spectrum = _phase_spectrum_impl
+
+    def _xcorr_impl(self, x, y=None, normed=True, detrend=None,
+                    usevlines=False, maxlags=None, **kwargs):
+        """mpl Axes.xcorr：互相关 + lags 轴，返回 (lags, c, a, b)。"""
+        if y is None:
+            y = x
+        if len(x) != len(y):
+            raise ValueError("x and y must be equal length")
+        df = _sp_detrend_none if detrend in (None, _sp_detrend_none) else detrend
+        xd = df(list(x))
+        yd = df(list(y))
+        nx = len(xd)
+        # full 互相关（O(N²)，逐 lag 点积）
+        full = []
+        for lag in range(-(nx - 1), nx):
+            s = 0.0
+            for i in range(nx):
+                j = i + lag
+                if 0 <= j < nx:
+                    s += xd[i] * yd[j]
+            full.append(s)
+        if normed:
+            dxx = sum(v * v for v in xd) or 1.0
+            dyy = sum(v * v for v in yd) or 1.0
+            norm = (dxx * dyy) ** 0.5
+            full = [c / norm for c in full]
+        if maxlags is None:
+            maxlags = nx - 1
+        if maxlags >= nx or maxlags < 1:
+            raise ValueError("maxlags must be None or strictly positive < %d" % nx)
+        lags = list(range(-maxlags, maxlags + 1))
+        c = full[nx - 1 - maxlags: nx + maxlags]
+        if usevlines:
+            a = self.vlines(lags, [0], c, **kwargs)
+            kwargs.pop("label", "")
+            b = None
+            kwargs.setdefault("label", "")
+        else:
+            kwargs.setdefault("marker", "o")
+            kwargs.setdefault("linestyle", "None")
+            a = self.plot(lags, c, **kwargs)
+            b = None
+        return lags, c, a, b
+
+    def _acorr_impl(self, x, normed=True, detrend=None, usevlines=False,
+                    maxlags=10, **kwargs):
+        """mpl Axes.acorr：自相关（maxlags 默认 10）。"""
+        return _xcorr_impl(self, x, None, normed=normed, detrend=detrend,
+                           usevlines=usevlines, maxlags=maxlags, **kwargs)
+
+    def _psd_impl(self, x, NFFT=None, Fs=None, detrend=None, window=None,
+                  noverlap=None, pad_to=None, sides="default", scale_by_freq=None):
+        """mpl Axes.psd：功率谱密度，返回 (Pxx, freqs)。"""
+        nfft = NFFT if NFFT is not None else 256
+        fs = Fs if Fs is not None else 2
+        det = {"none": _sp_detrend_none, "mean": _sp_detrend_mean,
+               "linear": _sp_detrend_linear}.get(detrend, _sp_detrend_none)
+        nov = int(nfft / 2) if noverlap is None else noverlap
+        avg, freqs = _psd_data(x, NFFT=nfft, Fs=fs, noverlap=nov)
+        return avg, freqs
+
+    _rs.Axes.xcorr = _xcorr_impl
+    _rs.Axes.acorr = _acorr_impl
+    _rs.Axes.psd = _psd_impl
+
+    def _spy(self, Z, precision=0, marker=None, markersize=None,
+             aspect="equal", origin="upper", **kwargs):
+        """mpl Axes.spy：稀疏模式可视化（非零元掩码 imshow）。
+
+        marker/markersize 为 None 时走 imshow 路径（与 mpl 一致）；
+        precision>0 时画 |Z| > precision 的元素。返回可映射句柄。
+        """
+        if marker is not None or markersize is not None:
+            raise NotImplementedError(
+                "spy: marker/markersize 路径未实现（仅 imshow 路径——记录）")
+        if origin not in ("upper", "lower"):
+            raise ValueError(f"origin must be 'upper' or 'lower', got {origin!r}")
+        rows = _to_list(Z)
+        mask = [[1 if (abs(v) > precision if precision else v != 0) else 0
+                 for v in row] for row in rows]
+        kwargs.setdefault("cmap", "viridis")
+        kwargs.setdefault("interpolation", "nearest")
+        return self.imshow(mask, aspect=aspect, origin=origin, **kwargs)
+
+    _rs.Axes.spy = _spy
+
+    def _stairs(self, values, edges=None, *, orientation="vertical",
+                baseline=0, fill=False, **kwargs):
+        """mpl Axes.stairs：阶梯平台图（StepPatch 语义）。
+
+        纯 Python 实现：由 edges×values 构造阶梯多边形，经 add_patch_data
+        通道绘制。子集：返回 None（mpl 返回 StepPatch——无该句柄模型记录）；
+        baseline 仅支持标量（数组 baseline 记录）。
+        """
+        if not isinstance(baseline, (int, float)):
+            raise NotImplementedError("stairs: 仅支持标量 baseline（记录）")
+        color = kwargs.pop('color', None)
+        facecolor = kwargs.pop('facecolor', None)
+        edgecolor = kwargs.pop('edgecolor', None)
+        linewidth = kwargs.pop('linewidth', None)
+        alpha = kwargs.pop('alpha', 1.0)
+        if fill:
+            kwargs.setdefault('linewidth', 0)
+        linewidth = kwargs.pop('linewidth', linewidth)
+        vals = _to_list(values)
+        eds = _to_list(edges) if edges is not None else [float(i) for i in range(len(vals) + 1)]
+        if len(eds) != len(vals) + 1:
+            raise ValueError("stairs: edges must be one longer than values")
+        # 阶梯多边形：baseline 起点 → 逐段平台 → baseline 收口
+        pts = [(eds[0], baseline), (eds[0], vals[0])]
+        for i, v in enumerate(vals):
+            pts.append((eds[i + 1], v))
+        pts.append((eds[-1], baseline))
+        if orientation == "horizontal":
+            pts = [(y, x) for x, y in pts]
+        self.add_patch_data(pts, closed=True, face=color or facecolor,
+                            edge=edgecolor, fill=fill,
+                            linewidth=linewidth if linewidth is not None else 1.0,
+                            alpha=alpha)
+
+    _rs.Axes.stairs = _stairs
+
     _orig_tick_params = _rs.Axes.tick_params
 
     def _tick_params(self, **kwargs):
@@ -4300,6 +4927,11 @@ def _patch_axes():
         if handles is not None and labels is not None:
             entries = []
             for h, lbl in zip(handles, _to_list(labels)):
+                if isinstance(h, tuple) and len(h) == 6:
+                    # get_legend_handles_labels 返回的内部条目
+                    # (label, color, ls, marker, lw, alpha)——直接采用
+                    entries.append((_render_mathtext(str(lbl)), h[1], h[2], h[3], h[4], 1.0))
+                    continue
                 getc = getattr(h, 'get_color', None)
                 color = getc() if getc is not None else None
                 getls = getattr(h, 'get_linestyle', None)
