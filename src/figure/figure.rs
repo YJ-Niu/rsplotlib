@@ -6,6 +6,7 @@ use std::fs::File;
 use std::sync::Mutex;
 
 use crate::figure::axes::{Axes, ColorbarHandle};
+use crate::figure::axes3d::Axes3D;
 use crate::utils::font_stack;
 use crate::utils::pyfuncs::{BASE_HSPACE, BASE_WSPACE, track_edges};
 // colors not needed directly in this module
@@ -148,6 +149,8 @@ pub struct FigureLegendSpec {
 #[pyclass]
 pub struct Figure {
     pub axes_list: Vec<Py<Axes>>,
+    /// 3D 子图（add_subplot_3d / projection='3d'）——占满整个 figure（MVP）。
+    pub axes3d_list: Vec<Py<Axes3D>>,
     pub nrows: usize,
     pub ncols: usize,
     pub suptitle: String,
@@ -213,6 +216,7 @@ impl Figure {
         // matplotlib 默认: left=0.125, right=0.9, bottom=0.11, top=0.88
         Figure {
             axes_list: Vec::new(),
+            axes3d_list: Vec::new(),
             nrows: 1,
             ncols: 1,
             suptitle: String::new(),
@@ -593,6 +597,14 @@ impl Figure {
     }
 
     #[doc = "添加子图"]
+    /// 创建 3D 子图（projection='3d' 路由）。
+    /// 子集：3D 轴占满整个 figure 区域（多 3D 子图布局未接线——记录）。
+    fn add_subplot_3d(&mut self, py: Python) -> PyResult<Py<Axes3D>> {
+        let ax = Py::new(py, Axes3D::new())?;
+        self.axes3d_list.push(ax.clone_ref(py));
+        Ok(ax)
+    }
+
     #[pyo3(signature = (spec))]
     #[allow(unused_variables)]
     fn add_subplot(&mut self, py: Python, spec: &Bound<'_, PyAny>) -> PyResult<Py<Axes>> {
@@ -1134,6 +1146,13 @@ impl Figure {
         // 默认字体大小随 figsize 变化：小图字体变小、大图字体变大（见 figsize_font_factor）。
         // 仅经 scale_font 作用于字体与文字布局，不影响线宽/marker。
         crate::figure::axes::set_font_size_factor(self.figsize_font_factor());
+
+        // 3D axes（projection='3d'）：独立渲染路径（plotters build_cartesian_3d）。
+        // MVP：3D 轴占满整个 figure 区域（多 3D 子图布局记录为子集）。
+        if let Some(ax3) = self.axes3d_list.first() {
+            ax3.borrow(py).render(backend, font_scale)?;
+            return Ok(());
+        }
 
         let root = backend.into_drawing_area();
 

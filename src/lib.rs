@@ -320,6 +320,7 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     m.add_class::<Figure>()?;
     m.add_class::<Axes>()?;
+    m.add_class::<crate::figure::axes3d::Axes3D>()?;
     m.add_class::<Line2D>()?;
     m.add_class::<Text>()?;
     m.add_class::<BarHandle>()?;

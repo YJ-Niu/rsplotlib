@@ -1,4 +1,5 @@
 pub mod axes;
+pub mod axes3d;
 pub mod axes_bounds;
 pub mod axes_colorbar;
 pub mod axes_grid;

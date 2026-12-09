@@ -3063,6 +3063,10 @@ def subplot(*args, **kwargs):
     if polar and projection is None:
         projection = 'polar'
 
+    # 3D 路由：projection='3d' 返回 Axes3D（占满整个 figure——MVP 子集）
+    if projection == '3d':
+        return gcf().add_subplot_3d()
+
     if len(args) == 0:
         nrows, ncols, index = 1, 1, 1
     elif len(args) == 1:
