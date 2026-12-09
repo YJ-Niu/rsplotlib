@@ -4675,6 +4675,161 @@ impl Axes {
         });
     }
 
+    /// 批量多边形入口：一次跨边界调用 push N 个 Patch 元素（quiver/hexbin
+    /// 性能——消除逐多边形 N 次 add_patch_data 的调用开销）。facecolors
+    /// 逐多边形循环取色（n-or-1 广播）；None → add_patch_data 内部默认循环色。
+    #[pyo3(signature = (polygons, closed=true, facecolors=None, edge=None, fill=true, linewidth=0.0, alpha=1.0))]
+    pub fn add_patch_batch(
+        &mut self,
+        polygons: Vec<Vec<(f64, f64)>>,
+        closed: bool,
+        facecolors: Option<Vec<String>>,
+        edge: Option<String>,
+        fill: bool,
+        linewidth: f64,
+        alpha: f64,
+    ) {
+        for (i, vertices) in polygons.into_iter().enumerate() {
+            let face = facecolors.as_ref().and_then(|fc| {
+                if fc.is_empty() {
+                    None
+                } else {
+                    fc.get(i % fc.len()).cloned()
+                }
+            });
+            self.add_patch_data(vertices, closed, face, edge.clone(), fill, linewidth, alpha);
+        }
+    }
+
+    /// mpl Axes.streamplot 的 Rust 积分入口：RK2 双向积分 + 单元占用掩码
+    /// （密度控制）+ 线段经 add_line_collection 批量 push——积分与掩码全部
+    /// 在 Rust 内完成（消除原纯 Python 积分的性能子集），单次跨边界调用。
+    #[pyo3(signature = (x, y, u, v, density=1.0, color=None, linewidth=None))]
+    pub fn streamplot_lines(
+        &mut self,
+        x: Vec<f64>,
+        y: Vec<f64>,
+        u: Vec<Vec<f64>>,
+        v: Vec<Vec<f64>>,
+        density: f64,
+        color: Option<String>,
+        linewidth: Option<f64>,
+    ) -> PyResult<usize> {
+        let nx = x.len();
+        let ny = y.len();
+        if nx < 2 || ny < 2 {
+            return Err(PyValueError::new_err(
+                "streamplot: grid must be at least 2x2",
+            ));
+        }
+        let x0 = x[0];
+        let x1 = x[nx - 1];
+        let y0 = y[0];
+        let y1 = y[ny - 1];
+        let span_x = (x1 - x0).abs().max(f64::MIN_POSITIVE);
+        let span_y = (y1 - y0).abs().max(f64::MIN_POSITIVE);
+        let mask_n = ((30.0 * density).ceil()).max(2.0) as usize;
+        let mcell_x = span_x / mask_n as f64;
+        let mcell_y = span_y / mask_n as f64;
+        let mut occupied: std::collections::HashSet<(usize, usize)> =
+            std::collections::HashSet::new();
+        let ds = span_x / (nx - 1).max(1) as f64 / 10.0;
+        let max_steps = mask_n * 4;
+        let vel = |px: f64, py: f64| -> Option<(f64, f64)> {
+            if !(x0..=x1).contains(&px) || !(y0..=y1).contains(&py) {
+                return None;
+            }
+            let fx = (px - x0) / span_x * (nx - 1) as f64;
+            let fy = (py - y0) / span_y * (ny - 1) as f64;
+            let i = (fx as usize).min(nx - 2);
+            let j = (fy as usize).min(ny - 2);
+            let tx = fx - i as f64;
+            let ty = fy - j as f64;
+            let su = (u[j][i] * (1.0 - tx) + u[j][i + 1] * tx) * (1.0 - ty)
+                + (u[j + 1][i] * (1.0 - tx) + u[j + 1][i + 1] * tx) * ty;
+            let sv = (v[j][i] * (1.0 - tx) + v[j][i + 1] * tx) * (1.0 - ty)
+                + (v[j + 1][i] * (1.0 - tx) + v[j + 1][i + 1] * tx) * ty;
+            Some((su, sv))
+        };
+        let cell_of = |px: f64, py: f64| -> (usize, usize) {
+            (
+                ((px - x0) / mcell_x)
+                    .floor()
+                    .clamp(0.0, (mask_n - 1) as f64) as usize,
+                ((py - y0) / mcell_y)
+                    .floor()
+                    .clamp(0.0, (mask_n - 1) as f64) as usize,
+            )
+        };
+        let lw = linewidth.unwrap_or(1.0);
+        let mut segments: Vec<Vec<Vec<f64>>> = Vec::new();
+        for mj in 0..mask_n {
+            for mi in 0..mask_n {
+                if occupied.contains(&(mi, mj)) {
+                    continue;
+                }
+                let sx = x0 + (mi as f64 + 0.5) * mcell_x;
+                let sy = y0 + (mj as f64 + 0.5) * mcell_y;
+                if vel(sx, sy).is_none() {
+                    continue;
+                }
+                occupied.insert((mi, mj));
+                let mut pts: Vec<Vec<f64>> = vec![vec![sx, sy]];
+                for direction in [1.0, -1.0] {
+                    let mut px = sx;
+                    let mut py = sy;
+                    for _ in 0..max_steps {
+                        let v0 = match vel(px, py) {
+                            Some(vv) => vv,
+                            None => break,
+                        };
+                        let sp = (v0.0 * v0.0 + v0.1 * v0.1).sqrt();
+                        if sp < 1e-12 {
+                            break;
+                        }
+                        let mx = px + v0.0 / sp * ds * 0.5 * direction;
+                        let my = py + v0.1 / sp * ds * 0.5 * direction;
+                        let v1 = match vel(mx, my) {
+                            Some(vv) => vv,
+                            None => break,
+                        };
+                        let sp1 = (v1.0 * v1.0 + v1.1 * v1.1).sqrt();
+                        if sp1 < 1e-12 {
+                            break;
+                        }
+                        px += v1.0 / sp1 * ds * direction;
+                        py += v1.1 / sp1 * ds * direction;
+                        let c = cell_of(px, py);
+                        if occupied.contains(&c) {
+                            break;
+                        }
+                        occupied.insert(c);
+                        pts.push(vec![px, py]);
+                    }
+                }
+                if pts.len() >= 2 {
+                    for k in 0..pts.len() - 1 {
+                        segments.push(vec![
+                            vec![pts[k][0], pts[k][1]],
+                            vec![pts[k + 1][0], pts[k + 1][1]],
+                        ]);
+                    }
+                }
+            }
+        }
+        let n_pushed = segments.len();
+        if !segments.is_empty() {
+            self.add_line_collection(
+                segments,
+                color.map(|c| vec![c]),
+                Some(vec![lw]),
+                Some("-".to_string()),
+                None,
+            )?;
+        }
+        Ok(n_pushed)
+    }
+
     /// mpl Axes.axhline（第十批扩参 2026-12-06）：xmin/xmax = axes fraction
     /// 跨距（mpl axhline@749——get_yaxis_transform(which='grid') 语义——
     /// x 取 axes 分数、y 取数据；任一给定 → x_frac（缺省补 0.0/1.0——mpl

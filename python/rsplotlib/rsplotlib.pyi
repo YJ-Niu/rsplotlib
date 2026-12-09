@@ -180,6 +180,14 @@ class Axes:
     def add_patch(self, patch) -> typing.Any:
         ...
 
+    def add_patch_batch(self, polygons, closed = True, facecolors = None, edge = None, fill = True, linewidth = 0.0, alpha = 1.0) -> typing.Any:
+        """
+        批量多边形入口：一次跨边界调用 push N 个 Patch 元素（quiver/hexbin
+        性能——消除逐多边形 N 次 add_patch_data 的调用开销）。facecolors
+        逐多边形循环取色（n-or-1 广播）；None → add_patch_data 内部默认循环色。
+        """
+        ...
+
     def add_patch_data(self, vertices, closed = True, face = None, edge = None, fill = True, linewidth = 1.0, alpha = 1.0) -> typing.Any:
         """
         P0-12（2026-12-05）：添加数据 Patch——Python 侧 add_patch 消费
@@ -404,6 +412,24 @@ class Axes:
     def cohere(self, x, y, NFFT = 256, Fs = None, noverlap = None, **_) -> typing.Any:
         """
         mpl Axes.cohere：相干性 |Pxy|²/(Pxx·Pyy)，返回 (Cxy, freqs)。
+        """
+        ...
+
+    def contour(self, X, Y, Z, levels = None, cmap = None, **kwargs) -> typing.Any:
+        """
+        mpl Axes.contour：线式等高线（marching squares 纯 Python 实现）。
+        
+        用法:
+            ax.contour(X, Y, Z)                  # 自动 7 级
+            ax.contour(X, Y, Z, levels=[0, 1, 2], cmap="viridis")
+        
+        Args:
+            X/Y: 1D 坐标（或 meshgrid 2D，取首行/首列）；Z: 二维值网格
+            levels: None（自动 7 级均分）或显式 level 列表
+            cmap: 色图名（按 level 线性采样）
+        
+        子集：返回 None（mpl 返回 ContourSet）；clabel 未接线；
+        等值线不参与 bounds autoscale（建议先画底图或手动 set_xlim）。
         """
         ...
 
@@ -639,6 +665,22 @@ class Axes:
         """
         ...
 
+    def hexbin(self, x, y, gridsize = 20, cmap = None, **kwargs) -> typing.Any:
+        """
+        mpl Axes.hexbin：二维直方六边形分箱热图。
+        
+        用法:
+            ax.hexbin(x, y, gridsize=20, cmap="viridis")
+        
+        Args:
+            gridsize: x 方向六边形列数（默认 20——mpl 100，性能子集记录）
+            cmap: 色图名（计数线性采样，viridis 默认）
+        
+        子集：返回 None（mpl 返回 PolyCollection）；mincnt/extents/
+        edgecolors 未接线。
+        """
+        ...
+
     def hist(self, x, bins = None, range = None, density = False, weights = None, cumulative = 0, bottom = None, histtype = None, align = None, orientation = None, rwidth = None, log = False, color = None, facecolor = None, label = None, stacked = False, alpha = 1.0) -> typing.Any:
         """
         mpl Axes.hist：直方图，返回 (n, bins, patches)。
@@ -819,6 +861,36 @@ class Axes:
     def psd(self, x, NFFT = None, Fs = None, detrend = None, window = None, noverlap = None, pad_to = None, sides = 'default', scale_by_freq = None) -> typing.Any:
         """
         mpl Axes.psd：功率谱密度，返回 (Pxx, freqs)。
+        """
+        ...
+
+    def quiver(self, x, y, u, v, scale = None, color = None, **kwargs) -> typing.Any:
+        """
+        mpl Axes.quiver：向量场箭头（每支箭一个五边形闭合多边形）。
+        
+        Args:
+            x/y: 箭尾位置；u/v: 向量分量
+            scale: None = 自动（最大箭长 ≈ 3 �网格间距）；标量 = 数据单位/箭长
+        
+        子集：angles 固定 'xy'（数据坐标）；linewidths/alpha 透传；
+        返回 None（mpl 返回 Quiver）。
+        """
+        ...
+
+    def quiverkey(self, X, Y, U, label, scale = None, **kwargs) -> typing.Any:
+        """
+        mpl Axes.quiverkey：参考箭 + 标签（axes 分数坐标 0-1）。
+        
+        用法:
+            q = ax.quiver(X, Y, U, V, scale=0.08)
+            ax.quiverkey(0.85, 0.9, 2.0, "2 m/s", scale=0.08)
+        
+        Args:
+            X/Y: 参考箭尾位置（axes 分数坐标）；U: 参考长度（数据单位）
+            scale: 数据单位/箭长（需与 quiver 调用一致——缺省 1.0）
+        
+        子集：Q 参数忽略（无 Quiver 句柄模型）；参考箭固定水平；
+        返回 None。
         """
         ...
 
@@ -1190,6 +1262,31 @@ class Axes:
         
         示例:
             >>> ax.step(x, y, where="post", color="darkgreen", linewidth=1.5)
+        """
+        ...
+
+    def streamplot(self, x, y, u, v, density = 1.0, color = None, linewidth = None, **kwargs) -> typing.Any:
+        """
+        mpl Axes.streamplot：矢量场流线（RK2 积分 + 单元占用掩码）。
+        
+        用法:
+            ax.streamplot(X, Y, U, V, density=1.0)
+        
+        Args:
+            x/y: 1D 规则网格坐标；u/v: 网格上的速度分量（二维）
+            density: 种子密度（1.0 ≈ 30x30 掩码，mpl 语义）
+        
+        子集：返回 None（mpl 返回 StreamplotSet）；start_points/&
+        integration_direction/linewidth 数组未接线；integrator 为 RK2
+        （Rust 端 streamplot_lines——积分与掩码全部 Rust 内完成）。
+        """
+        ...
+
+    def streamplot_lines(self, x, y, u, v, density = 1.0, color = None, linewidth = None) -> typing.Any:
+        """
+        mpl Axes.streamplot 的 Rust 积分入口：RK2 双向积分 + 单元占用掩码
+        （密度控制）+ 线段经 add_line_collection 批量 push——积分与掩码全部
+        在 Rust 内完成（消除原纯 Python 积分的性能子集），单次跨边界调用。
         """
         ...
 
