@@ -122,6 +122,7 @@ body {
   line-height: 1.7;
   color: var(--fg-primary);
   background: var(--bg-base);
+  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -335,7 +336,8 @@ kbd {
   align-self: flex-start;
   width: var(--sidebar-w);
   height: calc(100vh - var(--topbar-h));
-  padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  /* 目录上下间距 -30%（用户要求） */
+  padding: calc(var(--sp-6) * 0.7) var(--sp-4) calc(var(--sp-4) * 0.7);
   background: var(--bg-elev-1);
   border-right: 1px solid var(--border-subtle);
   overflow-y: auto;
@@ -361,7 +363,8 @@ kbd {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
+  /* 目录条目上下间距 -30%（用户要求） */
+  gap: calc(var(--sp-5) * 0.7);
 }
 
 .toc-group {
@@ -383,7 +386,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
+  padding: calc(var(--sp-2) * 0.7) var(--sp-3);
   font-size: 13px;
   color: var(--fg-secondary);
   border-radius: var(--r-sm);
@@ -455,8 +458,9 @@ kbd {
 /* ---------- 主要内容 ---------- */
 .content {
   flex: 1;
-  max-width: calc(var(--content-max) + var(--sp-7) * 2);
-  margin: 0 auto;
+  /* 右侧内容区整体平铺目录栏右侧（用户要求——去掉居中限宽） */
+  max-width: none;
+  margin: 0;
   padding: 0 var(--sp-7);
 }
 
@@ -901,31 +905,129 @@ kbd {
   overflow: hidden;
 }
 
+/* 教程区水平布局：header 跨两列，代码左栏、绘图右栏（用户要求）。
+   左缘与正文对齐；右缘贴视口右边（负 margin 抵消 padding）。 */
+.code-card {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); /* 代码 40% / 图 60% */
+}
+
+/* 无示例图的代码卡：单列占满（不走 40/60 双列） */
+.code-card:not(:has(.demo-img)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  margin-right: calc(var(--sp-7) * -1);
+}
+
+.code-card-header {
+  grid-column: 1; /* 只占左列——图片右列从 header 行开始（用户布局） */
+}
+
+/* 图窗：等高于代码窗（同行），白底，sticky 跟随滚动 */
+.demo-pane {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: start;
+  position: sticky;
+  top: calc(var(--topbar-h) + 16px);
+  background: #ffffff;
+  border-left: 1px solid var(--border-default);
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.code-card .demo-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  object-position: top;
+}
+
+.code-pane {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+
+/* 无示例图的代码卡：单列占满（不走 40/60 双列） */
+.code-card:not(:has(.demo-pane)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+  .code-card {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+  }
+  .demo-pane {
+    grid-column: 1;
+    grid-row: auto;
+    position: static;
+  }
+  .code-pane {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
 /* 日间模式：代码区使用深色背景，确保高对比度 */
+/* 日间模式：代码区白底深字（用户要求——随主题切换） */
 [data-theme="light"] .code-card {
-  background: #1e2330;
-  border-color: #2a3340;
+  background: #ffffff;
+  border-color: var(--border-default);
 }
 
 [data-theme="light"] .code-card-header {
-  background: #161a23;
-  border-bottom-color: #2a3340;
-  color: #9ba8b8;
+  background: var(--bg-elev-2);
+  border-bottom-color: var(--border-default);
+  color: var(--fg-muted);
 }
 
 [data-theme="light"] .code-card .code-file {
-  color: #c9d1d9;
+  color: var(--fg-secondary);
 }
 
 [data-theme="light"] .code-card .copy-btn {
-  color: #9ba8b8;
-  background: #2a3340;
-  border-color: #3a4555;
+  color: var(--fg-secondary);
+  background: var(--bg-elev-2);
+  border-color: var(--border-default);
 }
 
 [data-theme="light"] .code-card .copy-btn:hover {
   color: #d66a55;
   border-color: #d66a55;
+}
+
+[data-theme="light"] .code-card pre {
+  color: #24292e;
+}
+
+/* 日间语法高亮（GitHub light 风格——白底深字对比度） */
+[data-theme="light"] .code-card .c {
+  color: #6a737d;
+}
+[data-theme="light"] .code-card .k {
+  color: #cf222e;
+}
+[data-theme="light"] .code-card .s {
+  color: #0a3069;
+}
+[data-theme="light"] .code-card .n {
+  color: #0550ae;
+}
+[data-theme="light"] .code-card .g {
+  color: #8250df;
+}
+[data-theme="light"] .code-card .b {
+  color: #bc4c00;
+  font-weight: 600;
+}
+[data-theme="light"] .code-card .o {
+  color: #cf222e;
 }
 
 .code-card-header {

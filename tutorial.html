@@ -413,8 +413,10 @@ export PYTHONPATH="$PWD/python:$PYTHONPATH"</code></pre>
               <div class="code-card-header">
                 <span class="code-file">hello_rsplotlib.py</span>
                 <button class="copy-btn" data-copy>复制</button>
-              </div>
-              <pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/hello_rsplotlib.png" alt="hello_rsplotlib.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 <span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
 
 <span class="c"># 可选：配置中文显示字体</span>
@@ -439,6 +441,8 @@ ax.grid(<span class="k">True</span>)
 
 <span class="c"># 保存图表</span>
 fig.savefig(<span class="s">'my_first_chart.png'</span>, dpi=<span class="n">300</span>)</code></pre>
+</div>
+
             </div>
             <div class="note">
               <strong>关键点：</strong>参数
@@ -610,13 +614,17 @@ plt.savefig(<span class="s">'ml.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">multi_lines.py</span>
-              </div>
-              <pre><code>fig, ax = plt.subplots()
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/multi_lines.png" alt="multi_lines.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code>fig, ax = plt.subplots()
 x = list(range(<span class="n">10</span>))
 ax.plot(x, [i <span class="k">for</span> i <span class="k">in</span> x], label=<span class="s">'线性'</span>, color=<span class="s">'steelblue'</span>, lw=<span class="n">2</span>)
 ax.plot(x, [i**<span class="n">2</span> <span class="k">for</span> i <span class="k">in</span> x], label=<span class="s">'平方'</span>, color=<span class="s">'darkorange'</span>, lw=<span class="n">2</span>, ls=<span class="s">'--'</span>)
 ax.legend()
 fig.savefig(<span class="s">'lines.png'</span>)</code></pre>
+</div>
+
             </div>
           </section>
 
@@ -638,8 +646,10 @@ fig.savefig(<span class="s">'lines.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">scatter_multi.py</span>
-              </div>
-              <pre><code><span class="k">import</span> random
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/scatter_multi.png" alt="scatter_multi.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> random
 <span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 
 random.seed(<span class="n">42</span>)
@@ -655,6 +665,8 @@ fig, ax = plt.subplots()
 ax.scatter(x, y, c=colors, s=sizes, alpha=<span class="n">0.7</span>, marker=<span class="s">'o'</span>)
 ax.set_title(<span class="s">'每点独立颜色和大小（Rust 层批量渲染）'</span>)
 fig.savefig(<span class="s">'scatter_multi.png'</span>)</code></pre>
+</div>
+
             </div>
             <h4>支持的标记形状</h4>
             <div class="marker-grid">
@@ -898,8 +910,10 @@ ax.vlines([<span class="n">2</span>, <span class="n">4</span>, <span class="n">6
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">annotations.py</span>
-              </div>
-              <pre><code>fig, ax = plt.subplots()
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/annotations.png" alt="annotations.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code>fig, ax = plt.subplots()
 x = list(range(-<span class="n">10</span>, <span class="n">11</span>))
 ax.plot(x, [xi**<span class="n">3</span> - <span class="n">3</span>*xi <span class="k">for</span> xi <span class="k">in</span> x], <span class="s">'b-'</span>, lw=<span class="n">2</span>)
 
@@ -911,6 +925,8 @@ ax.annotate(<span class="s">'局部极大值'</span>, xy=(-<span class="n">1</sp
 ax.annotate(<span class="s">'原点'</span>, xy=(<span class="n">0</span>, <span class="n">0</span>), xytext=(<span class="n">5</span>, <span class="n">200</span>),
             fontsize=<span class="n">11</span>, color=<span class="s">'darkgreen'</span>)
 fig.savefig(<span class="s">'annotations.png'</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>提示：</strong><code>xy</code> 是被标注点的坐标，<code
@@ -935,8 +951,10 @@ fig.savefig(<span class="s">'annotations.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">mathtext_demo.py</span>
-              </div>
-              <pre><code>fig, ax = plt.subplots()
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/mathtext_demo.png" alt="mathtext_demo.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code>fig, ax = plt.subplots()
 x = list(range(<span class="n">0</span>, <span class="n">11</span>))
 ax.plot(x, [xi**<span class="n">2</span> <span class="k">for</span> xi <span class="k">in</span> x], <span class="s">'b-'</span>, lw=<span class="n">2</span>)
 
@@ -948,6 +966,8 @@ ax.set_ylabel(<span class="s">r'范数 $\sqrt{x^2 + y^2}$'</span>)
 <span class="c"># 文本标注中的希腊字母与上下标</span>
 ax.text(<span class="n">2</span>, <span class="n">80</span>, <span class="s">r'$\alpha_i + \beta^2$'</span>, fontsize=<span class="n">14</span>)
 fig.savefig(<span class="s">'mathtext.png'</span>)</code></pre>
+</div>
+
             </div>
             <div class="note">
               <strong>提示：</strong>公式字符串建议加
@@ -985,8 +1005,10 @@ fig.savefig(<span class="s">'mathtext.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">subplots_grid.py</span>
-              </div>
-              <pre><code><span class="k">import</span> random
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/subplots_grid.png" alt="subplots_grid.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> random
 random.seed(<span class="n">0</span>)
 
 <span class="c"># 创建 2x2 子图网格</span>
@@ -1015,6 +1037,8 @@ axes[<span class="n">3</span>].set_title(<span class="s">'4) 直方图'</span>)
 
 fig.tight_layout()  <span class="c"># 自动调整间距避免标签重叠</span>
 fig.savefig(<span class="s">'subplots_2x2.png'</span>, dpi=<span class="n">200</span>)</code></pre>
+</div>
+
             </div>
             <div class="note">
               <strong>注意：</strong>当 <code>subplots(1, 1)</code> 时返回单个
@@ -1039,8 +1063,10 @@ fig.savefig(<span class="s">'subplots_2x2.png'</span>, dpi=<span class="n">200</
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">irregular_layout.py</span>
-              </div>
-              <pre><code>fig = plt.figure(figsize=(<span class="n">10</span>, <span class="n">6</span>))
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/irregular_layout.png" alt="irregular_layout.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code>fig = plt.figure(figsize=(<span class="n">10</span>, <span class="n">6</span>))
 
 <span class="c"># 顶部跨两列的大图（占据第 1 行）</span>
 ax_top = fig.add_subplot(<span class="n">2</span>, <span class="n">2</span>, (<span class="n">1</span>, <span class="n">2</span>))
@@ -1060,6 +1086,8 @@ ax_br.set_title(<span class="s">'子图 B'</span>)
 
 fig.tight_layout()
 fig.savefig(<span class="s">'irregular.png'</span>, dpi=<span class="n">200</span>)</code></pre>
+</div>
+
             </div>
           </section>
 
@@ -1075,8 +1103,10 @@ fig.savefig(<span class="s">'irregular.png'</span>, dpi=<span class="n">200</spa
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">twinx_demo.py</span>
-              </div>
-              <pre><code>fig, ax1 = plt.subplots()
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_demo.png" alt="twinx_demo.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code>fig, ax1 = plt.subplots()
 
 <span class="c"># 主坐标轴（左 Y）：温度</span>
 ax1.plot([<span class="n">1</span>,<span class="n">2</span>,<span class="n">3</span>,<span class="n">4</span>,<span class="n">5</span>], [<span class="n">10</span>,<span class="n">15</span>,<span class="n">13</span>,<span class="n">17</span>,<span class="n">20</span>],
@@ -1098,6 +1128,8 @@ ax2.legend(loc=<span class="s">'upper right'</span>)
 ax1.set_title(<span class="s">'温湿度联合监测'</span>)
 fig.tight_layout()
 fig.savefig(<span class="s">'twinx.png'</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>提示：</strong
@@ -1165,8 +1197,10 @@ fig3, ax3 = plt.subplots(figsize=(<span class="n">8</span>, <span class="n">4</s
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">custom_ticks.py</span>
-              </div>
-              <pre><code>fig, ax = plt.subplots()
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/custom_ticks.png" alt="custom_ticks.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code>fig, ax = plt.subplots()
 x = list(range(<span class="n">0</span>, <span class="n">11</span>))
 y = [xi**<span class="n">2</span> <span class="k">for</span> xi <span class="k">in</span> x]
 ax.plot(x, y, <span class="s">'b-o'</span>, lw=<span class="n">2</span>)
@@ -1185,6 +1219,8 @@ ax.set_xticklabels([<span class="s">'零'</span>, <span class="s">'贰'</span>, 
 ax.set_yticks([<span class="n">0</span>, <span class="n">25</span>, <span class="n">50</span>, <span class="n">75</span>, <span class="n">100</span>])
 ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=<span class="n">0.5</span>)
 fig.savefig(<span class="s">'custom_ticks.png'</span>)</code></pre>
+</div>
+
             </div>
           </section>
 
@@ -1195,8 +1231,10 @@ fig.savefig(<span class="s">'custom_ticks.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">log_scales.py</span>
-              </div>
-              <pre><code>fig, axes = plt.subplots(<span class="n">1</span>, <span class="n">3</span>, figsize=(<span class="n">15</span>, <span class="n">4</span>))
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/log_scales.png" alt="log_scales.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code>fig, axes = plt.subplots(<span class="n">1</span>, <span class="n">3</span>, figsize=(<span class="n">15</span>, <span class="n">4</span>))
 x = list(range(<span class="n">1</span>, <span class="n">100</span>))
 y = [xi**<span class="n">2.5</span> <span class="k">for</span> xi <span class="k">in</span> x]
 
@@ -1220,6 +1258,8 @@ axes[<span class="n">2</span>].grid(<span class="k">True</span>, ls=<span class=
 
 fig.tight_layout()
 fig.savefig(<span class="s">'log_scales.png'</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>使用场景：</strong
@@ -1480,8 +1520,10 @@ fig.savefig(<span class="s">'vector.svg'</span>)                 <span class="c"
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">batch_save.py</span>
-              </div>
-              <pre><code><span class="k">import</span> os
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/batch_save.png" alt="batch_save.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> os
 <span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 
 os.makedirs(<span class="s">'output'</span>, exist_ok=<span class="k">True</span>)
@@ -1509,6 +1551,8 @@ fig.savefig(<span class="s">'output/styles.png'</span>, dpi=<span class="n">200<
 
 <span class="c"># 方式三：保存为 SVG 便于后期编辑</span>
 fig.savefig(<span class="s">'output/chart.svg'</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>性能建议：</strong>批量保存时尽量复用 Figure
@@ -1652,8 +1696,10 @@ fig.savefig(<span class="s">'output/chart.svg'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">palette.py</span>
-              </div>
-              <pre><code><span class="c"># 推荐调色板：Material Design 风格</span>
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/palette.png" alt="palette.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="c"># 推荐调色板：Material Design 风格</span>
 PALETTE_MATERIAL = [
     <span class="s">'#FF6B6B'</span>, <span class="s">'#4ECDC4'</span>, <span class="s">'#45B7D1'</span>, <span class="s">'#FFA07A'</span>,
     <span class="s">'#98D8C8'</span>, <span class="s">'#FFD93D'</span>, <span class="s">'#6BCB77'</span>, <span class="s">'#C9A7EB'</span>
@@ -1676,6 +1722,8 @@ fig, ax = plt.subplots()
     ax.plot([i, i+<span class="n">1</span>], [i, i+<span class="n">1</span>], color=color, lw=<span class="n">3</span>, label=<span class="s">f'颜色 {i+1}'</span>)
 ax.legend(ncol=<span class="n">2</span>)
 fig.savefig(<span class="s">'palette.png'</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>配色原则：</strong
@@ -1732,8 +1780,10 @@ fig.savefig(<span class="s">'alpha.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">colormap.py</span>
-              </div>
-              <pre><code><span class="k">import</span> math
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/colormap.png" alt="colormap.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> math
 <span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 
 <span class="c"># 构造一个 2D 矩阵</span>
@@ -1743,6 +1793,8 @@ data = [[math.sin(i/<span class="n">5</span>) * math.cos(j/<span class="n">5</sp
 fig, ax = plt.subplots()
 ax.imshow(data, cmap=<span class="s">'viridis'</span>)     <span class="c"># 感知均匀，推荐默认</span>
 fig.savefig(<span class="s">'cmap.png'</span>)</code></pre>
+</div>
+
             </div>
             <table class="data-table">
               <thead>
@@ -1804,8 +1856,10 @@ fig.savefig(<span class="s">'cmap.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">imshow_demo.py</span>
-              </div>
-              <pre><code><span class="k">import</span> math
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/imshow_demo.png" alt="imshow_demo.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> math
 <span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 
 <span class="c"># 二维高斯</span>
@@ -1823,6 +1877,8 @@ ax.imshow(
 )
 ax.set_title(<span class="s">'二维高斯分布'</span>)
 fig.savefig(<span class="s">'imshow.png'</span>, dpi=<span class="n">150</span>)</code></pre>
+</div>
+
             </div>
             <div class="note">
               <strong>RGB 图像：</strong>传入形状为 <code>(H, W, 3/4)</code> 的
@@ -1876,8 +1932,10 @@ fig.savefig(<span class="s">'colorbar.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">norm.py</span>
-              </div>
-              <pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/norm.png" alt="norm.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 <span class="k">from</span> rsplotlib.colors <span class="k">import</span> LogNorm, Normalize
 
 <span class="c"># LogNorm 要求正值，构造一个跨数量级的矩阵（1 ~ 2400）</span>
@@ -1893,6 +1951,8 @@ plt.colorbar(label=<span class="s">'对数刻度'</span>)
 <span class="c"># 线性归一化：等价于直接给 vmin/vmax</span>
 <span class="c"># ax.imshow(data, cmap='magma', norm=Normalize(vmin=0, vmax=500))</span>
 fig.savefig(<span class="s">'lognorm.png'</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>注意：</strong
@@ -1910,7 +1970,8 @@ fig.savefig(<span class="s">'lognorm.png'</span>)</code></pre>
               <div class="code-card-header">
                 <span class="code-file">image_io.py</span>
               </div>
-              <pre><code><span class="k">import</span> math
+              <div class="code-pane">
+<pre><code><span class="k">import</span> math
 <span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 
 <span class="c"># 先用 imsave 生成一张示例图片（无坐标轴/边距，像素尺寸=数组尺寸）</span>
@@ -1927,6 +1988,8 @@ fig.savefig(<span class="s">'shown.png'</span>)
 
 <span class="c"># 也可另存为其他格式：格式由 format 或扩展名决定，支持 PNG / JPEG</span>
 plt.imsave(<span class="s">'out.jpg'</span>, data, cmap=<span class="s">'gray'</span>, format=<span class="s">'jpeg'</span>, dpi=<span class="n">150</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>提示：</strong><code>imsave</code> 输出图片的像素尺寸等于
@@ -2149,8 +2212,10 @@ plt.imsave(<span class="s">'out.jpg'</span>, data, cmap=<span class="s">'gray'</
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">sales_report.py</span>
-              </div>
-              <pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/sales_report.png" alt="sales_report.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 <span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
 <span class="k">import</span> random
 
@@ -2199,6 +2264,8 @@ axes[<span class="n">3</span>].set_ylabel(<span class="s">'总销量'</span>)
 fig.tight_layout()
 fig.savefig(<span class="s">'sales_report.png'</span>, dpi=<span class="n">200</span>)
 print(<span class="s">'报告已生成'</span>)</code></pre>
+</div>
+
             </div>
           </section>
 
@@ -2268,8 +2335,10 @@ fig.savefig(<span class="s">'feature_importance.png'</span>)</code></pre>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">finance.py</span>
-              </div>
-              <pre><code><span class="k">import</span> math
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/finance.png" alt="finance.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> math
 <span class="k">import</span> random
 random.seed(<span class="n">0</span>)
 
@@ -2299,6 +2368,8 @@ ax.legend(loc=<span class="s">'upper left'</span>)
 ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=<span class="n">0.5</span>)
 fig.tight_layout()
 fig.savefig(<span class="s">'stock.png'</span>, dpi=<span class="n">200</span>)</code></pre>
+</div>
+
             </div>
           </section>
 
@@ -2312,8 +2383,10 @@ fig.savefig(<span class="s">'stock.png'</span>, dpi=<span class="n">200</span>)<
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">science_template.py</span>
-              </div>
-              <pre><code><span class="k">import</span> math
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/science_template.png" alt="science_template.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> math
 <span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
 <span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
 
@@ -2341,6 +2414,8 @@ ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=<span cl
 
 fig.tight_layout()
 fig.savefig(<span class="s">'science.png'</span>, dpi=<span class="n">300</span>)</code></pre>
+</div>
+
             </div>
             <div class="tip">
               <strong>论文插图要点：</strong>3.5 英寸（单栏）或 7
@@ -2360,8 +2435,10 @@ fig.savefig(<span class="s">'science.png'</span>, dpi=<span class="n">300</span>
             <div class="code-card">
               <div class="code-card-header">
                 <span class="code-file">dashboard.py</span>
-              </div>
-              <pre><code><span class="k">import</span> random
+              </div><div class="demo-pane"><img class="demo-img" src="tutorial_images/dashboard.png" alt="dashboard.py 运行效果" loading="lazy" /></div>
+
+              <div class="code-pane">
+<pre><code><span class="k">import</span> random
 random.seed(<span class="n">0</span>)
 
 <span class="c"># 模拟近 30 天的价格随机游走</span>
@@ -2396,6 +2473,8 @@ ax_dist.set_title(<span class="s">'价格分布'</span>)
 
 fig.tight_layout()
 fig.savefig(<span class="s">'dashboard.png'</span>, dpi=<span class="n">200</span>)</code></pre>
+</div>
+
             </div>
           </section>
         </article>
