@@ -401,6 +401,13 @@ class Axes:
         """
         ...
 
+    def clabel(self, cs, fontsize = None, **kwargs) -> typing.Any:
+        """
+        mpl Axes.clabel：在等值线上标注 level 值（简化——每级取一条
+        线段中点）。返回标注文本句柄列表（Line2D/Text 模型外——None 记录）。
+        """
+        ...
+
     def clear(self, ) -> typing.Any:
         """
         mpl Axes.clear（_base.py:1483）：clear/cla 互为别名（mpl 按
@@ -428,8 +435,9 @@ class Axes:
             levels: None（自动 7 级均分）或显式 level 列表
             cmap: 色图名（按 level 线性采样）
         
-        子集：返回 None（mpl 返回 ContourSet）；clabel 未接线；
-        等值线不参与 bounds autoscale（建议先画底图或手动 set_xlim）。
+        子集：返回轻量 _ContourSet（mpl 返回 QuadContourSet——含 levels/
+        线段数据源，供 clabel 使用）；clabel 为简化标注（每级取一条线段
+        中点）；等值线不参与 bounds autoscale（建议先画底图或手动 set_xlim）。
         """
         ...
 
@@ -677,7 +685,16 @@ class Axes:
             cmap: 色图名（计数线性采样，viridis 默认）
         
         子集：返回 None（mpl 返回 PolyCollection）；mincnt/extents/
-        edgecolors 未接线。
+        edgecolors 未接线。分箱归属计算在 Rust 端 hexbin_bins 完成
+        （性能——纯 Python 循环 62ms → <5ms，PERF_AUDIT P1）。
+        """
+        ...
+
+    def hexbin_bins(self, x, y, xmin, xmax, ymin, ymax, gridsize = 20) -> typing.Any:
+        """
+        hexbin 分箱入口（性能——分箱归属计算全部 Rust 内完成，Python 层仅
+        cmap 映色与批量渲染）：返回非空六边形的 (中心 x, 中心 y, 计数) 列表。
+        错列网格最近中心 = 六边形归属（与 mpl hexbin 分箱语义一致）。
         """
         ...
 

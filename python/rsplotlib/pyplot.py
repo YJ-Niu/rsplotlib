@@ -4850,7 +4850,8 @@ def _patch_axes():
             cmap: 色图名（计数线性采样，viridis 默认）
 
         子集：返回 None（mpl 返回 PolyCollection）；mincnt/extents/
-        edgecolors 未接线。
+        edgecolors 未接线。分箱归属计算在 Rust 端 hexbin_bins 完成
+        （性能——纯 Python 循环 62ms → <5ms，PERF_AUDIT P1）。
         """
         xs = _to_list(x)
         ys = _to_list(y)
@@ -4858,29 +4859,14 @@ def _patch_axes():
             raise ValueError("hexbin: x and y must be equal non-empty length")
         xmin, xmax = min(xs), max(xs)
         ymin, ymax = min(ys), max(ys)
-        pad = 1e-9
-        dx = ((xmax - xmin) or 1.0) / gridsize + pad
-        dy = dx * math.sqrt(3)
-        counts = {}
-        for px, py in zip(xs, ys):
-            fx = (px - xmin) / dx
-            fy = (py - ymin) / dy
-            # 错列方格最近中心 = 六边形归属（归一化坐标）
-            i0, j0 = round(fx), round(fy)
-            d0 = (fx - i0) ** 2 + (fy - j0) ** 2
-            i1 = round(fx - 0.5) + 0.5
-            j1 = round(fy - 0.5) + 0.5
-            d1 = (fx - i1) ** 2 + (fy - j1) ** 2
-            key = (i0, j0) if d0 <= d1 else (i1, j1)
-            counts[key] = counts.get(key, 0) + 1
+        bins = self.hexbin_bins(xs, ys, xmin, xmax, ymin, ymax, gridsize)
         cm = get_cmap(cmap) if cmap else get_cmap("viridis")
-        cmax = max(counts.values()) or 1
+        cmax = max((c for _, _, c in bins), default=1) or 1
+        dx = ((xmax - xmin) or 1.0) / gridsize
         R = dx / math.sqrt(3)
         polys = []
         faces = []
-        for (ci, cj), cnt in counts.items():
-            cx = xmin + ci * dx
-            cy = ymin + cj * dy
+        for cx, cy, cnt in bins:
             pts = []
             for k in range(6):
                 ang = math.pi / 6 + k * math.pi / 3  # pointy-top

@@ -1623,7 +1623,16 @@ where
     let tx = |v: f64| xscale.forward(v);
     let ty = |v: f64| yscale.forward(v);
 
+    // 相邻 fill-only Patch 的填充聚合缓冲：一次 draw_series 绘制全部
+    // （hexbin/quiver 场景——消除逐多边形的 draw_series per-call 开销）。
+    // flush 时机：非 Patch 元素前（保持 z 序）；带 edge 的 Patch 走原路径。
+    let mut pending: Vec<Polygon<(f64, f64)>> = Vec::new();
     for el in elements {
+        if !pending.is_empty() && !matches!(el, PlotElement::Patch { .. }) {
+            chart
+                .draw_series(pending.drain(..))
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw patches: {}", e)))?;
+        }
         if matches!(el, PlotElement::Text { .. }) {
             continue;
         }
@@ -2651,9 +2660,15 @@ where
                 if pts.len() < 2 {
                     continue;
                 }
-                // 填充：plotters Polygon（与 pie 扇区填充同原语）；alpha 混合
+                // 填充：plotters Polygon（与 pie 扇区填充同原语）；alpha 混合。
+                // fill-only（无 edge）时聚合到批量缓冲，一次 draw_series 绘制；
+                // 带 edge 时先 flush 缓冲再走原路径（保持填充/描边的绘制顺序）。
                 if let Some(f) = face {
                     let rgb = to_plotters_color(*f);
+                    if edge.is_none() {
+                        pending.push(Polygon::new(pts.clone(), rgb.mix(*alpha).filled()));
+                        continue;
+                    }
                     chart
                         .draw_series(std::iter::once(Polygon::new(
                             pts.clone(),
@@ -3896,6 +3911,12 @@ where
                 )?;
             }
         }
+    }
+    // 循环结束：flush 尾部聚合的 fill-only Patch
+    if !pending.is_empty() {
+        chart
+            .draw_series(pending.drain(..))
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw patches: {}", e)))?;
     }
     Ok(())
 }

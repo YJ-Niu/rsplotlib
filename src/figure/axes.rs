@@ -4701,6 +4701,53 @@ impl Axes {
         }
     }
 
+    /// hexbin 分箱入口（性能——分箱归属计算全部 Rust 内完成，Python 层仅
+    /// cmap 映色与批量渲染）：返回非空六边形的 (中心 x, 中心 y, 计数) 列表。
+    /// 错列网格最近中心 = 六边形归属（与 mpl hexbin 分箱语义一致）。
+    #[pyo3(signature = (x, y, xmin, xmax, ymin, ymax, gridsize=20))]
+    pub fn hexbin_bins(
+        &mut self,
+        x: Vec<f64>,
+        y: Vec<f64>,
+        xmin: f64,
+        xmax: f64,
+        ymin: f64,
+        ymax: f64,
+        gridsize: usize,
+    ) -> PyResult<Vec<(f64, f64, f64)>> {
+        if x.len() != y.len() || x.is_empty() {
+            return Err(PyValueError::new_err(
+                "hexbin: x and y must be equal non-empty length",
+            ));
+        }
+        let _ = ymax; // 分箱仅用 ymin/dy（六边形高由 dx·√3 决定）——保留参数对称
+        let gs = gridsize.max(1) as f64;
+        let dx = ((xmax - xmin).max(1e-12) / gs) + 1e-9;
+        let dy = dx * 3.0f64.sqrt();
+        let mut counts: std::collections::HashMap<(i64, i64), u64> =
+            std::collections::HashMap::new();
+        for (px, py) in x.iter().zip(y.iter()) {
+            let fx = (px - xmin) / dx;
+            let fy = (py - ymin) / dy;
+            let i0 = fx.round();
+            let j0 = fy.round();
+            let d0 = (fx - i0) * (fx - i0) + (fy - j0) * (fy - j0);
+            let i1 = (fx - 0.5).round() + 0.5;
+            let j1 = (fy - 0.5).round() + 0.5;
+            let d1 = (fx - i1) * (fx - i1) + (fy - j1) * (fy - j1);
+            let key = if d0 <= d1 {
+                (i0 as i64, j0 as i64)
+            } else {
+                (i1 as i64, j1 as i64)
+            };
+            *counts.entry(key).or_insert(0) += 1;
+        }
+        Ok(counts
+            .into_iter()
+            .map(|((ci, cj), cnt)| (xmin + ci as f64 * dx, ymin + cj as f64 * dy, cnt as f64))
+            .collect())
+    }
+
     /// mpl Axes.streamplot 的 Rust 积分入口：RK2 双向积分 + 单元占用掩码
     /// （密度控制）+ 线段经 add_line_collection 批量 push——积分与掩码全部
     /// 在 Rust 内完成（消除原纯 Python 积分的性能子集），单次跨边界调用。
