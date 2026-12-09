@@ -1442,6 +1442,59 @@ class Axes:
         """
         ...
 
+class Axes3D:
+
+    def __init__(self, *args, **kwargs) -> typing.Any:
+        """
+        Initialize self.  See help(type(self)) for accurate signature.
+        """
+        ...
+
+    def plot3d(self, x, y, z, color = None, linewidth = None) -> typing.Any:
+        """
+        mpl Axes3D.plot（plot3D）：3D 折线。
+        """
+        ...
+
+    def plot_surface(self, x, y, z, cmap = None) -> typing.Any:
+        """
+        mpl Axes3D.plot_surface：规则网格曲面（渲染为网格线框——wireframe 子集）。
+        """
+        ...
+
+    def scatter3d(self, x, y, z, color = None, sizes = None) -> typing.Any:
+        """
+        mpl Axes3D.scatter（scatter3D）：3D 散点。
+        """
+        ...
+
+    def set_title(self, t) -> None:
+        ...
+
+    def set_xlabel(self, t) -> None:
+        ...
+
+    def set_xlim(self, lo, hi) -> None:
+        ...
+
+    def set_ylabel(self, t) -> None:
+        ...
+
+    def set_ylim(self, lo, hi) -> None:
+        ...
+
+    def set_zlabel(self, t) -> typing.Any:
+        ...
+
+    def set_zlim(self, lo, hi) -> typing.Any:
+        ...
+
+    def view_init(self, elev, azim) -> typing.Any:
+        """
+        mpl Axes3D.view_init(elev, azim)：设置视角。
+        """
+        ...
+
 class Axis:
 
     def __init__(self, *args, **kwargs) -> typing.Any:
@@ -1915,6 +1968,14 @@ class Figure:
         ...
 
     def add_subplot(self, *args, **kwargs) -> Axes:
+        ...
+
+    def add_subplot_3d(self, ) -> typing.Any:
+        """
+        添加子图
+        创建 3D 子图（projection='3d' 路由）。
+        子集：3D 轴占满整个 figure 区域（多 3D 子图布局未接线——记录）。
+        """
         ...
 
     def axes(self, ) -> typing.Any:

@@ -797,12 +797,15 @@ fn layout_sqrt(index: Option<&Node>, body: &Node, size: f64, family: &str) -> La
     let b = layout(body, size, family);
     let vth = (0.05 * size).max(1.0);
     let body_h = b.up + b.down;
-    // 根号字形放大以贴近内容高度。
-    let rad_size = body_h.max(size);
-    let rad_w = text_width("√", family, rad_size);
-    // 盖线与内容的间距随根号字形大小缩放：√ 越大其顶端越高，盖线也应相应上移，
-    // 才能与放大的根号符号顶端衔接（用 size 会使大根号的盖线偏低、贴住内容）。
-    let gap = SQRT_GAP * rad_size * 0.43;
+    // √ 字形实测比例（像素校准 @fontsize=100：高 0.77、宽 0.52——见
+    // gen_tutorial_images 同款像素扫描法）。
+    const GLYPH_H: f64 = 0.77;
+    const GLYPH_W: f64 = 0.52;
+    // 根号字号放大至字形恰好覆盖被开方内容高度（覆盖不足 → rad_size 偏小）。
+    let rad_size = (body_h / GLYPH_H).max(size);
+    let rad_w = GLYPH_W * rad_size;
+    // 盖线与内容顶的小间距（以主字号计，不再随 rad_size 放大——避免悬空）。
+    let gap = SQRT_GAP * size;
 
     // n 次根：先布局指数，为其在根号左侧预留宽度（指数与根号斜线部分重叠，
     // 因此只预留其大部分宽度，而非全宽）。
@@ -818,11 +821,14 @@ fn layout_sqrt(index: Option<&Node>, body: &Node, size: f64, family: &str) -> La
 
     let mut runs = Vec::new();
     let mut rules = Vec::new();
-    // 根号符号与被开方内容整体右移 left_pad（为左上方指数腾出空间）。
+    // √ 与内容垂直居中：Pos(Left, Center) 下 √ 顶端 = 中心 - 0.385×rad_size
+    // = 内容顶（-b.up）——盖线直接贴住 √ 字形顶端（不再悬空）。
+    let content_cy = (b.down - b.up) / 2.0;
+    let sqrt_top = content_cy - GLYPH_H * rad_size / 2.0;
     runs.push(Run {
         text: "√".to_string(),
         dx: left_pad,
-        dy: 0.0,
+        dy: content_cy,
         size: rad_size,
     });
     let bx = left_pad + rad_w;
@@ -842,14 +848,16 @@ fn layout_sqrt(index: Option<&Node>, body: &Node, size: f64, family: &str) -> La
             thick: r.thick,
         });
     }
-    let vin_y = -(b.up + gap);
+    // 盖线：从 √ 顶部右尖起、上移两个线厚（√ 顶完全压在盖线下），
+    // 左端内收至字形顶部区域内，整体右移 1 像素当量（用户微调）。
+    let px = 0.01 * size;
     rules.push(Rule {
-        x0: bx * 1.08,
-        x1: bx + b.width * 1.08,
-        y: vin_y,
+        x0: left_pad + rad_w * 0.6 + px,
+        x1: bx + b.width + vth + px,
+        y: sqrt_top - vth * 2.0,
         thick: vth,
     });
-    let mut up = b.up + gap + vth;
+    let mut up = b.up + vth;
     let down = b.down.max(rad_size * LEAF_DOWN);
 
     // 指数放在根号左上方。
