@@ -34,13 +34,13 @@
 
 | 方法 | 说明 |
 |---|---|
-| `contour`（线式等高线） | 需 marching squares 算法；`contourf` 已有 imshow 近似 |
-| `quiver / quiverkey` | 箭头场：需新 PlotElement + 渲染 |
-| `hexbin` | 六边形 bin：算法 + 渲染 |
-| `streamplot` | 流线积分 + 渲染 |
+| `contour`（线式等高线） | **已做**：marching squares 纯 Python（pyplot 补丁层）+ add_line_collection 通道；返回轻量 `_ContourSet`（levels + 每级线段） |
+| `quiver / quiverkey` | **均已完成**：五边形箭头多边形 + 参考箭（quiverkey：axes 分数坐标 + 标签文本，scale 需与 quiver 一致——子集记录） |
+| `hexbin` | **已做**：错列网格最近中心分箱（pyplot 补丁层）+ 六边形多边形 + cmap 计数映射；gridsize 默认 20（mpl 100，性能子集）、mincnt/extents 记录 |
+| `streamplot` | **已做并 Rust 化**：RK2 双向积分 + 单元占用掩码密度控制全部在 Rust 端 `streamplot_lines` 完成（2026-12-09——消除纯 Python 积分性能子集，30x30 密度 ~1.6 ms/次含保存）；start_points/linewidth 数组/积分方向子集记录 |
 | `barbs` | 风羽 |
 | `pcolor / pcolorfast` | 可由 pcolormesh 近似路由（第一批可加） |
-| `clabel` | 等高线标注（依赖线式 contour） |
+| `clabel` | **已做**（2026-12-09）：轻量 `_ContourSet` 数据源 + 每级取一条线段中点标注 level 文本（简化——不做线内嵌字）；返回 None（mpl 返回列表）记录 |
 | `arrow` | 可经 annotation 箭头通道路由（轻量） |
 | `figlegend` | Figure 级图例（draw_legend 复用评估中） |
 | `broken_barh` | 横向断续条形（broken_barh 可纯 Python 组合 Polygon） |
@@ -62,11 +62,11 @@
 
 | 方法 | 缺失参数（mpl 有） |
 |---|---|
-| `plot` | `drawstyle / zorder / dash_capstyle`（markevery 已支持） |
-| `scatter` | `cmap / norm / vmin / vmax`（pyplot 层有签名，Rust 层部分） |
-| `legend` | `handles+ncol` 已修；`draggable` 未接线 |
-| `annotate` | `xycoords='axes fraction'` 等坐标系子集 |
-| `hist` | `histtype='barstacked'` 等 |
+| `plot` | **drawstyle 已做**（steps-pre/mid/post 阶梯点展开——plt 与 OO 双路径，纯 Python）；`zorder`（无渲染顺序基础设施）与 `dash_capstyle` 记录不做 |
+| `scatter` | **c 数组 cmap 着色已做**（pyplot 补丁层）：数值 c 数组量化 16 档 cmap 颜色按色分组调用底层单色 scatter，`vmin/vmax` 归一化接线；真逐点 RGBA 数组记录（量化近似） |
+| `annotate` | **坐标系已确认无缺口**（2026-12-09 复核）：Rust 层支持 `data` / `axes fraction` / `xaxis_transform` / `yaxis_transform`（get_x/yaxis_transform 标记字符串接线）——此前记录过时 |
+| `legend` | `handles+ncol` 已修；`draggable` 为鼠标交互基础设施——**明确不做**（记录） |
+| `hist` | **已确认无缺口**（2026-12-09 复核）：Rust 层已实现全部四种 histtype（`bar/step/stepfilled` 轮廓路径、`barstacked` 堆叠映射），四形态实绘通过——此前记录过时 |
 | `imshow` | `extent / filternorm` 等 |
 
 ## 三、批次计划

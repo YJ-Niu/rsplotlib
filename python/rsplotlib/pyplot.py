@@ -491,6 +491,27 @@ def _apply_axes_label(ax, label):
             setter(label)
 
 
+def _expand_drawstyle(x, y, drawstyle):
+    """mpl drawstyle：steps-pre/mid/post 阶梯点展开（steps = steps-pre）。"""
+    if drawstyle == 'steps':
+        drawstyle = 'steps-pre'
+    xn = [x[0]]
+    yn = [y[0]]
+    for i in range(1, len(x)):
+        if drawstyle == 'steps-pre':
+            xn.append(x[i]); yn.append(y[i - 1])
+            xn.append(x[i]); yn.append(y[i])
+        elif drawstyle == 'steps-post':
+            xn.append(x[i - 1]); yn.append(y[i])
+            xn.append(x[i]); yn.append(y[i])
+        elif drawstyle == 'steps-mid':
+            x_mid = (x[i - 1] + x[i]) / 2
+            xn.extend([x_mid, x_mid])
+            yn.extend([y[i - 1], y[i]])
+            xn.append(x[i]); yn.append(y[i])
+    return xn, yn
+
+
 def _route_to_ax(ax_method_name, module_method, *args, **kwargs):
     """将调用路由到当前 axes（如果存在）或模块级函数
 
@@ -1174,6 +1195,11 @@ def plot(*args, **kwargs):
         # 将数组对象转换为 Python list，避免类型不一致问题
         x = _to_list(x)
         y = _to_list(y)
+        # drawstyle：steps-pre/mid/post 阶梯点展开（mpl 语义——
+        # Rust plot 无 drawstyle，此处把折线点序列展开为阶梯形状）
+        drawstyle = call_kwargs.pop('drawstyle', None)
+        if drawstyle and len(x) == len(y) and len(x) > 1:
+            x, y = _expand_drawstyle(x, y, drawstyle)
         result = _route_to_ax('plot', _call, x, y, **call_kwargs)
         if x_tick_labels is not None:
             xticks(list(range(len(x_tick_labels))), x_tick_labels)
@@ -3509,6 +3535,33 @@ def setp(obj, *args, **kwargs):
     return None
 
 
+def getp(obj, prop=None):
+    """查询 artist 属性值（mpl getp，与 setp 配对）。
+
+    用法:
+        lines = plt.plot(x, y)
+        plt.getp(lines[0], "color")   # 返回属性值
+        plt.getp(lines[0])            # 无 prop：打印全部可查属性及当前值
+
+    Args:
+        obj: artist 对象；prop: 属性名（缺省列出全部）
+    """
+    if prop is None:
+        getters = sorted(m for m in dir(obj) if m.startswith("get_")
+                         and callable(getattr(obj, m)))
+        for m in getters:
+            name = m[4:]
+            try:
+                print(f"\t{name:20} = {getattr(obj, m)()}")
+            except Exception:
+                pass
+        return None
+    getter = getattr(obj, "get_" + prop, None)
+    if getter is None:
+        raise AttributeError(f"{type(obj).__name__} has no property '{prop}'")
+    return getter()
+
+
 def spy(Z, precision=0, marker=None, markersize=None, aspect="equal",
         origin="upper", **kwargs):
     """绘制矩阵的稀疏模式（非零元可视化，mpl spy）。
@@ -3578,6 +3631,92 @@ def figlegend(handles=None, labels=None, loc=None, fontsize=None, title=None, **
     kwargs.pop('fontdict', None)  # mpl 签名占位（接受不生效——子集记录）
     return gcf().legend(handles=handles, labels=labels, loc=loc,
                         fontsize=fontsize, title=title)
+
+
+def contour(X, Y, Z, levels=None, cmap=None, **kwargs):
+    """绘制线式等高线（marching squares 实现，mpl contour）。
+
+    用法:
+        plt.contour(X, Y, Z)                          # 自动 7 级
+        plt.contour(X, Y, Z, levels=[0, 1, 2], cmap="viridis")
+
+    Args:
+        X/Y: 1D 坐标（或 meshgrid 2D）；Z: 二维值网格
+        levels: None（自动均分）或显式 level 列表
+        cmap: 色图名（按 level 线性采样）
+    """
+    return gca().contour(X, Y, Z, levels=levels, cmap=cmap, **kwargs)
+
+
+def quiver(x, y, u, v, scale=None, color=None, **kwargs):
+    """绘制向量场箭头（mpl quiver，箭体为五边形多边形）。
+
+    用法:
+        plt.quiver(X, Y, U, V)                        # 自动缩放
+        plt.quiver(X, Y, U, V, scale=1.0, color="tab:blue")
+
+    Args:
+        x/y: 箭尾位置；u/v: 向量分量
+        scale: None = 自动（最大箭长 ≈ 3 倍网格间距）
+        color: 单色或逐箭颜色列表
+    """
+    return gca().quiver(x, y, u, v, scale=scale, color=color, **kwargs)
+
+
+def hexbin(x, y, gridsize=20, cmap=None, **kwargs):
+    """绘制二维直方六边形分箱热图（mpl hexbin）。
+
+    用法:
+        plt.hexbin(x, y, gridsize=20, cmap="viridis")
+
+    Args:
+        x/y: 等长数据点坐标
+        gridsize: x 方向六边形列数（默认 20——mpl 100，性能子集记录）
+        cmap: 色图名（计数线性采样）
+    """
+    return gca().hexbin(x, y, gridsize=gridsize, cmap=cmap, **kwargs)
+
+
+def quiverkey(X, Y, U, label, scale=None, **kwargs):
+    """绘制参考箭 + 标签（mpl quiverkey，axes 分数坐标 0-1）。
+
+    用法:
+        plt.quiver(X, Y, U, V, scale=0.08)
+        plt.quiverkey(0.85, 0.9, 2.0, "2 m/s", scale=0.08)
+
+    Args:
+        X/Y: 参考箭尾位置（axes 分数坐标）；U: 参考长度（数据单位）
+        label: 标签文本；scale: 数据单位/箭长（与 quiver 调用一致）
+    """
+    return gca().quiverkey(X, Y, U, label, scale=scale, **kwargs)
+
+
+def streamplot(x, y, u, v, density=1.0, color=None, linewidth=None, **kwargs):
+    """绘制矢量场流线（RK2 积分 + 单元占用掩码，mpl streamplot）。
+
+    用法:
+        plt.streamplot(X, Y, U, V, density=1.0)
+
+    Args:
+        x/y: 1D 规则网格坐标；u/v: 网格上的速度分量（二维）
+        density: 种子密度（1.0 ≈ 30x30 掩码，mpl 语义）
+        color/linewidth: 流线颜色（None = 默认）与线宽
+    """
+    return gca().streamplot(x, y, u, v, density=density, color=color,
+                            linewidth=linewidth, **kwargs)
+
+
+def clabel(cs, fontsize=None, **kwargs):
+    """在等值线上标注 level 值（mpl clabel，简化——每级取一条线段中点）。
+
+    用法:
+        cs = plt.contour(X, Y, Z)
+        plt.clabel(cs, fontsize=9)
+
+    Args:
+        cs: plt.contour 返回的轻量 ContourSet；fontsize: 标注字号
+    """
+    return gca().clabel(cs, fontsize=fontsize, **kwargs)
 
 
 def matshow(X, fignum=None, **kwargs):
@@ -4151,6 +4290,10 @@ def _patch_axes():
             # 本补丁以 折线+scatter 方式处理）
             unsupported_args = {'markevery'}
             call_kwargs = {k: v for k, v in call_kwargs.items() if k not in unsupported_args}
+            # drawstyle：steps-pre/mid/post 阶梯点展开（mpl 语义）
+            drawstyle = call_kwargs.pop('drawstyle', None)
+            if drawstyle and len(x) == len(y) and len(x) > 1:
+                x, y = _expand_drawstyle(x, y, drawstyle)
             # 如果有 markevery，先去掉 marker 只画折线，然后用 scatter 单独绘制标记点
             if markevery is not None and call_kwargs.get('marker'):
                 # 保存 marker 相关参数
@@ -4235,6 +4378,36 @@ def _patch_axes():
             kwargs.pop('linewidth', None)
         edgecolor = _coerce_edgecolor(edgecolors if edgecolors is not None else edgecolor)
         linewidth = _coerce_linewidth(linewidths if linewidths is not None else linewidth)
+        # 数值 c 数组 + cmap：量化到 16 档 cmap 颜色，按色分组调底层单色 scatter
+        # （Rust scatter 仅支持单色字符串——逐点着色的量化近似；子集记录）
+        c_numeric = (isinstance(c, (list, tuple)) and len(c) > 0
+                     and all(isinstance(v, (int, float)) for v in c))
+        if c_numeric:
+            cmap_name = kwargs.pop('cmap', None) or 'viridis'
+            vmin = kwargs.pop('vmin', None)
+            vmax = kwargs.pop('vmax', None)
+            vals = [float(v) for v in c]
+            lo = vmin if vmin is not None else min(vals)
+            hi = vmax if vmax is not None else max(vals)
+            rng = (hi - lo) or 1.0
+            cm = get_cmap(cmap_name)
+            nq = 16
+            buckets = {}
+            for idx, val in enumerate(vals):
+                q = min(nq - 1, max(0, int((val - lo) / rng * nq)))
+                buckets.setdefault(q, []).append(idx)
+            first = True
+            for q, idxs in buckets.items():
+                r, g, b, _a = cm((q + 0.5) / nq)
+                hexc = "#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255))
+                _orig_scatter(self, [x[i] for i in idxs], [y[i] for i in idxs],
+                              s=s if isinstance(s, (int, float)) else None,
+                              c=hexc, marker=marker or "o",
+                              label=label if first else None, alpha=alpha,
+                              edgecolor=edgecolor, linewidths=linewidth)
+                first = False
+            from .collections import PathCollection
+            return PathCollection(None)
         use_multi, args, mappable = _normalize_scatter(
             x, y, s, c, marker, label=label, alpha=alpha,
             edgecolor=edgecolor, linewidth=linewidth, kwargs=kwargs)
@@ -4491,6 +4664,298 @@ def _patch_axes():
         return self.violinplot(*args, **kwargs)
 
     _rs.Axes.violin = _violin
+
+    def _ms_interp(p1, p2, v1, v2, level):
+        d = v2 - v1
+        t = 0.5 if abs(d) < 1e-12 else (level - v1) / d
+        t = max(0.0, min(1.0, t))
+        return (p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1]))
+
+    class _ContourSet:
+        """轻量 ContourSet（mpl QuadContourSet 子集——clabel 的数据源）。"""
+
+        def __init__(self, levels, level_segments, cmap):
+            self.levels = levels
+            self.level_segments = level_segments
+            self.cmap = cmap
+
+    def _contour_level_segments(xs, ys, zs, level):
+        """marching squares：返回该 level 的等值线段列表 [[(x1,y1),(x2,y2)], ...]。"""
+        segs = []
+        ny, nx = len(ys), len(xs)
+        cases = {
+            1: [(3, 0)], 2: [(0, 1)], 3: [(3, 1)], 4: [(1, 2)],
+            5: [(3, 2), (0, 1)], 6: [(0, 2)], 7: [(3, 2)],
+            8: [(3, 2)], 9: [(0, 2)], 10: [(3, 0), (1, 2)],
+            11: [(1, 2)], 12: [(3, 1)], 13: [(0, 1)], 14: [(3, 0)],
+        }
+        for j in range(ny - 1):
+            for i in range(nx - 1):
+                v00 = zs[j][i]
+                v10 = zs[j][i + 1]
+                v01 = zs[j + 1][i]
+                v11 = zs[j + 1][i + 1]
+                idx = ((1 if v00 > level else 0) | (2 if v10 > level else 0) |
+                       (4 if v11 > level else 0) | (8 if v01 > level else 0))
+                if idx in (0, 15):
+                    continue
+
+                def ep(e):
+                    if e == 0:
+                        return _ms_interp((xs[i], ys[j]), (xs[i + 1], ys[j]), v00, v10, level)
+                    if e == 1:
+                        return _ms_interp((xs[i + 1], ys[j]), (xs[i + 1], ys[j + 1]), v10, v11, level)
+                    if e == 2:
+                        return _ms_interp((xs[i], ys[j + 1]), (xs[i + 1], ys[j + 1]), v01, v11, level)
+                    return _ms_interp((xs[i], ys[j]), (xs[i], ys[j + 1]), v00, v01, level)
+
+                for e1, e2 in cases[idx]:
+                    segs.append([ep(e1), ep(e2)])
+        return segs
+
+    def _contour(self, X, Y, Z, levels=None, cmap=None, **kwargs):
+        """mpl Axes.contour：线式等高线（marching squares 纯 Python 实现）。
+
+        用法:
+            ax.contour(X, Y, Z)                  # 自动 7 级
+            ax.contour(X, Y, Z, levels=[0, 1, 2], cmap="viridis")
+
+        Args:
+            X/Y: 1D 坐标（或 meshgrid 2D，取首行/首列）；Z: 二维值网格
+            levels: None（自动 7 级均分）或显式 level 列表
+            cmap: 色图名（按 level 线性采样）
+
+        子集：返回轻量 _ContourSet（mpl 返回 QuadContourSet——含 levels/
+        线段数据源，供 clabel 使用）；clabel 为简化标注（每级取一条线段
+        中点）；等值线不参与 bounds autoscale（建议先画底图或手动 set_xlim）。
+        """
+        x1 = _to_list(X)
+        y1 = _to_list(Y)
+        xs = list(x1[0]) if x1 and isinstance(x1[0], (list, tuple)) else x1
+        ys = [row[0] for row in y1] if y1 and isinstance(y1[0], (list, tuple)) else y1
+        zs = [_to_list(row) for row in _to_list(Z)]
+        zmin = min(min(r) for r in zs)
+        zmax = max(max(r) for r in zs)
+        if levels is None:
+            n = 7
+            step = (zmax - zmin) / (n + 1) or 1.0
+            lvls = [zmin + step * (i + 1) for i in range(n)]
+        elif isinstance(levels, (int, float)):
+            lvls = [float(levels)]
+        else:
+            lvls = [float(v) for v in _to_list(levels)]
+        cm = get_cmap(cmap) if cmap else get_cmap("viridis")
+        nc = max(1, len(lvls) - 1)
+        lw = kwargs.pop("linewidths", 1.0)
+        level_segments = []
+        for i, lv in enumerate(lvls):
+            segs = _contour_level_segments(xs, ys, zs, lv)
+            level_segments.append(segs)
+            if not segs:
+                continue
+            r, g, b, _ = cm(i / nc)
+            hexc = "#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255))
+            self.add_line_collection(segs, colors=[hexc] * len(segs),
+                                     linewidths=[lw] * len(segs))
+        return _ContourSet(lvls, level_segments, cmap)
+
+    def _clabel(self, cs, fontsize=None, **kwargs):
+        """mpl Axes.clabel：在等值线上标注 level 值（简化——每级取一条
+        线段中点）。返回标注文本句柄列表（Line2D/Text 模型外——None 记录）。
+        """
+        import io
+        labels = []
+        for lv, segs in zip(cs.levels, cs.level_segments):
+            if not segs:
+                continue
+            s = segs[0]
+            mx = (s[0][0] + s[1][0]) / 2
+            my = (s[0][1] + s[1][1]) / 2
+            self.text(mx, my, "%g" % lv, fontsize=fontsize or 9,
+                      ha="center", va="center")
+            labels.append("%g" % lv)
+        return labels
+
+    _rs.Axes.clabel = _clabel
+
+    _rs.Axes.contour = _contour
+
+    def _quiver(self, x, y, u, v, scale=None, color=None, **kwargs):
+        """mpl Axes.quiver：向量场箭头（每支箭一个五边形闭合多边形）。
+
+        Args:
+            x/y: 箭尾位置；u/v: 向量分量
+            scale: None = 自动（最大箭长 ≈ 3 �网格间距）；标量 = 数据单位/箭长
+
+        子集：angles 固定 'xy'（数据坐标）；linewidths/alpha 透传；
+        返回 None（mpl 返回 Quiver）。
+        """
+        x = _to_list(x)
+        y = _to_list(y)
+        u = _to_list(u)
+        v = _to_list(v)
+        n = len(x)
+        if not (len(y) == len(u) == len(v) == n):
+            raise ValueError("quiver: x/y/u/v must be equal length")
+        mags = [math.hypot(ui, vi) for ui, vi in zip(u, v)]
+        maxmag = max(mags) or 1.0
+        if scale is None:
+            # 网格平均间距估计（排序去重相邻差）
+            ux = sorted(set(x))
+            dys = sorted(set(y))
+            spx = (ux[-1] - ux[0]) / max(1, len(ux) - 1) if len(ux) > 1 else 1.0
+            spy = (dys[-1] - dys[0]) / max(1, len(dys) - 1) if len(dys) > 1 else 1.0
+            spacing = max(spx, spy) or 1.0
+            scale = spacing * 3.0 / maxmag
+        facecolor = kwargs.pop("facecolor", None) or kwargs.pop("facecolors", None) or color
+        edgecolor = kwargs.pop("edgecolor", None)
+        lw = kwargs.pop("linewidth", kwargs.pop("linewidths", 0.0))
+        alpha = kwargs.pop("alpha", 1.0)
+        fc_list = (facecolor if hasattr(facecolor, "__iter__")
+                   and not isinstance(facecolor, str) else None)
+        polygons = []
+        poly_fc = []
+        for i, (xi, yi, ui, vi) in enumerate(zip(x, y, u, v)):
+            mag = math.hypot(ui, vi)
+            if mag < 1e-12:
+                continue
+            ang = math.atan2(vi, ui)
+            L = mag * scale
+            hl = min(L * 0.4, maxmag * scale * 0.5)  # 头长
+            w = max(L * 0.08, 1e-9)   # 主干半宽
+            hw = max(L * 0.16, 2e-9)  # 头半宽
+            # 局部坐标（指向 +x，尾部在原点）：tail 上/头基上/头尖/头基下/tail 下
+            local = [(0, w), (L - hl, hw), (L, 0), (L - hl, -hw), (0, -w)]
+            ca, sa = math.cos(ang), math.sin(ang)
+            polygons.append([(xi + px * ca - py * sa, yi + px * sa + py * ca)
+                             for px, py in local])
+            fc_list_i = fc_list[i % len(fc_list)] if fc_list else facecolor
+            poly_fc.append(fc_list_i if fc_list_i else "#000000")
+        if polygons:
+            self.add_patch_batch(polygons, closed=True,
+                                 facecolors=poly_fc, edge=None,
+                                 fill=True, linewidth=lw, alpha=alpha)
+        return None
+
+    _rs.Axes.quiver = _quiver
+
+    def _hexbin(self, x, y, gridsize=20, cmap=None, **kwargs):
+        """mpl Axes.hexbin：二维直方六边形分箱热图。
+
+        用法:
+            ax.hexbin(x, y, gridsize=20, cmap="viridis")
+
+        Args:
+            gridsize: x 方向六边形列数（默认 20——mpl 100，性能子集记录）
+            cmap: 色图名（计数线性采样，viridis 默认）
+
+        子集：返回 None（mpl 返回 PolyCollection）；mincnt/extents/
+        edgecolors 未接线。
+        """
+        xs = _to_list(x)
+        ys = _to_list(y)
+        if len(xs) != len(ys) or not xs:
+            raise ValueError("hexbin: x and y must be equal non-empty length")
+        xmin, xmax = min(xs), max(xs)
+        ymin, ymax = min(ys), max(ys)
+        pad = 1e-9
+        dx = ((xmax - xmin) or 1.0) / gridsize + pad
+        dy = dx * math.sqrt(3)
+        counts = {}
+        for px, py in zip(xs, ys):
+            fx = (px - xmin) / dx
+            fy = (py - ymin) / dy
+            # 错列方格最近中心 = 六边形归属（归一化坐标）
+            i0, j0 = round(fx), round(fy)
+            d0 = (fx - i0) ** 2 + (fy - j0) ** 2
+            i1 = round(fx - 0.5) + 0.5
+            j1 = round(fy - 0.5) + 0.5
+            d1 = (fx - i1) ** 2 + (fy - j1) ** 2
+            key = (i0, j0) if d0 <= d1 else (i1, j1)
+            counts[key] = counts.get(key, 0) + 1
+        cm = get_cmap(cmap) if cmap else get_cmap("viridis")
+        cmax = max(counts.values()) or 1
+        R = dx / math.sqrt(3)
+        polys = []
+        faces = []
+        for (ci, cj), cnt in counts.items():
+            cx = xmin + ci * dx
+            cy = ymin + cj * dy
+            pts = []
+            for k in range(6):
+                ang = math.pi / 6 + k * math.pi / 3  # pointy-top
+                pts.append((cx + R * math.cos(ang), cy + R * math.sin(ang)))
+            r, g, b, _ = cm(cnt / cmax)
+            polys.append(pts)
+            faces.append("#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255)))
+        if polys:
+            self.add_patch_batch(polys, closed=True, facecolors=faces,
+                                 edge=None, fill=True, linewidth=0.0, alpha=1.0)
+        return None
+
+    _rs.Axes.hexbin = _hexbin
+
+    def _quiverkey(self, X, Y, U, label, scale=None, **kwargs):
+        """mpl Axes.quiverkey：参考箭 + 标签（axes 分数坐标 0-1）。
+
+        用法:
+            q = ax.quiver(X, Y, U, V, scale=0.08)
+            ax.quiverkey(0.85, 0.9, 2.0, "2 m/s", scale=0.08)
+
+        Args:
+            X/Y: 参考箭尾位置（axes 分数坐标）；U: 参考长度（数据单位）
+            scale: 数据单位/箭长（需与 quiver 调用一致——缺省 1.0）
+
+        子集：Q 参数忽略（无 Quiver 句柄模型）；参考箭固定水平；
+        返回 None。
+        """
+        xlim = self.get_xlim()
+        ylim = self.get_ylim()
+        px = xlim[0] + X * (xlim[1] - xlim[0])
+        py = ylim[0] + Y * (ylim[1] - ylim[0])
+        sc = scale if scale is not None else 1.0
+        L = U * sc
+        if L > 0:
+            hl = min(L * 0.4, L)
+            w = max(L * 0.08, 1e-9)
+            hw = max(L * 0.16, 2e-9)
+            local = [(0, w), (L - hl, hw), (L, 0), (L - hl, -hw), (0, -w)]
+            pts = [(px + lx, py + ly) for lx, ly in local]
+            color = kwargs.pop("color", None) or kwargs.pop("labelcolor", None)
+            self.add_patch_data(pts, closed=True, face=color, edge=None,
+                                fill=True, linewidth=0.0, alpha=1.0)
+        self.text(px + L * 1.3, py, label, ha="left", va="center")
+        return None
+
+    _rs.Axes.quiverkey = _quiverkey
+
+    def _streamplot(self, x, y, u, v, density=1.0, color=None,
+                    linewidth=None, **kwargs):
+        """mpl Axes.streamplot：矢量场流线（RK2 积分 + 单元占用掩码）。
+
+        用法:
+            ax.streamplot(X, Y, U, V, density=1.0)
+
+        Args:
+            x/y: 1D 规则网格坐标；u/v: 网格上的速度分量（二维）
+            density: 种子密度（1.0 ≈ 30x30 掩码，mpl 语义）
+
+        子集：返回 None（mpl 返回 StreamplotSet）；start_points/&
+        integration_direction/linewidth 数组未接线；integrator 为 RK2
+        （Rust 端 streamplot_lines——积分与掩码全部 Rust 内完成）。
+        """
+        xs = _to_list(x)
+        ys = _to_list(y)
+        uu = [_to_list(r) for r in _to_list(u)]
+        vv = [_to_list(r) for r in _to_list(v)]
+        ny, nx = len(ys), len(xs)
+        if len(uu) != ny or (uu and len(uu[0]) != nx):
+            raise ValueError("streamplot: u/v shape must match (len(y), len(x))")
+        self.streamplot_lines(xs, ys, uu, vv, density=float(density),
+                              color=color, linewidth=linewidth)
+        return None
+
+    _rs.Axes.streamplot = _streamplot
 
     # ==================== 统计/频谱族（纯 Python 实现，无 numpy 依赖） ====================
     # mpl mlab.py 语义对齐：分块 + hanning 窗 + DFT + 块平均。
