@@ -733,7 +733,7 @@ class Axes:
         """
         ...
 
-    def imshow(self, x, cmap = None, aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None, **kwargs) -> ScalarFormatter:
+    def imshow(self, x, cmap = None, aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None, extent = None, **kwargs) -> ScalarFormatter:
         """
         mpl Axes.imshow：显示二维图像/矩阵。
         
@@ -1390,16 +1390,22 @@ class Axes:
         """
         ...
 
-    def violinplot(self, dataset, positions = None, widths = None, showmeans = False, showmedians = True, showextrema = True, vert = True, quantiles = None, points = 100, bw_method = None) -> typing.Any:
+    def violinplot(self, dataset, positions = None, widths = None, showmeans = False, showmedians = True, showextrema = True, vert = True, quantiles = None, points = 100, bw_method = None) -> dict:
         """
         mpl Axes.violinplot：小提琴图，返回含各部件的 dict。
-        
+
         参数:
             dataset: 数据（序列或多数据集嵌套序列）
             positions: 各小提琴中心位置；widths: 小提琴最大宽度
             showmeans/showmedians/showextrema: 均值/中位数/极值线开关
-            quantiles: 分位数线；vert: 竖向（False 为横向）
-        
+            quantiles: 分位数线（[0,1] 序列，每分位一条横线——linear 插值）；
+                vert: 竖向（False 为横向）
+            bw_method: KDE 带宽因子（标量 / 'scott' / 'silverman' 子集——
+                数值化 1.06/0.9）
+
+        返回: dict（'bodies' = ViolinBodyHandle 列表——set_color/get_color/
+            set_visible/get_visible/remove；'cbars' 空列表——无 colorbar 模型——记录）
+
         示例:
             >>> ax.violinplot([data1, data2], positions=[0, 1], showmedians=True)
         """
@@ -2047,16 +2053,39 @@ class Figure:
         """
         ...
 
-    def savefig(self, filename, dpi = None, facecolor = None) -> None:
+    def savefig(self, filename, dpi = None, facecolor = None, format = None, quality = None, transparent = None) -> None:
         """
         保存图形到文件
-        
+
         参数:
-            filename: 文件名, 支持 .png/.jpg/.svg
+            filename: 文件名, 支持 .png/.jpg/.svg（PathLike 亦可）
             dpi: 可选分辨率, 默认与创建时一致
             facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）
+            format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'——覆盖 filename 扩展名推断，mpl savefig format 参数）
+            quality: JPEG 编码质量 1-100（默认 90——mpl jpeg 默认一致；仅 JPEG 输出生效）
+            transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略
         """
         ...
+
+    def get_size_inches(self) -> tuple:
+        """
+        mpl Figure.get_size_inches：返回 (width_in, height_in)（dpi 换算）。
+        """
+        ...
+
+    def set_size_inches(self, w, h = None, forward = True) -> None:
+        """
+        mpl Figure.set_size_inches(w, h)：按英寸重设画布尺寸。
+        w/h 亦接受单序列参数 ((w, h) tuple/list——mpl 双形态同款)。
+        forward 参数接受但不生效（无 canvas 交互模型——子集记录）。
+        """
+        ...
+
+    dpi: float
+    """mpl Figure.dpi 属性（只读访问）。"""
+
+    figsize: tuple
+    """mpl Figure.figsize property：(width_in, height_in) 元组（dpi 换算）。"""
 
     def savefig_impl(self, filename, dpi) -> typing.Any:
         ...
@@ -2931,7 +2960,7 @@ def imsave(arr, cmap = 'viridis', vmin = None, vmax = None, origin = None, forma
     """
     ...
 
-def imshow(cmap = 'viridis', aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None) -> ScalarFormatter:
+def imshow(cmap = 'viridis', aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None, extent = None) -> ScalarFormatter:
     ...
 
 def legend(facecolor = None, framealpha = None, edgecolor = None, fontsize = None, ncol = None, frameon = None, shadow = None, title = None, title_fontsize = None, labelcolor = None, borderpad = None, labelspacing = None, handlelength = None, handletextpad = None, columnspacing = None) -> None:

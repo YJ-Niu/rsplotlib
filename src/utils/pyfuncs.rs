@@ -214,7 +214,7 @@ pub fn grid(
 }
 
 #[pyfunction]
-#[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None))]
+#[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None, bbox_to_anchor=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn legend(
     py: Python,
@@ -234,6 +234,7 @@ pub fn legend(
     handlelength: Option<f64>,
     handletextpad: Option<f64>,
     columnspacing: Option<f64>,
+    bbox_to_anchor: Option<(f64, f64)>,
 ) -> PyResult<()> {
     get_current_axes(py)?.borrow_mut(py).legend(
         loc,
@@ -252,6 +253,7 @@ pub fn legend(
         handlelength,
         handletextpad,
         columnspacing,
+        bbox_to_anchor,
     );
     Ok(())
 }
@@ -552,7 +554,7 @@ pub fn step<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, cmap="viridis", aspect="equal", vmin=None, vmax=None, alpha=None, origin=None, interpolation=None, norm=None))]
+#[pyo3(signature = (x, cmap="viridis", aspect="equal", vmin=None, vmax=None, alpha=None, origin=None, interpolation=None, norm=None, extent=None))]
 pub fn imshow<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -564,6 +566,7 @@ pub fn imshow<'a>(
     origin: Option<&'a str>,
     interpolation: Option<&'a str>,
     norm: Option<&'a str>,
+    extent: Option<(f64, f64, f64, f64)>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         ax.imshow(
@@ -576,6 +579,7 @@ pub fn imshow<'a>(
             origin,
             interpolation,
             norm,
+            extent,
         )?;
     })
 }
@@ -1112,6 +1116,32 @@ pub fn get_fignums() -> Vec<u32> {
     crate::figure::figure::registry_fignums()
 }
 
+/// mpl plt.delaxes(ax)：从图形移除坐标区（2026-12-13 gap 修复——此前缺失）。
+///
+/// ax 必须属于该图的 axes_list（指针同一性——close 同款判别）；不在册 → ValueError
+///（mpl delaxes 对非本图 axes 抛 ValueError）。移除后 current_axes_index 收敛到
+/// 剩余列表（clamp——子集：mpl 的 canvas 重绘/交互失效无对应）。
+#[pyfunction]
+pub fn delaxes(py: Python<'_>, fig: &Bound<'_, Figure>, ax: &Bound<'_, Axes>) -> PyResult<()> {
+    let target_ptr = ax.as_ptr();
+    let mut fig_mut = fig.borrow_mut();
+    let pos = fig_mut
+        .axes_list
+        .iter()
+        .position(|a| a.bind(py).as_ptr() == target_ptr);
+    let Some(idx) = pos else {
+        return Err(PyValueError::new_err(
+            "delaxes: Axes 不属于该 figure（无法移除）",
+        ));
+    };
+    fig_mut.axes_list.remove(idx);
+    // current_axes_index 收敛：指向被删项 → clamp 到剩余末位（空列表 → 0）
+    if fig_mut.current_axes_index >= fig_mut.axes_list.len() {
+        fig_mut.current_axes_index = fig_mut.axes_list.len().saturating_sub(1);
+    }
+    Ok(())
+}
+
 #[pyfunction]
 pub fn twinx(py: Python) -> PyResult<Py<Axes>> {
     let ax = get_current_axes(py)?;
@@ -1368,6 +1398,7 @@ pub fn subplots<'a>(
     fig.width = width.max(100);
     fig.height = height.max(100);
     fig.dpi = dpi_val;
+    fig.figsize = (fw, fh); // figsize property 同步（width/height/dpi 覆写写点）
     fig.constrained_layout = layout.is_some_and(|l| l == "constrained" || l == "tight");
     let width_ratios = width_ratios.filter(|r| r.len() == ncols);
     let height_ratios = height_ratios.filter(|r| r.len() == nrows);
@@ -1492,8 +1523,9 @@ pub fn plot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (filename, dpi=None, facecolor=None))]
-/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式）。
+#[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None))]
+/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式；
+/// format= 显式格式覆盖扩展名推断——mpl savefig format 参数，2026-12-13）。
 ///
 /// 示例:
 ///     >>> plt.savefig("output.png", dpi=200)
@@ -1503,10 +1535,18 @@ pub fn savefig(
     filename: &str,
     dpi: Option<f64>,
     facecolor: Option<String>,
+    format: Option<String>,
+    quality: Option<u32>,
+    transparent: Option<bool>,
 ) -> PyResult<()> {
     let fig = get_current_figure(py)?;
-    // Option 实现 ToPyObject：None → None、Some → 值（P0-8 facecolor 扩展，2026-12-05）
-    fig.call_method1("savefig", (filename, dpi, facecolor))?;
+    // Option 实现 ToPyObject：None → None、Some → 值（P0-8 facecolor 扩展，2026-12-05；
+    // format/quality 2026-12-13 gap 修复——mpl savefig 同名参数；transparent
+    // 2026-12-13——Figure.savefig 签名兼容（SVG 天然透明/位图告警））
+    fig.call_method1(
+        "savefig",
+        (filename, dpi, facecolor, format, quality, transparent),
+    )?;
     Ok(())
 }
 
@@ -1560,6 +1600,7 @@ pub fn figure(
     fig.width = width.max(100);
     fig.height = height.max(100);
     fig.dpi = dpi_val;
+    fig.figsize = (fw, fh); // figsize property 同步（width/height/dpi 覆写写点）
     fig.constrained_layout = layout.is_some_and(|l| l == "constrained" || l == "tight");
     let number = num.unwrap_or_else(crate::figure::figure::next_figure_number);
     fig.number = number;

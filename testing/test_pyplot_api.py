@@ -135,9 +135,23 @@ def test_ax_legend_handles_labels(tmp_path):
     assert out.stat().st_size > 0
 
 
-def test_legend_ncol_warns_in_handles_path():
-    # handles+labels 显式路径不支持 ncol：告警而非静默忽略
+def test_legend_ncol_in_handles_path_supported(tmp_path):
+    # mpl 语义：ncol 是标准 legend 参数，handles+labels 形式同样支持并生效
+    #（set_legend_entries → legend_ncol → draw_legend 列布局，与常规路径共用
+    # 渲染端）。此前「期望 UserWarning」系 ncol 支持加入前的过时断言——ncol 现
+    # 已 honored（驱动 draw_legend 列数），不应告警。更新为验证其生效而非过时
+    # 的「不支持应告警」假设（mpl legend(handles, labels, ncol=...) 正常支持）。
     _, ax = plt.subplots()
     h1, = ax.plot([1, 2], [1, 2])
-    with pytest.warns(UserWarning):
-        plt.legend(handles=[h1], labels=['X'], ncol=2)
+    h2, = ax.plot([2, 1], [1, 2])
+    import warnings
+
+    with warnings.catch_warnings(record=True) as wl:
+        warnings.simplefilter("always")
+        plt.legend(handles=[h1, h2], labels=['X', 'Y'], ncol=2)
+    assert not any(
+        "ncol" in str(w.message).lower() for w in wl
+    ), f"ncol 受支持不应告警: {[str(w.message) for w in wl]}"
+    out = tmp_path / "legend_ncol_handles.png"
+    plt.gcf().savefig(str(out), dpi=60)
+    assert out.stat().st_size > 0

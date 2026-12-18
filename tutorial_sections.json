@@ -1,0 +1,4749 @@
+[
+ [
+  "快速入门",
+  [
+   [
+    "hello_rsplotlib.py",
+    [
+     "from rsplotlib import pyplot as plt\nfrom rsplotlib.pylab import mpl\n\n# 可选：配置中文显示字体\nmpl.rcParams['font.sans-serif'] = ['PingFang SC', 'Microsoft YaHei']\n\n# 创建 Figure 和 Axes\nfig, ax = plt.subplots(figsize=(8, 6))\n\n# 准备数据\nx = [0, 1, 2, 3, 4, 5]\ny = [1, 2, 4, 8, 16, 32]\n\n# 绘制线条\nax.plot(x, y, label='指数增长', linewidth=2.0, color='steelblue')\n\n# 装饰图表\nax.set_title('我的第一个 rsplotlib 图表')\nax.set_xlabel('时间 (秒)')\nax.set_ylabel('数值')\nax.legend()\nax.grid(True)\n\n# 保存图表\nfig.savefig('my_first_chart.png', dpi=300)",
+     "fig, ax = plt.subplots()\nax.plot([1, 2, 3], [1, 4, 9])\nax.set_title('面向对象')\nfig.savefig('oo.png')",
+     "plt.figure()\nplt.plot([1, 2, 3], [1, 4, 9])\nplt.title('模块级')\nplt.savefig('ml.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "核心概念",
+  []
+ ],
+ [
+  "基础图表类型",
+  [
+   [
+    "multi_lines.py",
+    [
+     "fig, ax = plt.subplots()\nx = list(range(10))\nax.plot(x, [i for i in x], label='线性', color='steelblue', lw=2)\nax.plot(x, [i**2 for i in x], label='平方', color='darkorange', lw=2, ls='--')\nax.legend()\nfig.savefig('lines.png')"
+    ]
+   ],
+   [
+    "scatter_multi.py",
+    [
+     "import random\nfrom rsplotlib import pyplot as plt\n\nrandom.seed(42)\nn = 100\nx = [random.gauss(0, 1) for _ in range(n)]\ny = [random.gauss(0, 1) for _ in range(n)]\n\n# 每点独立颜色 + 每点独立大小（Rust 层处理）\ncolors = ['crimson' if xi > 0 else 'steelblue' for xi in x]\nsizes = [max(10, abs(xi * yi * 50)) for xi, yi in zip(x, y)]\n\nfig, ax = plt.subplots()\nax.scatter(x, y, c=colors, s=sizes, alpha=0.7, marker='o')\nax.set_title('每点独立颜色和大小（Rust 层批量渲染）')\nfig.savefig('scatter_multi.png')",
+     "categories = ['A', 'B', 'C']\nvalues = [23, 45, 17]\nfig, ax = plt.subplots()\nax.bar(categories, values, color='steelblue')\nfig.savefig('bar.png')",
+     "import random\nrandom.seed(0)\n\ndata = [random.gauss(0, 1)\n        for _ in range(1000)]\nfig, ax = plt.subplots()\nax.hist(data, bins=30,\n        color='steelblue', alpha=0.7)\nfig.savefig('hist.png')",
+     "labels = ['苹果', '香蕉', '橙子']\nsizes = [30, 20, 50]\ncolors = ['#FF6B6B', '#FFD93D', '#6BCB77']\nfig, ax = plt.subplots()\nax.pie(sizes, labels=labels, colors=colors)\nfig.savefig('pie.png')",
+     "fig, ax = plt.subplots()\nax.plot(list(range(-10, 11)),\n        [xi**2 for xi in range(-10, 11)], 'b-', lw=2)\nax.axhline(y=25, color='red', linestyle='--', linewidth=1.5)\nax.axvline(x=0, color='green', linestyle=':', linewidth=1.5)\nfig.savefig('ref_lines.png')",
+     "fig, ax = plt.subplots()\nx = list(range(-5, 6))\nax.plot(x, [xi**2 for xi in x], 'b-', lw=2)\n\n# 垂直区间：高亮 x ∈ [-1, 1] 的最小值区域\nax.axvspan(-1, 1, color='gold', alpha=0.3)\n\n# 水平区间：高亮 y ∈ [0, 5] 的低值区域\nax.axhspan(0, 5, color='lightgreen', alpha=0.2)\nfig.savefig('spans.png')",
+     "fig, ax = plt.subplots()\nax.plot([-5, 5], [-5, 5], 'b-')\n\n# 对角线：从 (0,0) 到 (1,1)，自动延伸至整张图\nax.axline((0, 0), (1, 1), color='red', linestyle='--')\n\n# 另一条：从 (0, 5) 到 (1, 3)，斜率为 -2\nax.axline((0, 5), (1, 3), color='green', linestyle=':')\nfig.savefig('axline.png')",
+     "fig, ax = plt.subplots()\nfor y_pos in [2, 4, 6, 8]:\n    ax.axhline(y_pos)  # N 次调用",
+     "fig, ax = plt.subplots()\nax.hlines([2, 4, 6, 8],\n          color='steelblue', linestyle='--')  # 1 次调用\nax.vlines([2, 4, 6, 8],\n          color='darkorange', linestyle=':')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "辅助元素与标注",
+  [
+   [
+    "annotations.py",
+    [
+     "fig, ax = plt.subplots()\nx = list(range(-10, 11))\nax.plot(x, [xi**3 - 3*xi for xi in x], 'b-', lw=2)\n\n# 从文本位置绘制箭头指向目标点\nax.annotate('局部极大值', xy=(-1, 2), xytext=(-8, 500),\n            fontsize=11, color='red',\n            arrowprops={'arrowstyle': '->', 'arrowsize': 1.0})\n\nax.annotate('原点', xy=(0, 0), xytext=(5, 200),\n            fontsize=11, color='darkgreen')\nfig.savefig('annotations.png')"
+    ]
+   ],
+   [
+    "mathtext_demo.py",
+    [
+     "fig, ax = plt.subplots()\nx = list(range(0, 11))\nax.plot(x, [xi**2 for xi in x], 'b-', lw=2)\n\n# 标题与轴标签中的数学公式（$...$）\nax.set_title(r'二次函数 $y = x^2 + \\frac{1}{2}$')\nax.set_xlabel(r'时间 $t$ (秒)')\nax.set_ylabel(r'范数 $\\sqrt{x^2 + y^2}$')\n\n# 文本标注中的希腊字母与上下标\nax.text(2, 80, r'$\\alpha_i + \\beta^2$', fontsize=14)\nfig.savefig('mathtext.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "子图与布局",
+  [
+   [
+    "subplots_grid.py",
+    [
+     "import random\nrandom.seed(0)\n\n# 创建 2x2 子图网格\nfig, axes = plt.subplots(2, 2, figsize=(12, 8))\n\n# 展平为一维，按行优先顺序访问\n# axes[0] 左上, axes[1] 右上, axes[2] 左下, axes[3] 右下\naxes = axes.flatten()\naxes[0].plot([1,2,3], [1,4,9], color='steelblue', lw=2)\naxes[0].set_title('1) 折线图')\naxes[0].grid(True, ls='--', lw=0.5)\n\naxes[1].bar(['A','B','C','D'], [3,7,2,5], color='darkorange')\naxes[1].set_title('2) 柱状图')\n\n# 使用 Rust 加速的散点图（每点独立颜色/大小）\nxs = [random.gauss(0, 1) for _ in range(150)]\nys = [random.gauss(0, 1) for _ in range(150)]\ncs = ['crimson' if x > 0 else 'steelblue' for x in xs]\naxes[2].scatter(xs, ys, c=cs, s=25, alpha=0.7)\naxes[2].set_title('3) 散点图（Rust 批量渲染）')\n\naxes[3].hist([random.gauss(0,1) for _ in range(500)],\n             bins=25, color='forestgreen', alpha=0.7)\naxes[3].set_title('4) 直方图')\n\nfig.tight_layout()  # 自动调整间距避免标签重叠\nfig.savefig('subplots_2x2.png', dpi=200)"
+    ]
+   ],
+   [
+    "irregular_layout.py",
+    [
+     "fig = plt.figure(figsize=(10, 6))\n\n# 顶部跨两列的大图（占据第 1 行）\nax_top = fig.add_subplot(2, 2, (1, 2))\nax_top.plot([1,2,3,4], [10,20,15,25], color='steelblue', lw=2)\nax_top.set_title('主图：跨整行的趋势')\nax_top.grid(True, ls='--', lw=0.5)\n\n# 左下角的小图\nax_bl = fig.add_subplot(2, 2, 3)\nax_bl.bar(['A','B'], [3,7], color='darkorange')\nax_bl.set_title('子图 A')\n\n# 右下角的小图\nax_br = fig.add_subplot(2, 2, 4)\nax_br.scatter([1,2,3], [3,1,2], c=['red','green','blue'], s=50)\nax_br.set_title('子图 B')\n\nfig.tight_layout()\nfig.savefig('irregular.png', dpi=200)"
+    ]
+   ],
+   [
+    "twinx_demo.py",
+    [
+     "fig, ax1 = plt.subplots()\n\n# 主坐标轴（左 Y）：温度\nax1.plot([1,2,3,4,5], [10,15,13,17,20],\n         'b-o', lw=2, label='温度')\nax1.set_ylabel('温度 (°C)', color='blue')\nax1.tick_params(axis='y', labelcolor='blue')\n\n# 共享 X 轴，创建独立的右侧 Y 轴\nax2 = ax1.twinx()\nax2.plot([1,2,3,4,5], [100,120,110,130,150],\n         'r-s', lw=2, label='湿度')\nax2.set_ylabel('湿度 (%)', color='red')\nax2.tick_params(axis='y', labelcolor='red')\n\n# 两轴各自绘制图例，分置左右上角避免重叠\nax1.legend(loc='upper left')\nax2.legend(loc='upper right')\n\nax1.set_title('温湿度联合监测')\nfig.tight_layout()\nfig.savefig('twinx.png')",
+     "fig, axes = plt.subplots(2, 2)\n\n# 自动调整子图间距，避免标签重叠\nfig.tight_layout()\n\n# 手动精细控制边距\nfig.subplots_adjust(left=0.1, right=0.95, top=0.9, bottom=0.1,\n                    wspace=0.3, hspace=0.4)",
+     "# 创建时指定英寸尺寸\nfig, ax = plt.subplots(figsize=(10, 6))\n\n# 动态调整尺寸（像素）\nfig2, ax2 = plt.subplots()\nfig2.set_size(1200, 800)\n\n# 调整宽高比\nfig3, ax3 = plt.subplots(figsize=(8, 4))  # 宽 2:1"
+    ]
+   ],
+   [
+    "twinx_00.py",
+    [
+     "fig = plt.figure(figsize=(6, 4))\nax = fig.add_subplot()\nax.plot([0, 1, 2], [0, 1, 4], color='steelblue', label='左轴')\nax2 = ax.twinx()\nax2.plot([0, 1, 2], [1, 0.5, 0.2], color='crimson', label='右轴')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "twinx_01.py",
+    [
+     "fig = plt.figure(figsize=(6, 4))\nax = fig.add_subplot()\nax.plot([0, 1, 2], [0, 1, 4], color='steelblue', label='左轴')\nax2 = ax.twinx()\nax2.plot([0, 1, 2], [1, 0.5, 0.2], color='seagreen', label='右轴')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "twinx_02.py",
+    [
+     "fig = plt.figure(figsize=(6, 4))\nax = fig.add_subplot()\nax.plot([0, 1, 2], [0, 1, 4], color='steelblue', label='左轴')\nax2 = ax.twinx()\nax2.plot([0, 1, 2], [1, 0.5, 0.2], color='purple', label='右轴')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "twinx_03.py",
+    [
+     "fig = plt.figure(figsize=(6, 4))\nax = fig.add_subplot()\nax.plot([0, 1, 2], [0, 1, 4], color='steelblue', label='左轴')\nax2 = ax.twinx()\nax2.plot([0, 1, 2], [1, 0.5, 0.2], color='darkorange', label='右轴')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "刻度与精调",
+  [
+   [
+    "custom_ticks.py",
+    [
+     "fig, ax = plt.subplots()\nx = list(range(0, 11))\ny = [xi**2 for xi in x]\nax.plot(x, y, 'b-o', lw=2)\n\n# 自定义 X 轴刻度位置\nax.set_xticks([0, 2, 4, 6, 8, 10])\n\n# 自定义 X 轴刻度标签\nax.set_xticklabels(['零', '贰', '肆', '陆', '捌', '拾'],\n                  fontsize=12)\n\n# 旋转 X 轴标签以避免重叠\n# ax.set_xticklabels(labels, rotation=45, ha='right')\n\n# 设置 Y 轴刻度\nax.set_yticks([0, 25, 50, 75, 100])\nax.grid(True, ls='--', lw=0.5)\nfig.savefig('custom_ticks.png')"
+    ]
+   ],
+   [
+    "log_scales.py",
+    [
+     "fig, axes = plt.subplots(1, 3, figsize=(15, 4))\nx = list(range(1, 100))\ny = [xi**2.5 for xi in x]\n\n# 线性坐标（默认）\naxes[0].plot(x, y, color='steelblue', lw=2)\naxes[0].set_title('线性 - linear')\naxes[0].grid(True, ls='--', lw=0.5)\n\n# 半对数：X 线性、Y 对数（plot 后用 set_yscale 切换刻度）\naxes[1].plot(x, y, color='darkorange', lw=2)\naxes[1].set_yscale('log')\naxes[1].set_title('半对数 - semilogy')\naxes[1].grid(True, ls='--', lw=0.5)\n\n# 双对数：X、Y 均为对数\naxes[2].plot(x, y, color='forestgreen', lw=2)\naxes[2].set_xscale('log')\naxes[2].set_yscale('log')\naxes[2].set_title('双对数 - loglog')\naxes[2].grid(True, ls='--', lw=0.5)\n\nfig.tight_layout()\nfig.savefig('log_scales.png')",
+     "fig, ax = plt.subplots()\nx = list(range(10))\ny = [xi**2 for xi in x]\nax.plot(x, y, 'b-o', lw=2)\n\n# 启用次刻度（在主刻度之间显示更细的刻度）\nax.minorticks_on()\n\n# 网格：自定义线型 / 线宽 / 颜色\nax.grid(True, ls='--', lw=0.8, c='#999999')\n\n# 边框：隐藏上、右边框，仅保留左、下\nax.spines['top'].set_visible(False)\nax.spines['right'].set_visible(False)\n\nfig.savefig('ticks_box.png')",
+     "fig, ax = plt.subplots()\nax.plot([0, 10], [0, 10], 'b-o', lw=2)\n\n# 基础网格\nax.grid(True)\n\n# 一次性定制：颜色 c / 线型 ls / 线宽 lw / 方向 axis\nax.grid(True, c='#999999', ls='--', lw=0.8, axis='both')\n\nfig.savefig('grid.png')",
+     "from rsplotlib.pylab import mpl\n\n# 设置 sans-serif 字体族优先级列表\nmpl.rcParams['font.sans-serif'] = ['PingFang SC', 'Microsoft YaHei', 'Arial']\n\n# 设置默认字体大小\nmpl.rcParams['font.size'] = 12\n\n# 设置线条默认宽度\nmpl.rcParams['lines.linewidth'] = 2.0\n\n# 之后创建的图表会自动应用以上配置\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [1, 4, 9], label='示例')\nax.legend()\nfig.savefig('rcparams_demo.png')",
+     "from rsplotlib import pyplot as plt\n\n# 查看可用样式\nprint(plt.style.available())\n\n# 应用预设样式\nplt.style.use('default')\n\n# 之后创建的图表会套用该样式\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 1, 3])\nfig.savefig('style_demo.png')",
+     "fig, ax = plt.subplots()\nax.plot([1, 2, 3], [1, 4, 9])\n\nfig.savefig('default.png')                 # 使用 Figure 默认 DPI\nfig.savefig('screen.png', dpi=150)         # 屏幕显示\nfig.savefig('print.png', dpi=300)          # 出版级\nfig.savefig('vector.svg')                 # 矢量格式"
+    ]
+   ]
+  ]
+ ],
+ [
+  "样式与配置",
+  []
+ ],
+ [
+  "输出与分辨率",
+  [
+   [
+    "batch_save.py",
+    [
+     "import os\nfrom rsplotlib import pyplot as plt\n\nos.makedirs('output', exist_ok=True)\n\n# 准备若干数据集：(x, y, 标题)\ndatasets = [\n    (list(range(10)), [i**2 for i in range(10)], '二次曲线'),\n    (list(range(10)), [i*3 for i in range(10)], '线性趋势'),\n]\n\n# 方式一：循环生成并保存\nfor i, (x, y, title) in enumerate(datasets):\n    fig, ax = plt.subplots(figsize=(8, 6))\n    ax.plot(x, y, lw=2)\n    ax.set_title(title)\n    fig.savefig(f'output/chart_{i:03d}.png', dpi=150)\n\n# 方式二：固定数据生成多视角\nfig, axes = plt.subplots(1, 3, figsize=(15, 4))\nfor ax, style in zip(axes, ['default', 'dark_background', 'ggplot']):\n    plt.style.use(style)\n    ax.plot(x, y)\n    ax.set_title(style)\nfig.savefig('output/styles.png', dpi=200)\n\n# 方式三：保存为 SVG 便于后期编辑\nfig.savefig('output/chart.svg')"
+    ]
+   ],
+   [
+    "savefig_png_dpi100.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png', dpi=100)"
+    ]
+   ],
+   [
+    "savefig_png_dpi200.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png', dpi=200)"
+    ]
+   ],
+   [
+    "savefig_png_dpi300.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png', dpi=300)"
+    ]
+   ],
+   [
+    "savefig_svg_dpi100.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.svg', dpi=100)"
+    ]
+   ],
+   [
+    "savefig_png_dpi72.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png', dpi=72)"
+    ]
+   ],
+   [
+    "savefig_png_dpi150.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png', dpi=150)"
+    ]
+   ],
+   [
+    "figsize_00.py",
+    [
+     "fig = plt.figure(figsize=(3, 2))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "figsize_01.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "figsize_02.py",
+    [
+     "fig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "figsize_03.py",
+    [
+     "fig = plt.figure(figsize=(6, 4))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "figsize_04.py",
+    [
+     "fig = plt.figure(figsize=(8, 4))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "figsize_05.py",
+    [
+     "fig = plt.figure(figsize=(10, 5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "figsize_06.py",
+    [
+     "fig = plt.figure(figsize=(4, 4))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "figsize_07.py",
+    [
+     "fig = plt.figure(figsize=(6, 6))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='navy')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色系统深入",
+  [
+   [
+    "palette.py",
+    [
+     "# 推荐调色板：Material Design 风格\nPALETTE_MATERIAL = [\n    '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A',\n    '#98D8C8', '#FFD93D', '#6BCB77', '#C9A7EB'\n]\n\n# 推荐调色板：科学论文风格（柔和不刺眼）\nPALETTE_SCIENCE = [\n    '#4D96FF', '#6BCB77', '#FF6B6B', '#FFD93D',\n    '#9B59B6', '#1ABC9C', '#E67E22', '#34495E'\n]\n\n# 推荐调色板：商业演示风格\nPALETTE_BUSINESS = [\n    '#1F4E79', '#2E75B6', '#5B9BD5', '#9DC3E6',\n    '#BDD7EE', '#DEEBF7'\n]\n\nfig, ax = plt.subplots()\nfor i, color in enumerate(PALETTE_MATERIAL):\n    ax.plot([i, i+1], [i, i+1], color=color, lw=3, label=f'颜色 {i+1}')\nax.legend(ncol=2)\nfig.savefig('palette.png')",
+     "import random\nrandom.seed(0)\n\nfig, ax = plt.subplots()\n\n# 两簇相互重叠的散点：alpha=0.5 使密集区域自然加深，重叠一目了然\nxs1 = [random.gauss(0, 1) for _ in range(500)]\nys1 = [random.gauss(0, 1) for _ in range(500)]\nxs2 = [random.gauss(1.5, 1) for _ in range(500)]\nys2 = [random.gauss(1.5, 1) for _ in range(500)]\n\nax.scatter(xs1, ys1, c='steelblue', s=30, alpha=0.5, label='簇 1')\nax.scatter(xs2, ys2, c='darkorange', s=30, alpha=0.5, label='簇 2')\nax.legend()\nax.set_title('半透明叠加（alpha=0.5）')\nfig.savefig('alpha.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图像、颜色映射与颜色条",
+  [
+   [
+    "colormap.py",
+    [
+     "import math\nfrom rsplotlib import pyplot as plt\n\n# 构造一个 2D 矩阵\ndata = [[math.sin(i/5) * math.cos(j/5)\n         for j in range(60)] for i in range(40)]\n\nfig, ax = plt.subplots()\nax.imshow(data, cmap='viridis')     # 感知均匀，推荐默认\nfig.savefig('cmap.png')"
+    ]
+   ],
+   [
+    "imshow_demo.py",
+    [
+     "import math\nfrom rsplotlib import pyplot as plt\n\n# 二维高斯\ndata = [[math.exp(-((i-20)**2 + (j-30)**2) / 200)\n         for j in range(60)] for i in range(40)]\n\nfig, ax = plt.subplots(figsize=(8, 5))\nax.imshow(\n    data,\n    cmap='inferno',\n    origin='lower',          # 首行画在底部（默认 'upper'）\n    aspect='auto',           # 填满子图框（默认 'equal'）\n    interpolation='bilinear', # 平滑上采样（默认 'antialiased'）\n    vmin=0, vmax=1,           # 颜色映射值域\n)\nax.set_title('二维高斯分布')\nfig.savefig('imshow.png', dpi=150)",
+     "import math\ndata = [[math.sin(i/5) * math.cos(j/5)\n         for j in range(60)] for i in range(40)]\n\nfig, ax = plt.subplots()\nax.imshow(data, cmap='viridis')\n\n# 常用参数：label / shrink / aspect / pad / orientation / location\nplt.colorbar(label='强度', shrink=0.8, aspect=20, pad=0.03)\nfig.savefig('colorbar.png')"
+    ]
+   ],
+   [
+    "norm.py",
+    [
+     "from rsplotlib import pyplot as plt\nfrom rsplotlib.colors import LogNorm, Normalize\n\n# LogNorm 要求正值，构造一个跨数量级的矩阵（1 ~ 2400）\ndata = [[(i + 1) * (j + 1)\n         for j in range(60)] for i in range(40)]\n\nfig, ax = plt.subplots()\n\n# 对数归一化：适合跨数量级的数据\nax.imshow(data, cmap='magma', norm=LogNorm(vmin=1, vmax=1000))\nplt.colorbar(label='对数刻度')\n\n# 线性归一化：等价于直接给 vmin/vmax\n# ax.imshow(data, cmap='magma', norm=Normalize(vmin=0, vmax=500))\nfig.savefig('lognorm.png')"
+    ]
+   ],
+   [
+    "image_io.py",
+    [
+     "import math\nfrom rsplotlib import pyplot as plt\n\n# 先用 imsave 生成一张示例图片（无坐标轴/边距，像素尺寸=数组尺寸）\ndata = [[math.sin(i/5) * math.cos(j/5)\n         for j in range(60)] for i in range(40)]\nplt.imsave('gray.png', data, cmap='gray', origin='lower')\n\n# 读取图像 -> ndarray：PNG 返回 [0,1] 浮点，其余格式返回 [0,255] 整数\nimg = plt.imread('gray.png')       # 形状 (H, W, 3/4) 或灰度 (H, W)\n\nfig, ax = plt.subplots()\nax.imshow(img)                     # 直接显示读入的图像\nfig.savefig('shown.png')\n\n# 也可另存为其他格式：格式由 format 或扩展名决定，支持 PNG / JPEG\nplt.imsave('out.jpg', data, cmap='gray', format='jpeg', dpi=150)",
+     "// elements.rs — 核心数据结构（概念）\npub enum PlotElement {\n    Line { ... },\n    ScatterMulti { x, y, s_list, c_list, marker, alpha, ... },\n    Bar { ... },\n    Histogram { ... },\n    HSpan { y1, y2, color, alpha },\n    VSpan { x1, x2, color, alpha },\n    AxLine { xy1, xy2, color, linestyle, linewidth },\n    Arrow { x1, y1, x2, y2, color, linewidth, head_size },\n    Text { x, y, text, fontsize, color },\n    FillBetween { ... },\n}"
+    ]
+   ]
+  ]
+ ],
+ [
+  "API 速览",
+  []
+ ],
+ [
+  "性能与架构",
+  []
+ ],
+ [
+  "综合实战",
+  [
+   [
+    "sales_report.py",
+    [
+     "from rsplotlib import pyplot as plt\nfrom rsplotlib.pylab import mpl\nimport random\n\nmpl.rcParams['font.sans-serif'] = ['PingFang SC']\n\n# 2x2 子图网格\nfig, axes = plt.subplots(2, 2, figsize=(12, 8))\naxes = axes.flatten()  # 展平为一维，按 axes[0..3] 访问\n\n# 子图 1：季度趋势折线\nquarters = ['Q1', 'Q2', 'Q3', 'Q4']\naxes[0].plot(quarters, [120, 150, 180, 210], marker='o',\n                color='steelblue', lw=2, label='产品A')\naxes[0].plot(quarters, [80, 95, 110, 130], marker='s',\n                color='darkorange', lw=2, label='产品B')\naxes[0].axvspan(2.5, 3.5, color='gold', alpha=0.2)  # 突出 Q4\naxes[0].set_title('季度销售趋势')\naxes[0].legend()\naxes[0].grid(True, ls='--', lw=0.5)\n\n# 子图 2：Q4 销量占比饼图\naxes[1].pie([210, 130, 250],\n              labels=['产品A', '产品B', '产品C'],\n              colors=['steelblue', 'darkorange', 'forestgreen'])\naxes[1].set_title('Q4 销售占比')\n\n# 子图 3：产品A 销售分布（每点独立颜色）\nrandom.seed(42)\nxs = [random.gauss(150, 30) for _ in range(200)]\nys = [random.gauss(0, 1) for _ in range(200)]\ncs = ['red' if y > 0 else 'blue' for y in ys]\naxes[2].scatter(xs, ys, c=cs, s=20, alpha=0.6)\naxes[2].set_title('产品A 销售分布')\naxes[2].set_xlabel('销售额')\naxes[2].set_ylabel('偏差')\n\n# 子图 4：年度总销量对比 + 标注\naxes[3].bar(['产品A', '产品B', '产品C'],\n             [120+150+180+210, 80+95+110+130, 200+180+220+250],\n             color=['steelblue', 'darkorange', 'forestgreen'])\naxes[3].annotate('冠军', xy=(2, 850), xytext=(1, 880),\n                 color='red', arrowprops={'arrowstyle': '->'})\naxes[3].set_title('年度总销量对比')\naxes[3].set_ylabel('总销量')\n\nfig.tight_layout()\nfig.savefig('sales_report.png', dpi=200)\nprint('报告已生成')",
+     "import random\nrandom.seed(0)\n\nfig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))\n\n# 模拟训练历史\nepochs = list(range(1, 51))\ntrain_loss = [2.5 * 0.95**e + random.gauss(0, 0.05) for e in epochs]\nval_loss = [2.6 * 0.94**e + random.gauss(0, 0.08) for e in epochs]\ntrain_acc = [1 - 0.6 * 0.96**e for e in epochs]\nval_acc = [1 - 0.7 * 0.95**e for e in epochs]\n\nax1.plot(epochs, train_loss, label='训练', color='steelblue', lw=2)\nax1.plot(epochs, val_loss, label='验证', color='darkorange', lw=2)\nax1.set_xlabel('Epoch')\nax1.set_ylabel('Loss')\nax1.set_title('损失曲线')\nax1.legend()\nax1.grid(True, ls='--', lw=0.5)\n\nax2.plot(epochs, train_acc, label='训练', color='steelblue', lw=2)\nax2.plot(epochs, val_acc, label='验证', color='darkorange', lw=2)\nax2.set_xlabel('Epoch')\nax2.set_ylabel('Accuracy')\nax2.set_title('准确率曲线')\nax2.legend()\nax2.grid(True, ls='--', lw=0.5)\n\nfig.tight_layout()\nfig.savefig('training_curves.png', dpi=200)",
+     "features = ['用户活跃度', '消费金额', '停留时长', '点击率', '访问频率']\nimportance = [0.32, 0.28, 0.18, 0.14, 0.08]\n\n# 按重要性排序\nsorted_data = sorted(zip(features, importance), key=lambda x: x[1])\nfeatures_sorted = [x[0] for x in sorted_data]\nvalues_sorted = [x[1] for x in sorted_data]\n\nfig, ax = plt.subplots()\nax.barh(features_sorted, values_sorted, color='steelblue')\nax.set_xlabel('重要性')\nax.set_title('特征重要性排序')\nfig.savefig('feature_importance.png')"
+    ]
+   ],
+   [
+    "finance.py",
+    [
+     "import math\nimport random\nrandom.seed(0)\n\nfig, ax = plt.subplots(figsize=(12, 6))\n\n# 模拟 252 个交易日（1 年）\ndays = list(range(252))\nprice = [100]\nfor _ in range(251):\n    ret = random.gauss(0.0005, 0.02)\n    price.append(price[-1] * (1 + ret))\n\nax.plot(days, price, color='steelblue', lw=1.5, label='股价')\n\n# 30 日移动平均线\nma30 = [sum(price[max(0, i-29):i+1]) / min(i+1, 30) for i in days]\nax.plot(days, ma30, color='darkorange', lw=2, label='30 日均线')\n\n# 填充股价与均线之间的区域\nax.fill_between(days, price, ma30,\n                color='steelblue', alpha=0.15, label='价格与均线之差')\n\nax.set_xlabel('交易日')\nax.set_ylabel('价格')\nax.set_title('股票价格时间序列（含移动平均线）')\nax.legend(loc='upper left')\nax.grid(True, ls='--', lw=0.5)\nfig.tight_layout()\nfig.savefig('stock.png', dpi=200)"
+    ]
+   ],
+   [
+    "science_template.py",
+    [
+     "import math\nfrom rsplotlib import pyplot as plt\nfrom rsplotlib.pylab import mpl\n\n# === 学术论文风格模板 ===\nmpl.rcParams['font.sans-serif'] = ['Arial', 'DejaVu Sans']\nmpl.rcParams['font.size'] = 11\nmpl.rcParams['axes.linewidth'] = 1.0\nmpl.rcParams['lines.linewidth'] = 1.5\n\nfig, ax = plt.subplots(figsize=(3.5, 2.6))  # 单栏尺寸\n\nx = [i * 0.1 for i in range(100)]\ny = [math.exp(-xi / 3) * math.sin(xi * 2) for xi in x]\n\nax.plot(x, y, color='#1F4E79', lw=1.5)\n\n# 极简坐标轴：只显示左下边框\nax.spines['top'].set_visible(False)\nax.spines['right'].set_visible(False)\n\nax.set_xlabel('Time (s)')\nax.set_ylabel('Amplitude')\nax.set_xlim(0, 10)\nax.grid(True, ls='--', lw=0.5)\n\nfig.tight_layout()\nfig.savefig('science.png', dpi=300)"
+    ]
+   ],
+   [
+    "dashboard.py",
+    [
+     "import random\nrandom.seed(0)\n\n# 模拟近 30 天的价格随机游走\ndays = list(range(30))\nprice = [100]\nfor _ in range(29):\n    price.append(price[-1] + random.gauss(0, 3))\n\nfig = plt.figure(figsize=(14, 8))\n\n# 顶部 KPI 区：4 个数字\nkpi_values = [('日活', '12.5万', '+8.2%'),\n              ('营收', '¥85.6万', '+12.5%'),\n              ('订单', '3,421', '-2.1%'),\n              ('转化率', '3.8%', '+0.5%')]\nfor i, (label, value, change) in enumerate(kpi_values):\n    ax = fig.add_subplot(2, 4, i + 1)\n    ax.text(0.5, 0.7, value, ha='center', fontsize=22, fontweight='bold')\n    ax.text(0.5, 0.4, label, ha='center', fontsize=11)\n    color = 'green' if '+' in change else 'red'\n    ax.text(0.5, 0.15, change, ha='center', fontsize=10, color=color)\n    ax.axis('off')\n\n# 第二行：趋势线 + 分布\nax_trend = fig.add_subplot(2, 2, 3)\nax_trend.plot(days, price, color='steelblue', lw=2)\nax_trend.set_title('近 30 天趋势')\n\nax_dist = fig.add_subplot(2, 2, 4)\nax_dist.hist(price, bins=30, color='steelblue', alpha=0.7)\nax_dist.set_title('价格分布')\n\nfig.tight_layout()\nfig.savefig('dashboard.png', dpi=200)",
+     "from rsplotlib.pylab import mpl\nmpl.rcParams['font.sans-serif'] = ['PingFang SC', 'Microsoft YaHei', 'Arial']\n\n# 配置生效后，中文标题与坐标标签即可正常显示\nimport rsplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [1, 4, 9], label='示例曲线')\nax.set_title('中文标题正常显示')\nax.set_xlabel('横轴')\nax.set_ylabel('纵轴')\nax.legend()\nfig.savefig('chinese_font.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "最佳实践与 FAQ",
+  []
+ ],
+ [
+  "功能速查表",
+  []
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "plot_00_基础.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "plot_01_红色.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='crimson')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "plot_02_绿色.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen', linestyle='--')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "plot_03_透明.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, alpha=0.5)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "plot_04_加粗.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linewidth=3)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "scatter_00_基础.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "scatter_01_红色.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "scatter_02_绿色.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='seagreen', linestyle='--')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "scatter_03_透明.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, alpha=0.5)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "scatter_04_加粗.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, linewidth=3)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "bar_00_基础.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "bar_01_红色.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='crimson')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "bar_02_绿色.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen', linestyle='--')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "bar_03_透明.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, alpha=0.5)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "bar_04_加粗.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, linewidth=3)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "barh_00_基础.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "barh_01_红色.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='crimson')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "barh_02_绿色.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='seagreen', linestyle='--')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "barh_03_透明.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, alpha=0.5)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "barh_04_加粗.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, linewidth=3)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hist_00_基础.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=20)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hist_01_红色.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, color='crimson', bins=20)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hist_03_透明.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, alpha=0.5, bins=20)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "boxplot_00_基础.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\ndata2 = [random.gauss(1, 0.5) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2])"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "violinplot_00_基础.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\ndata2 = [random.gauss(1, 0.5) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.violinplot([data, data2])"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hexbin_00_基础.py",
+    [
+     "hx = [random.random() for _ in range(500)]\nhy = [v + random.gauss(0, 0.1) for v in hx]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hexbin(hx, hy, gridsize=15)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hexbin_01_红色.py",
+    [
+     "hx = [random.random() for _ in range(500)]\nhy = [v + random.gauss(0, 0.1) for v in hx]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hexbin(hx, hy, color='crimson', gridsize=15)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hexbin_02_绿色.py",
+    [
+     "hx = [random.random() for _ in range(500)]\nhy = [v + random.gauss(0, 0.1) for v in hx]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hexbin(hx, hy, color='seagreen', linestyle='--', gridsize=15)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hexbin_03_透明.py",
+    [
+     "hx = [random.random() for _ in range(500)]\nhy = [v + random.gauss(0, 0.1) for v in hx]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hexbin(hx, hy, alpha=0.5, gridsize=15)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "hexbin_04_加粗.py",
+    [
+     "hx = [random.random() for _ in range(500)]\nhy = [v + random.gauss(0, 0.1) for v in hx]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hexbin(hx, hy, linewidth=3, gridsize=15)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "pie_00_基础.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.pie(vals, labels=labels)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "quiver_00_基础.py",
+    [
+     "gx2 = [i / 4 for i in range(5)]\ngy2 = [j / 4 for j in range(5)]\ngu = [math.cos(j * 1.5) for j in range(5)]\ngv = [math.sin(j * 1.5) for j in range(5)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.quiver(gx2, gy2, gu, gv)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "quiver_01_红色.py",
+    [
+     "gx2 = [i / 4 for i in range(5)]\ngy2 = [j / 4 for j in range(5)]\ngu = [math.cos(j * 1.5) for j in range(5)]\ngv = [math.sin(j * 1.5) for j in range(5)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.quiver(gx2, gy2, gu, gv, color='crimson')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "quiver_02_绿色.py",
+    [
+     "gx2 = [i / 4 for i in range(5)]\ngy2 = [j / 4 for j in range(5)]\ngu = [math.cos(j * 1.5) for j in range(5)]\ngv = [math.sin(j * 1.5) for j in range(5)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.quiver(gx2, gy2, gu, gv, color='seagreen', linestyle='--')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "quiver_03_透明.py",
+    [
+     "gx2 = [i / 4 for i in range(5)]\ngy2 = [j / 4 for j in range(5)]\ngu = [math.cos(j * 1.5) for j in range(5)]\ngv = [math.sin(j * 1.5) for j in range(5)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.quiver(gx2, gy2, gu, gv, alpha=0.5)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "quiver_04_加粗.py",
+    [
+     "gx2 = [i / 4 for i in range(5)]\ngy2 = [j / 4 for j in range(5)]\ngu = [math.cos(j * 1.5) for j in range(5)]\ngv = [math.sin(j * 1.5) for j in range(5)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.quiver(gx2, gy2, gu, gv, linewidth=3)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "eventplot_00_基础.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\ndata2 = [random.gauss(1, 0.5) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.eventplot([data, data2])"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "eventplot_01_红色.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\ndata2 = [random.gauss(1, 0.5) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.eventplot([data, data2], color='crimson')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "eventplot_02_绿色.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\ndata2 = [random.gauss(1, 0.5) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.eventplot([data, data2], color='seagreen', linestyle='--')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "eventplot_03_透明.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\ndata2 = [random.gauss(1, 0.5) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.eventplot([data, data2], alpha=0.5)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图表类型变体",
+  [
+   [
+    "eventplot_04_加粗.py",
+    [
+     "data = [random.gauss(0, 1) for _ in range(200)]\ndata2 = [random.gauss(1, 0.5) for _ in range(200)]\n\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.eventplot([data, data2], linewidth=3)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_api_surface_00.py",
+    [
+     "# API 表面测试（testing/test_api_surface.py 第 1 个测试）\nimport pytest\n\ndef test_version():\n    assert isinstance(rsplotlib.__version__, str) and rsplotlib.__version__"
+    ]
+   ],
+   [
+    "test_test_api_surface_x06.py",
+    [
+     "# testing/test_api_surface.py 测试示例\nimport pytest\n\ndef test_figure_key_methods():\n    # 审计：Rust Figure pymethods（src/figure/figure.rs:85-455）——pytest 实证通过\n    fig = plt.figure()\n    for name in (\n        \"subplots_adjust\",\n        \"set_size\",\n        \"set_dpi\",\n        \"suptitle\",\n        \"tight_layout\",\n        \"set_constrained_layout\",\n        \"set_facecolor\",\n        \"clear\",\n        \"axes\",\n        \"remove_axes\",\n        \"clf\",\n        \"add_subplot\",\n        \"add_axes\",\n        \"get_axes\",\n        \"savefig\",\n        \"show\",\n    ):\n        assert callable(getattr(fig, name, None)), f\"Figure.{name} 缺失或不可调用\""
+    ]
+   ],
+   [
+    "test_test_axis_methods_x06.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_get_label_text_roundtrip():\n    fig, ax = plt.subplots()\n    ax.set_xlabel(\"X轴\")\n    ax.set_ylabel(\"Y\")\n    assert ax.xaxis.get_label_text() == \"X轴\"\n    assert ax.yaxis.get_label_text() == \"Y\""
+    ]
+   ],
+   [
+    "test_test_axis_methods_x07.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_set_label_text_plain():\n    fig, ax = plt.subplots()\n    ax.xaxis.set_label_text(\"hello\")\n    assert ax.get_xlabel() == \"hello\"\n    ax.yaxis.set_label_text(\"world\")\n    assert ax.get_ylabel() == \"world\""
+    ]
+   ],
+   [
+    "test_test_axis_methods_x08.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_set_label_text_kwargs():\n    fig, ax = plt.subplots()\n    ax.yaxis.set_label_text(\"B\", fontsize=16, color=\"blue\")\n    assert ax.get_ylabel() == \"B\""
+    ]
+   ],
+   [
+    "test_test_axis_methods_x09.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_set_label_text_fontdict_renders(tmp_path):\n    # fontdict fontsize/color 影响渲染（字节差异）；文本往返正确\n    fig, ax = plt.subplots()\n    ax.plot([1, 2, 3], [1, 4, 2])\n    ax.set_xlabel(\"same\")\n    p0 = tmp_path / \"plain.png\"\n    fig.savefig(str(p0), dpi=60)\n    fig2, ax2 = plt.subplots()\n    ax2.plot([1, 2, 3], [1, 4, 2])\n    ax2.xaxis.set_label_text(\"same\", {\"size\": 20, \"color\": \"red\"})\n    p1 = tmp_path / \"styled.png\"\n    fig2.savefig(str(p1), dpi=60)\n    assert p0.read_bytes() != p1.read_bytes()\n    assert ax2.xaxis.get_label_text() == \"same\""
+    ]
+   ],
+   [
+    "test_test_axis_methods_x10.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_set_label_text_unsupported_kwarg_typeerror():\n    fig, ax = plt.subplots()\n    # 子集：仅 fontsize/color/family 接线——其余 mpl Text 属性显式 TypeError\n    with pytest.raises(TypeError):\n        ax.xaxis.set_label_text(\"X\", weight=\"bold\")\n\n\n# ==================== minor_formatter ===================="
+    ]
+   ],
+   [
+    "test_test_axis_methods_x11.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_minor_formatter_roundtrip():\n    fig, ax = plt.subplots()\n    fmt = _UpperFormatter()\n    ax.xaxis.set_minor_formatter(fmt)\n    assert ax.xaxis.get_minor_formatter() is fmt\n    assert ax.yaxis.get_minor_formatter() is None\n    ax.yaxis.set_minor_formatter(fmt)\n    assert ax.yaxis.get_minor_formatter() is fmt"
+    ]
+   ],
+   [
+    "test_test_axis_methods_x12.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_minor_formatter_render_noop(tmp_path):\n    # minor formatter 无渲染效果（minor 标签不渲染——mpl 默认亦隐藏）\n    fig, ax = plt.subplots()\n    ax.plot([1, 2, 3], [4, 5, 6])\n    p0 = tmp_path / \"a.png\"\n    fig.savefig(str(p0), dpi=60)\n    fig2, ax2 = plt.subplots()\n    ax2.plot([1, 2, 3], [4, 5, 6])\n    ax2.xaxis.set_minor_formatter(_UpperFormatter())\n    p1 = tmp_path / \"b.png\"\n    fig2.savefig(str(p1), dpi=60)\n    assert p0.read_bytes() == p1.read_bytes()\n\n\n# ==================== ticklocs ===================="
+    ]
+   ],
+   [
+    "test_test_axis_methods_x13.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_majorticklocs_xticks_val():\n    fig, ax = plt.subplots()\n    ax.plot([0, 10], [0, 10])\n    ax.xaxis.set_ticks([1, 2, 3])\n    assert ax.xaxis.get_majorticklocs() == [1.0, 2.0, 3.0]"
+    ]
+   ],
+   [
+    "test_test_axis_methods_x14.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_majorticklocs_locator_priority():\n    fig, ax = plt.subplots()\n    ax.plot([0, 10], [0, 10])\n    ax.xaxis.set_ticks([1, 2, 3])\n    # locator 优先于 xticks_val（compute_ticks 同优先级）\n    ax.xaxis.set_major_locator(_FixedLocator([0.5, 1.5]))\n    assert ax.xaxis.get_majorticklocs() == [0.5, 1.5]"
+    ]
+   ],
+   [
+    "test_test_axis_methods_x15.py",
+    [
+     "# testing/test_axis_methods.py 测试示例\nimport pytest\n\ndef test_majorticklocs_default_nice():\n    fig, ax = plt.subplots()\n    ax.plot([0, 10], [0, 10])\n    locs = ax.xaxis.get_majorticklocs()\n    assert len(locs) >= 2\n    assert locs == sorted(locs)  # 单调"
+    ]
+   ],
+   [
+    "test_test_axline_slope_x06.py",
+    [
+     "# testing/test_axline_slope.py 测试示例\nimport pytest\n\ndef test_axline_same_line_two_point_vs_slope_same_bytes(tmp_path):\n    # 同一条无限直线 y=0.5x：两点形式 (0,0)→(2,1) vs slope 形式\n    # (0,0)+slope=0.5（合成方向点 (1,0.5)，比例 2×）——同显式范围下\n    # 裁剪等价 → 字节相同。旧有限段行为：段长不同 → 必不同。\n    plt.figure()\n    ax = plt.gca()\n    ax.set_xlim(-10, 10)\n    ax.set_ylim(-10, 10)\n    ax.axline((0, 0), (2, 1), color='red', linewidth=2)\n    p1 = tmp_path / 'two_point.png'\n    plt.savefig(str(p1), dpi=80)\n\n    plt.figure()\n    ax2 = plt.gca()\n    ax2.set_xlim(-10, 10)\n    ax2.set_ylim(-10, 10)\n    ax2.axline((0, 0), slope=0.5, color='red', linewidth=2)\n    p2 = tmp_path / 'slope_form.png'\n    plt.savefig(str(p2), dpi=80)\n    assert p1.read_bytes() == p2.read_bytes()"
+    ]
+   ],
+   [
+    "test_test_data_patches_x06.py",
+    [
+     "# testing/test_data_patches.py 测试示例\nimport pytest\n\ndef test_patch_style_setters(tmp_path):\n    p = Rectangle((0.0, 0.0), 1.0, 1.0)\n    p.set_facecolor(\"green\")\n    p.set_edgecolor(\"black\")\n    p.set_linewidth(3.0)\n    p.set_alpha(0.5)\n    assert p.get_facecolor() == \"green\"\n    assert p.get_edgecolor() == \"black\"\n    assert p.get_linewidth() == 3.0\n    assert p.get_alpha() == 0.5\n    fig, ax = plt.subplots()\n    ax.add_patch(p)\n    out = tmp_path / \"styled.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_data_patches_x07.py",
+    [
+     "# testing/test_data_patches.py 测试示例\nimport pytest\n\ndef test_open_polygon_stroke(tmp_path):\n    # closed=False：开放多边形只描边不闭合\n    fig, ax = plt.subplots()\n    ax.add_patch(Polygon([(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)],\n                         closed=False, facecolor=\"none\", edgecolor=\"red\", linewidth=2.0))\n    out = tmp_path / \"open.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_data_patches_x08.py",
+    [
+     "# testing/test_data_patches.py 测试示例\nimport pytest\n\ndef test_patch_on_log_axis(tmp_path):\n    # 对数轴：顶点 log 变换渲染不崩\n    fig, ax = plt.subplots()\n    ax.set_xscale(\"log\")\n    ax.add_patch(Rectangle((1.0, 1.0), 10.0, 10.0, facecolor=\"blue\"))\n    out = tmp_path / \"log.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_data_patches_x09.py",
+    [
+     "# testing/test_data_patches.py 测试示例\nimport pytest\n\ndef test_rotated_rectangle_renders(tmp_path):\n    fig, ax = plt.subplots()\n    ax.add_patch(Rectangle((0.0, 0.0), 2.0, 1.0, angle=30.0, facecolor=\"purple\"))\n    ax.set_xlim(-1, 3)\n    ax.set_ylim(-1, 3)\n    out = tmp_path / \"rot.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x06.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_vlines_symmetric():\n    # vlines(x, ymin, ymax)：y 端点参与 autoscale（中心 2.5；旧全幅回退中心 0）\n    plt.figure()\n    plt.vlines(2, 1, 4)\n    lo, hi = plt.gca().get_ylim()\n    c, w = _center_width(lo, hi)\n    assert c == pytest.approx(2.5, abs=0.15)\n    assert 2.5 < w < 4.0"
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x07.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_vlines_list_broadcast():\n    # vlines 序列端点广播：y 并集 [1,5] 中心 3；x ∈ {1,2} 中心 1.5\n    plt.figure()\n    plt.vlines([1, 2], [1, 4], [2, 5])\n    lo, hi = plt.gca().get_ylim()\n    c, _ = _center_width(lo, hi)\n    assert c == pytest.approx(3.0, abs=0.15)\n    lox, hix = plt.gca().get_xlim()\n    cx, _ = _center_width(lox, hix)\n    assert cx == pytest.approx(1.5, abs=0.15)\n\n\n# ==================== axhline/axvline 全幅语义不变 ===================="
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x08.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_axhline_stays_full_width():\n    # axhline 非线段：无端点 → x 回退 [-1,1]（既有行为保持）\n    plt.figure()\n    ax = plt.gca()\n    ax.axhline(0.5)\n    lo, hi = ax.get_xlim()\n    c, w = _center_width(lo, hi)\n    assert c == pytest.approx(0.0, abs=0.15)\n    assert 1.5 < w < 2.5  # 范围 2.0（±margin）"
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x09.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_axhline_does_not_pollute_segment_bounds():\n    # axhline（全幅）不参与 x 范围；hlines 线段端点参与\n    plt.figure()\n    ax = plt.gca()\n    ax.axhline(0.5)\n    plt.hlines([1], 5, 8)\n    lo, hi = ax.get_xlim()\n    c, _ = _center_width(lo, hi)\n    assert c == pytest.approx(6.5, abs=0.15)  # 仅 hlines 端点 [5,8]\n\n\n# ==================== 渲染行为 ===================="
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x10.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_hlines_render_differs_by_endpoints(tmp_path):\n    # 端点不同 → 输出字节必须不同（端点真实参与渲染）\n    plt.figure()\n    plt.hlines([1], 0, 1)\n    p1 = tmp_path / 'a.png'\n    plt.savefig(str(p1), dpi=60)\n\n    plt.figure()\n    plt.hlines([1], -5, 5)\n    p2 = tmp_path / 'b.png'\n    plt.savefig(str(p2), dpi=60)\n    assert p1.read_bytes() != p2.read_bytes()"
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x11.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_hlines_default_differs_from_full_width(tmp_path):\n    # 默认 0→1 线段 vs axhline 全幅：输出必须不同（范围/刻度都不同）\n    plt.figure()\n    plt.hlines([1])\n    p1 = tmp_path / 'seg.png'\n    plt.savefig(str(p1), dpi=60)\n\n    plt.figure()\n    plt.gca().axhline(1)\n    p2 = tmp_path / 'full.png'\n    plt.savefig(str(p2), dpi=60)\n    assert p1.read_bytes() != p2.read_bytes()"
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x12.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_log_scale_segment_smoke(tmp_path):\n    # log 轴：正端点线段渲染；非正端点 → mask 跳过整段（不崩溃，\n    # 与 rsplotlib log 语义一致；mpl 默认 nonpositive='clip' 为 clip 到轴底）\n    plt.figure()\n    ax = plt.gca()\n    ax.set_xscale('log')\n    plt.hlines([1, 10], 1, 100)\n    plt.hlines([5], -1, 10)  # 非正端点 → 跳过\n    out = tmp_path / 'log.png'\n    plt.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_hlines_vlines_segments_x13.py",
+    [
+     "# testing/test_hlines_vlines_segments.py 测试示例\nimport pytest\n\ndef test_plural_style_aliases_no_warning(tmp_path):\n    # mpl 规范名 colors/linestyles（复数）接线；不再产生 UserWarning\n    plt.figure()\n    with warnings.catch_warnings():\n        warnings.simplefilter('error', UserWarning)\n        plt.hlines([1, 2], 0, 1, colors='red', linestyles='--')\n        plt.vlines([1, 2], 0, 1, colors='blue', linestyles='-.')\n    out = tmp_path / 'alias.png'\n    plt.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_margins_x06.py",
+    [
+     "# testing/test_margins.py 测试示例\nimport pytest\n\ndef test_explicit_xlim_wins_over_margins():\n    fig, ax = plt.subplots()\n    ax.plot([0, 10], [0, 1])\n    ax.set_xlim(1, 2)\n    ax.margins(x=0.5)\n    assert ax.get_xlim() == (1.0, 2.0)"
+    ]
+   ],
+   [
+    "test_test_pyplot_api_x06.py",
+    [
+     "# testing/test_pyplot_api.py 测试示例\nimport pytest\n\ndef test_dual_track_unified():\n    # quick win 3：顶层 rsplotlib.* 与 pyplot.* 为同一实现\n    for name in (\"plot\", \"scatter\", \"legend\", \"hlines\", \"vlines\", \"savefig\",\n                 \"subplots\", \"figure\", \"imshow\", \"bar\", \"hist\"):\n        assert getattr(rsplotlib, name) is getattr(plt, name), (\n            f\"rsplotlib.{name} 与 plt.{name} 不是同一实现\"\n        )\n    # core.api 命名空间同样统一（显式导入拿到新实现）\n    from rsplotlib.core.api import plot as _plot\n    assert _plot is plt.plot\n    # pyplot 未覆盖的函数保留 core/api 实现\n    assert callable(rsplotlib.use)\n    assert hasattr(rsplotlib, \"Figure\") and hasattr(rsplotlib, \"Axes\")"
+    ]
+   ],
+   [
+    "test_test_pyplot_api_x07.py",
+    [
+     "# testing/test_pyplot_api.py 测试示例\nimport pytest\n\ndef test_hlines_vlines_top_level_work(tmp_path):\n    # P0-1：顶层 hlines/vlines 此前必 TypeError（6 位置参数 vs Rust 4 参）\n    fig, ax = plt.subplots()\n    rsplotlib.hlines([1, 2, 3])\n    rsplotlib.vlines([1, 2, 3])\n    out = tmp_path / \"lines.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_pyplot_api_x08.py",
+    [
+     "# testing/test_pyplot_api.py 测试示例\nimport pytest\n\ndef test_top_level_plot_accepts_fmt(tmp_path):\n    # P0-2：顶层 plot 此前不支持 fmt 位置参数（rsplotlib.plot(x,y,'ro') 必 TypeError）\n    fig, ax = plt.subplots()\n    rsplotlib.plot([1, 2, 3], [1, 4, 2], 'ro-')\n    out = tmp_path / \"fmt.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_pyplot_api_x09.py",
+    [
+     "# testing/test_pyplot_api.py 测试示例\nimport pytest\n\ndef test_hlines_clip_args_wired():\n    # 第二批（2026-12-05）：xmin/xmax 从「告警并忽略」改为 mpl 线段语义\n    # 接线——不再告警、端点真实生效（详细回归见 test_hlines_vlines_segments.py）\n    import warnings\n\n    _, ax = plt.subplots()\n    with warnings.catch_warnings():\n        warnings.simplefilter('error', UserWarning)  # 任何 UserWarning → 错误\n        rsplotlib.hlines([1.0], xmin=0, xmax=1)\n        rsplotlib.vlines([1.0], ymin=0, ymax=1)"
+    ]
+   ],
+   [
+    "test_test_pyplot_api_x10.py",
+    [
+     "# testing/test_pyplot_api.py 测试示例\nimport pytest\n\ndef test_ax_legend_handles_labels(tmp_path):\n    # Axes 级 handles 路径此前必 TypeError（位置 17 参 vs Rust 16 参签名，\n    # 无 ncol）——同批修复的既有 bug\n    fig, ax = plt.subplots()\n    h1, = ax.plot([1, 2], [1, 2])\n    h2, = ax.plot([1, 2], [2, 1])\n    ax.legend([h1, h2], ['X', 'Y'])\n    out = tmp_path / \"ax_legend.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_python_batch2_x06.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_path_to_polygons():\n    p = Path([(0, 0), (1, 0), (1, 1)],\n             [Path.MOVETO, Path.LINETO, Path.CLOSEPOLY])\n    polys = p.to_polygons(fill=True)\n    assert len(polys) == 1\n    assert polys[0][0] == (0.0, 0.0)\n    assert polys[0][-1] == (0.0, 0.0)  # 闭合回起点\n    p2 = Path([(0, 0), (1, 0), (5, 5), (6, 5)],\n              [Path.MOVETO, Path.LINETO, Path.MOVETO, Path.LINETO])\n    assert len(p2.to_polygons(fill=False)) == 2\n\n\n# ==================== rcParams 扩表（quick win 8） ===================="
+    ]
+   ],
+   [
+    "test_test_python_batch2_x07.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_rcparams_expanded_defaults():\n    # 默认值取自 mpl rcsetup.py 的 _Param default（已核对，非臆造）\n    assert rcParams['figure.figsize'] == [6.4, 4.8]\n    assert rcParams['lines.linewidth'] == 1.5\n    assert rcParams['lines.markersize'] == 6.0\n    assert rcParams['lines.marker'] == 'None'\n    assert rcParams['axes.grid'] is False\n    assert rcParams['axes.edgecolor'] == 'black'\n    assert rcParams['savefig.dpi'] == 'figure'\n    assert rcParams['savefig.format'] == 'png'\n    assert rcParams['text.color'] == 'black'\n    assert len(_DEFAULT_RC) >= 18"
+    ]
+   ],
+   [
+    "test_test_python_batch2_x08.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_rcparams_unknown_key_raises():\n    # mpl 兼容：未知键读写抛 KeyError（原实现静默返回 None）\n    with pytest.raises(KeyError):\n        rcParams['totally.unknown.key']\n    with pytest.raises(KeyError):\n        rcParams['lines.nonexistent'] = 1\n    # dict.get 通道不受影响（与 mpl 一致）；find 返回键或 None\n    assert rcParams.get('totally.unknown.key') is None\n    assert rcParams.find('lines.linewidth') == 'lines.linewidth'\n    assert rcParams.find('nope.nope') is None"
+    ]
+   ],
+   [
+    "test_test_python_batch2_x09.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_rcparams_set_and_reset():\n    rcParams['lines.linewidth'] = 3.0\n    assert rcParams['lines.linewidth'] == 3.0\n    rcParams.reset()\n    assert rcParams['lines.linewidth'] == 1.5\n    # 字体钩子在 reset 后仍生效（恢复默认回退链）\n    rcParams['font.sans-serif'] = ['DejaVu Sans']\n    rcParams.reset()\n    assert 'Helvetica' in rcParams['font.sans-serif']\n\n\n# ==================== 日期（quick win 9） ===================="
+    ]
+   ],
+   [
+    "test_test_python_batch2_x10.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_date2num_roundtrip():\n    d = _dt.datetime(2026, 12, 5, 12, 30)\n    assert num2date(date2num(d)) == d\n    assert date2num(_dt.datetime(1970, 1, 1)) == 0.0\n    with pytest.raises(TypeError):\n        date2num(\"2026-01-01\")"
+    ]
+   ],
+   [
+    "test_test_python_batch2_x11.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_day_and_hour_locators():\n    vmin = date2num(_dt.datetime(2026, 1, 1))\n    vmax = date2num(_dt.datetime(2026, 1, 5, 12))\n    ticks = DayLocator().tick_values(vmin, vmax)\n    assert ticks[0] == date2num(_dt.datetime(2026, 1, 1))\n    assert ticks[-1] == date2num(_dt.datetime(2026, 1, 5))\n    assert len(ticks) == 5\n    hours = HourLocator().tick_values(vmin, date2num(_dt.datetime(2026, 1, 1, 6)))\n    assert len(hours) == 7"
+    ]
+   ],
+   [
+    "test_test_python_batch2_x12.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_month_year_locators():\n    months = MonthLocator().tick_values(\n        date2num(_dt.datetime(2026, 1, 15)), date2num(_dt.datetime(2026, 12, 20)))\n    assert len(months) == 11  # 2月1日 .. 12月1日（1月1日早于起点）\n    assert months[0] == date2num(_dt.datetime(2026, 2, 1))\n    years = YearLocator().tick_values(\n        date2num(_dt.datetime(2020, 6, 1)), date2num(_dt.datetime(2026, 6, 1)))\n    assert years == [date2num(_dt.datetime(y, 1, 1)) for y in range(2021, 2027)]"
+    ]
+   ],
+   [
+    "test_test_python_batch2_x13.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_weekday_and_auto_locators():\n    # 2026-01-05 为周一，2026-01-18 为周日\n    assert _dt.datetime(2026, 1, 5).weekday() == 0\n    vmin = date2num(_dt.datetime(2026, 1, 5))\n    vmax = date2num(_dt.datetime(2026, 1, 18))\n    assert len(WeekdayLocator(byweekday=0).tick_values(vmin, vmax)) == 2  # 周一 5/12\n    assert len(WeekdayLocator().tick_values(vmin, vmax)) == 14\n    # AutoDateLocator：跨度 > 1 年 → 年粒度\n    auto = AutoDateLocator().tick_values(\n        date2num(_dt.datetime(2020, 1, 1)), date2num(_dt.datetime(2026, 1, 1)))\n    assert len(auto) >= 5"
+    ]
+   ],
+   [
+    "test_test_python_batch2_x14.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_date_locator_render_smoke(tmp_path):\n    # 端到端：locator 反射链路（数值 x + MonthLocator）\n    fig, ax = plt.subplots()\n    xs = [date2num(_dt.datetime(2026, m, 1)) for m in range(1, 13)]\n    ax.plot(xs, range(12))\n    ax.set_xlim(xs[0], date2num(_dt.datetime(2026, 12, 31)))\n    ax.xaxis.set_major_locator(MonthLocator())\n    out = tmp_path / \"dates.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.stat().st_size > 0\n\n\n# ==================== Colormap 对象（quick win 10 + D5 告警） ===================="
+    ]
+   ],
+   [
+    "test_test_python_batch2_x15.py",
+    [
+     "# testing/test_python_batch2.py 测试示例\nimport pytest\n\ndef test_colormap_object():\n    cm10 = Colormap('tab10')\n    assert cm10(0.0) == pytest.approx((31 / 255, 119 / 255, 180 / 255, 1.0))\n    seq = cm10([0.0, 1.0])\n    assert len(seq) == 2\n    assert seq[1] == pytest.approx((23 / 255, 190 / 255, 207 / 255, 1.0))\n    assert len(cm10.colors) == 256\n    assert cm10.resampled(10).N == 10\n    assert 'tab10' in KNOWN_CMAPS and 'tab10_r' in KNOWN_CMAPS"
+    ]
+   ],
+   [
+    "test_test_savefig_params_x06.py",
+    [
+     "# testing/test_savefig_params.py 测试示例\nimport pytest\n\ndef test_orientation_silent_mpl_parity(tmp_path):\n    # mpl 仅对 PostScript 打印应用 orientation（backend_bases.py），栅格输出静默接受——对齐（#22）\n    plt.figure()\n    plt.plot([1, 2], [1, 2])\n    path = tmp_path / \"orient.png\"\n    with warnings.catch_warnings():\n        warnings.simplefilter('error')\n        plt.savefig(str(path), orientation='landscape')\n    assert path.exists()"
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x06.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_loglog_sets_both_scales():\n    plt.figure()\n    plt.loglog([1, 10], [1, 100])\n    ax = plt.gca()\n    assert ax.get_xscale() == 'log'\n    assert ax.get_yscale() == 'log'"
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x07.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_semilog_reuses_current_axes_no_extra():\n    # 旧 Rust make_fig_ax! 路径：每次调用向已有 figure 追加一个新 axes；\n    # 现在复用当前 axes（mpl gca() 语义），第二次调用不新增 axes\n    plt.semilogx([1, 10], [1, 100])  # 不先 figure()——惰性创建可用\n    ax1 = plt.gca()\n    assert ax1.get_xscale() == 'log'\n    assert len(ax1.get_lines()) == 1\n\n    plt.semilogx([10, 100], [100, 1000])\n    ax2 = plt.gca()\n    assert ax1 is ax2  # 同一 axes（未追加）\n    assert len(ax2.get_lines()) == 2\n\n\n# ==================== base 参数（mpl LogTransform(base)） ===================="
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x08.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_semilogx_base_validated():\n    # mpl LogTransform.__init__（scale.py:323-324）：base <= 0 或 == 1 → ValueError\n    plt.figure()\n    with pytest.raises(ValueError, match='log base'):\n        plt.semilogx([1, 10], [1, 10], base=1)\n    plt.figure()\n    with pytest.raises(ValueError):\n        plt.semilogx([1, 10], [1, 10], base=0)\n    plt.figure()\n    with pytest.raises(ValueError):\n        plt.semilogx([1, 10], [1, 10], base=-2)"
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x09.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_semilogx_base_changes_transform(tmp_path):\n    # base 参与数据变换：base=2 与 base=10 同数据输出字节必须不同\n    # （旧行为 base 被静默丢弃——两者会相同）\n    plt.figure()\n    plt.semilogx([1, 2, 4, 8, 16], [1, 2, 4, 8, 16])\n    p10 = tmp_path / 'b10.png'\n    plt.savefig(str(p10), dpi=60)\n\n    plt.figure()\n    plt.semilogx([1, 2, 4, 8, 16], [1, 2, 4, 8, 16], base=2)\n    p2 = tmp_path / 'b2.png'\n    plt.savefig(str(p2), dpi=60)\n    assert p10.read_bytes() != p2.read_bytes()"
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x10.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_loglog_base_applies_both_axes():\n    # mpl loglog：base 等 scale kwargs 同时转发 x/y 两轴\n    plt.figure()\n    plt.loglog([1, 4, 16], [1, 2, 4], base=2)\n    ax = plt.gca()\n    assert ax.get_xscale() == 'log'\n    assert ax.get_yscale() == 'log'\n\n\n# ==================== 未支持 scale kwargs → 显式 TypeError ===================="
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x11.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_semilog_unsupported_scale_kwargs_typeerror():\n    # subs/nonpositive 及轴后缀变体尚未实现 → 显式报错（mpl 中这些参数\n    # 属于 set_xscale/set_yscale；rsplotlib log 尺度暂不支持，不静默丢弃）\n    plt.figure()\n    with pytest.raises(TypeError, match='subs'):\n        plt.semilogx([1, 10], [1, 10], subs=[2, 5])\n    plt.figure()\n    with pytest.raises(TypeError):\n        plt.semilogx([1, 10], [1, 10], nonpositive='clip')\n    plt.figure()\n    with pytest.raises(TypeError):\n        plt.semilogy([1, 10], [1, 10], nonposy='mask')\n    plt.figure()\n    with pytest.raises(TypeError):\n        plt.loglog([1, 10], [1, 10], basex=2)"
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x12.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_unsupported_kwargs_raise_before_scale_change():\n    # 报错发生在尺度设置之前：axes 尺度保持 linear（无半成品状态）\n    plt.figure()\n    with pytest.raises(TypeError):\n        plt.semilogx([1, 10], [1, 10], subs=[2])\n    assert plt.gca().get_xscale() == 'linear'\n\n\n# ==================== 渲染 smoke ===================="
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x13.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_semilogx_nonpositive_masked_render(tmp_path):\n    # log 轴非正值 mask 语义保持（v<=0 → -inf → 跳过渲染），不崩溃\n    plt.figure()\n    plt.semilogx([0, -1, 1, 10, 100], [1, 2, 3, 4, 5])\n    out = tmp_path / 'mask.png'\n    plt.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_semilog_plot_x14.py",
+    [
+     "# testing/test_semilog_plot.py 测试示例\nimport pytest\n\ndef test_semilogx_log_differs_from_linear(tmp_path):\n    # 行为断言：log vs linear 输出字节必须不同（变换真实生效）\n    plt.figure()\n    ax = plt.gca()\n    ax.plot([1, 10, 100], [1, 10, 100])\n    p_lin = tmp_path / 'lin.png'\n    plt.savefig(str(p_lin), dpi=60)\n\n    plt.figure()\n    plt.semilogx([1, 10, 100], [1, 10, 100])\n    p_log = tmp_path / 'log.png'\n    plt.savefig(str(p_log), dpi=60)\n    assert p_lin.read_bytes() != p_log.read_bytes()\n\n\n# ==================== 双轨统一 ===================="
+    ]
+   ],
+   [
+    "test_test_style_use_x06.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_list_form_applies_in_order():\n    style_mod.use(['ggplot', 'dark_background'])\n    assert style_mod.current() == 'dark_background'\n    assert rcParams['axes.facecolor'] == 'black'  # 后者生效"
+    ]
+   ],
+   [
+    "test_test_style_use_x07.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_bad_spec_type():\n    with pytest.raises(TypeError):\n        style_mod.use(123)"
+    ]
+   ],
+   [
+    "test_test_style_use_x08.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_context_restores_rcparams_and_registry():\n    before = dict(rcParams)\n    before_ov = dict(_rs.get_style_overrides())\n    with style_mod.context('ggplot'):\n        assert rcParams['axes.grid'] is True\n    assert dict(rcParams) == before  # 完整恢复\n    assert dict(_rs.get_style_overrides()) == before_ov\n\n\n# ==================== 样式面/数据完整性 ===================="
+    ]
+   ],
+   [
+    "test_test_style_use_x09.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_new_rcparams_keys_present():\n    for k in ('axes.xmargin', 'axes.ymargin', 'axes.linewidth', 'grid.color',\n             'grid.linestyle', 'grid.linewidth', 'xtick.color', 'ytick.color',\n             'axes.labelcolor', 'image.cmap', 'axes.prop_cycle'):\n        assert k in rcParams\n        assert rcParams.find(k) == k"
+    ]
+   ],
+   [
+    "test_test_style_use_x10.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_stylelib_keys_subset_of_rcparams():\n    # 一致性不变量：样式数据键 ⊆ rcParams 键表（双写一致——防止未来\n    # 样式数据加入 rcParams 拒收的键造成两侧状态分裂）\n    for name, data in STYLELIB.items():\n        for k in data:\n            assert k in rcParams, f\"style {name!r} key {k!r} not in rcParams\"\n            assert rcParams.find(k) == k"
+    ]
+   ],
+   [
+    "test_test_style_use_x11.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_available_matches_stylelib(tmp_path, monkeypatch):\n    # 第十一批 #6：available 为列表属性（mpl 语义——Style.available\n    # @property + 模块 __getattr__——不可调用）；扫描合并 → monkeypatch\n    # 隔离（MPLCONFIGDIR + cwd → 空 tmp——确定性）；断言放宽为子集（Rust\n    # 静态表 + 扫描可扩展——STYLELIB ⊆ available 不变量保持）。\n    monkeypatch.setenv(\"MPLCONFIGDIR\", str(tmp_path))\n    monkeypatch.chdir(tmp_path)\n    assert sorted(style_mod.AVAILABLE_STYLES) == sorted(STYLELIB.keys())\n    assert style_mod.available == sorted(style_mod.available)\n    assert set(STYLELIB.keys()) <= set(style_mod.available)"
+    ]
+   ],
+   [
+    "test_test_style_use_x12.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_pyplot_style_reexport():\n    # pyplot 重导出的 style 实例与 utils.style 同一（plt.style.use 可用）\n    assert plt.style is style_mod.style\n    plt.style.use('ggplot')\n    assert rcParams['axes.grid'] is True\n\n\n# ==================== 渲染消费（getter 直接观察） ===================="
+    ]
+   ],
+   [
+    "test_test_style_use_x13.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_prop_cycle_changes_line_color():\n    plt.figure()\n    plt.plot([1, 2], [1, 2])\n    assert plt.gca().get_lines()[0].get_color() == '#1f77b4'  # 默认 C0 tab10\n    plt.close('all')\n    style_mod.use('ggplot')\n    plt.figure()\n    plt.plot([1, 2], [1, 2])\n    assert plt.gca().get_lines()[0].get_color() == '#e24a33'  # ggplot C0\n    plt.close('all')"
+    ]
+   ],
+   [
+    "test_test_style_use_x14.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_lines_linewidth_wiring():\n    plt.figure()\n    plt.plot([1, 2], [1, 2])\n    assert plt.gca().get_lines()[0].get_linewidth() == pytest.approx(1.5)\n    plt.close('all')\n    style_mod.use({'lines.linewidth': 5.0})\n    plt.figure()\n    plt.plot([1, 2], [1, 2])\n    assert plt.gca().get_lines()[0].get_linewidth() == pytest.approx(5.0)\n    plt.close('all')"
+    ]
+   ],
+   [
+    "test_test_style_use_x15.py",
+    [
+     "# testing/test_style_use.py 测试示例\nimport pytest\n\ndef test_font_size_wiring():\n    fig, ax = plt.subplots()\n    t1 = ax.text(1, 1, 'x')\n    assert t1.get_fontsize() == pytest.approx(10.0)  # 默认 font.size\n    plt.close('all')\n    style_mod.use({'font.size': 14.0})\n    fig2, ax2 = plt.subplots()\n    t2 = ax2.text(1, 1, 'y')\n    assert t2.get_fontsize() == pytest.approx(14.0)\n    plt.close('all')"
+    ]
+   ],
+   [
+    "test_test_symlog_x06.py",
+    [
+     "# testing/test_symlog.py 测试示例\nimport pytest\n\ndef test_log_axis_regression(tmp_path):\n    # 回归：log 轴行为不变（既有功能）\n    fig, ax = plt.subplots()\n    ax.plot([0.1, 1.0, 10.0, 100.0], [0.1, 1.0, 10.0, 100.0])\n    ax.set_xscale(\"log\")\n    ax.set_yscale(\"log\")\n    assert ax.get_xscale() == \"log\"\n    out = tmp_path / \"log.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ],
+   [
+    "test_test_symlog_x07.py",
+    [
+     "# testing/test_symlog.py 测试示例\nimport pytest\n\ndef test_symlog_scatter_legend_bounds(tmp_path):\n    # scatter + legend(best 避让) + symlog：数据点映射不崩、范围对称展开\n    fig, ax = plt.subplots()\n    ax.scatter([0.0, 5.0, -5.0, 50.0, -50.0],\n               [0.0, 50.0, -50.0, 5.0, -5.0], label=\"pts\")\n    ax.plot([1.0, 10.0], [1.0, 10.0], label=\"line\")\n    ax.set_xscale(\"symlog\")\n    ax.legend()\n    x0, x1 = ax.get_xlim()\n    assert x0 < 0.0 and x1 > 0.0  # symlog 符号对称展开\n    out = tmp_path / \"sc.png\"\n    fig.savefig(str(out), dpi=60)\n    assert out.exists() and out.stat().st_size > 0"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_api_surface_01.py",
+    [
+     "# API 表面测试（testing/test_api_surface.py 第 2 个测试）\nimport pytest\n\ndef test_top_level_exports():\n    # 审计：__init__.py 顶层 __all__ = core/api 49 项 + 10 项附加导出\n    for name in (\n        \"pyplot\",\n        \"style\",\n        \"gridspec\",\n        \"ticker\",\n        \"text\",\n        \"GridSpec\",\n        \"MaxNLocator\",\n        \"MultipleLocator\",\n        \"AutoMinorLocator\",\n        \"register_sans_serif_font\",\n    ):\n        assert hasattr(rsplotlib, name), f\"rsplotlib.{name} 缺失\""
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_api_surface_02.py",
+    [
+     "# API 表面测试（testing/test_api_surface.py 第 3 个测试）\nimport pytest\n\ndef test_submodules_importable():\n    for m in (\n        \"pyplot\",\n        \"pylab\",\n        \"cm\",\n        \"colors\",\n        \"collections\",\n        \"path\",\n        \"patches\",\n        \"dates\",\n        \"gridspec\",\n        \"ticker\",\n        \"text\",\n        \"core\",\n        \"core.api\",\n        \"figure\",\n        \"layout\",\n        \"layout.gridspec\",\n        \"ticks\",\n        \"ticks.ticker\",\n        \"utils\",\n        \"utils._rcparams\",\n        \"utils._font_resolver\",\n        \"utils.style\",\n    ):\n        importlib.import_module(f\"rsplotlib.{m}\")"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_api_surface_03.py",
+    [
+     "# API 表面测试（testing/test_api_surface.py 第 4 个测试）\nimport pytest\n\ndef test_pyplot_key_functions():\n    # 审计 + 2026-12-05 实证：pyplot 级确认在位的符号。\n    # 实证缺失、勿加入断言（见审计报告 2.1）：violinplot/hexbin/contour/\n    # contourf/pcolormesh/pcolor/use（pyplot 级；顶层 rsplotlib.* 亦无\n    # violinplot/hexbin/contour/contourf——core/api 定义了但未进 __all__）\n    for name in (\n        \"plot\",\n        \"scatter\",\n        \"bar\",\n        \"barh\",\n        \"hist\",\n        \"imshow\",\n        \"figure\",\n        \"subplots\",\n        \"subplot\",\n        \"savefig\",\n        \"legend\",\n        \"colorbar\",\n        \"tight_layout\",\n        \"subplots_adjust\",\n        \"suptitle\",\n        \"xticks\",\n        \"yticks\",\n        \"xlim\",\n        \"ylim\",\n        \"gcf\",\n        \"gca\",\n        \"clf\",\n        \"close\",\n        \"show\",\n        \"draw\",\n        \"cla\",\n        \"axis\",\n        \"axhline\",\n        \"axvline\",\n        \"annotate\",\n        \"text\",\n        \"fill_between\",\n        \"fill_betweenx\",\n        \"step\",\n        \"stem\",\n        \"pie\",\n        \"boxplot\",\n        \"errorbar\",\n        \"stackplot\",\n        \"axline\",\n        \"imsave\",\n        \"imread\",\n        \"get_cmap\",\n        \"get_fignums\",\n        \"rc\",\n    ):\n        assert callable(getattr(plt, name, None)), f\"plt.{name} 缺失或不可调用\""
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_api_surface_04.py",
+    [
+     "# API 表面测试（testing/test_api_surface.py 第 5 个测试）\nimport pytest\n\ndef test_axes_key_methods():\n    # 审计 + 实证：Axes 级确认在位的方法。\n    # 实证缺失、勿加入断言：get_patch/get_spines/get_facecolor/add_line/\n    # get_position/get_children/get_xlabel/get_ylabel/set_zorder/\n    # margins(Axes 级)/savefig(Axes 级)/get_xaxis/get_yaxis\n    # （后两者是方法不存在——xaxis/yaxis 只有属性形式，见 test_axis_object_api）\n    _, ax = plt.subplots()\n    for name in (\n        \"plot\",\n        \"scatter\",\n        \"bar\",\n        \"hist\",\n        \"imshow\",\n        \"text\",\n        \"annotate\",\n        \"legend\",\n        \"grid\",\n        \"cla\",\n        \"set_xlim\",\n        \"set_ylim\",\n        \"set_title\",\n        \"set_xlabel\",\n        \"set_ylabel\",\n        \"tick_params\",\n        \"xticks\",\n        \"yticks\",\n        \"set_xticks\",\n        \"axhline\",\n        \"axvline\",\n        \"twinx\",\n        \"twiny\",\n        \"errorbar\",\n        \"fill_between\",\n        \"fill_betweenx\",\n        \"stackplot\",\n        \"step\",\n        \"stem\",\n        \"pie\",\n        \"boxplot\",\n        \"violinplot\",\n        \"hlines\",\n        \"vlines\",\n        \"set_facecolor\",\n        \"add_patch\",\n        \"add_collection\",\n        \"get_title\",\n        \"get_xlim\",\n        \"get_ylim\",\n        \"margins\",\n        \"set_aspect\",\n        \"pcolormesh\",\n        \"contourf\",\n        # 第二十批：semilogx 族 OO 方法（plt 级已存在——OO patch 三方法——\n        # mpl _axes.py:1804/1858/1905——第十九批测试发现 gap）。\n        \"semilogx\",\n        \"semilogy\",\n        \"loglog\",\n    ):\n        assert callable(getattr(ax, name, None)), f\"Axes.{name} 缺失或不可调用\""
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_api_surface_05.py",
+    [
+     "# API 表面测试（testing/test_api_surface.py 第 6 个测试）\nimport pytest\n\ndef test_axis_object_api():\n    # 实证 2026-12-05：ax.xaxis/ax.yaxis 属性存在（Rust Axis pyclass），\n    # 修正审计报告 P0-4\"属性缺失\"的误判。真实差距是 Axis 方法覆盖度\n    # （缺 set_minor_formatter/set_ticklabels/set_tick_params 等，见报告 2.3）\n    _, ax = plt.subplots()\n    for axis in (ax.xaxis, ax.yaxis):\n        for name in (\n            \"set_major_locator\",\n            \"get_major_locator\",\n            \"set_major_formatter\",\n            \"get_major_formatter\",\n            \"set_minor_locator\",\n            \"get_minor_locator\",\n            \"grid\",\n        ):\n            assert callable(getattr(axis, name, None)), (\n                f\"Axis.{name} 缺失或不可调用\"\n            )"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_axis_methods_00.py",
+    [
+     "# 轴方法测试（testing/test_axis_methods.py 第 1 个测试）\nimport pytest\n\ndef test_get_scale_linear_default():\n    fig, ax = plt.subplots()\n    assert ax.xaxis.get_scale() == \"linear\"\n    assert ax.yaxis.get_scale() == \"linear\""
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_axis_methods_01.py",
+    [
+     "# 轴方法测试（testing/test_axis_methods.py 第 2 个测试）\nimport pytest\n\ndef test_get_scale_log_symlog():\n    fig, ax = plt.subplots()\n    ax.set_xscale(\"log\")\n    ax.set_yscale(\"symlog\")\n    assert ax.xaxis.get_scale() == \"log\"\n    assert ax.yaxis.get_scale() == \"symlog\"\n\n\n# ==================== view_interval / inverted ===================="
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_axis_methods_02.py",
+    [
+     "# 轴方法测试（testing/test_axis_methods.py 第 3 个测试）\nimport pytest\n\ndef test_view_interval_roundtrip_x():\n    fig, ax = plt.subplots()\n    ax.plot([1, 2, 3], [4, 5, 6])\n    ax.xaxis.set_view_interval(-10, 10)\n    assert ax.xaxis.get_view_interval() == (-10.0, 10.0)\n    # 与 Axes.get_xlim 同源（bounds 模型）\n    assert ax.get_xlim() == (-10.0, 10.0)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_axis_methods_03.py",
+    [
+     "# 轴方法测试（testing/test_axis_methods.py 第 4 个测试）\nimport pytest\n\ndef test_view_interval_roundtrip_y():\n    fig, ax = plt.subplots()\n    ax.plot([1, 2, 3], [4, 5, 6])\n    ax.yaxis.set_view_interval(0, 100)\n    assert ax.yaxis.get_view_interval() == (0.0, 100.0)\n    assert ax.get_ylim() == (0.0, 100.0)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_axis_methods_04.py",
+    [
+     "# 轴方法测试（testing/test_axis_methods.py 第 5 个测试）\nimport pytest\n\ndef test_view_interval_ignore_kwarg_accepted():\n    fig, ax = plt.subplots()\n    ax.plot([1, 2, 3], [4, 5, 6])\n    ax.xaxis.set_view_interval(-1, 1, ignore=True)  # 接受不生效（子集）\n    assert ax.xaxis.get_view_interval() == (-1.0, 1.0)"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_axis_methods_05.py",
+    [
+     "# 轴方法测试（testing/test_axis_methods.py 第 6 个测试）\nimport pytest\n\ndef test_inverted_roundtrip():\n    fig, ax = plt.subplots()\n    assert ax.xaxis.get_inverted() is False\n    ax.xaxis.set_inverted(True)\n    assert ax.xaxis.get_inverted() is True\n    assert ax.yaxis.get_inverted() is False  # 互不影响\n    ax.yaxis.set_inverted(True)\n    assert ax.yaxis.get_inverted() is True\n\n\n# ==================== label_text ===================="
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_text_handle_00.py",
+    [
+     "# 文本句柄测试（testing/test_text_handle.py 第 1 个测试）\nimport pytest\n\ndef test_ax_text_returns_handle_with_defaults():\n    fig, ax = plt.subplots()\n    t = ax.text(1.0, 2.0, \"hello\")\n    assert isinstance(t, Text)\n    assert t.get_text() == \"hello\"\n    assert t.get_fontsize() == pytest.approx(10.0)  # D3：mpl font.size 默认\n    assert t.get_color() == \"#000000\"\n    assert t.get_ha() == \"left\"\n    assert t.get_va() == \"center\"\n    assert t.get_rotation() == pytest.approx(0.0)\n    assert t.get_position() == pytest.approx((1.0, 2.0))"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_text_handle_01.py",
+    [
+     "# 文本句柄测试（testing/test_text_handle.py 第 2 个测试）\nimport pytest\n\ndef test_text_setters_roundtrip(tmp_path):\n    fig, ax = plt.subplots()\n    t = ax.text(1.0, 1.0, \"before\", fontsize=12, color=\"red\")\n    assert t.get_fontsize() == pytest.approx(12.0)\n    assert t.get_color() == \"#ff0000\"\n    t.set_text(\"after\")\n    t.set_fontsize(16)\n    t.set_color(\"#00ff00\")\n    t.set_ha(\"right\")\n    t.set_va(\"top\")\n    t.set_position((2.0, 3.0))\n    t.set_rotation(45.0)\n    assert t.get_text() == \"after\"\n    assert t.get_fontsize() == pytest.approx(16.0)\n    assert t.get_color() == \"#00ff00\"\n    assert t.get_ha() == \"right\"\n    assert t.get_va() == \"top\"\n    assert t.get_position() == pytest.approx((2.0, 3.0))\n    assert t.get_rotation() == pytest.approx(45.0)\n    fig.savefig(str(tmp_path / \"t.png\"), dpi=60)\n    assert (tmp_path / \"t.png\").stat().st_size > 0"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_text_handle_02.py",
+    [
+     "# 文本句柄测试（testing/test_text_handle.py 第 3 个测试）\nimport pytest\n\ndef test_text_family_and_mpl_aliases(tmp_path):\n    fig, ax = plt.subplots()\n    t = ax.text(0.5, 0.5, \"font\")\n    t.set_family(\"DejaVu Sans\")  # 本机无此字体也存原名（渲染回退，不抛错）\n    assert t.get_family() == \"DejaVu Sans\"\n    t.set_horizontalalignment(\"center\")  # mpl 别名\n    t.set_verticalalignment(\"bottom\")\n    assert t.get_ha() == \"center\"\n    assert t.get_va() == \"bottom\"\n    fig.savefig(str(tmp_path / \"family.png\"), dpi=60)\n    assert (tmp_path / \"family.png\").stat().st_size > 0"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_text_handle_03.py",
+    [
+     "# 文本句柄测试（testing/test_text_handle.py 第 4 个测试）\nimport pytest\n\ndef test_plt_text_returns_handle():\n    plt.figure()\n    t = plt.text(1.0, 1.0, \"module level\", fontsize=14)\n    assert isinstance(t, Text)\n    assert t.get_fontsize() == pytest.approx(14.0)\n    t.set_text(\"changed\")\n    assert t.get_text() == \"changed\""
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_text_handle_04.py",
+    [
+     "# 文本句柄测试（testing/test_text_handle.py 第 5 个测试）\nimport pytest\n\ndef test_plt_text_default_fontsize_aligned(tmp_path):\n    # plt.text 与 ax.text 默认一致（D3/mpl font.size=10；包装层曾默认 12，#23 修正）\n    plt.figure()\n    t = plt.text(1.0, 1.0, \"d\")\n    assert t.get_fontsize() == pytest.approx(10.0)\n    fig = plt.gcf()\n    fig.savefig(str(tmp_path / \"d.png\"), dpi=60)\n    assert (tmp_path / \"d.png\").stat().st_size > 0"
+    ]
+   ]
+  ]
+ ],
+ [
+  "测试代码",
+  [
+   [
+    "test_test_text_handle_05.py",
+    [
+     "# 文本句柄测试（testing/test_text_handle.py 第 6 个测试）\nimport pytest\n\ndef test_text_remove_invalidates_handle(tmp_path):\n    fig, ax = plt.subplots()\n    ax.plot([1, 2], [1, 2])\n    t1 = ax.text(1.0, 1.0, \"t1\")\n    t2 = ax.text(2.0, 2.0, \"t2\")\n    # 移除最后一个元素：t1 句柄不受影响；被移除句柄失效（set_* no-op）\n    t2.remove()\n    t1.set_text(\"still works\")\n    assert t1.get_text() == \"still works\"\n    assert t2.get_text() is None\n    t2.set_text(\"ignored\")  # 失效句柄 no-op，不崩不误改\n    fig.savefig(str(tmp_path / \"rm.png\"), dpi=60)\n    assert (tmp_path / \"rm.png\").stat().st_size > 0"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='crimson', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='purple', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='teal', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='brown', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='navy', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='olive', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_color_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='slategray', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_style_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linestyle='-', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_style_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linestyle='--', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_style_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linestyle=':', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "plot_style_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linestyle='-.', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "scatter_marker_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', s=40, color='teal')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "scatter_marker_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', s=40, color='teal')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "scatter_marker_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', s=40, color='teal')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "scatter_marker_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', s=40, color='teal')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "bar_color_00.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='crimson')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "bar_color_01.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "bar_color_02.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "bar_color_03.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='darkorange')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型与颜色矩阵",
+  [
+   [
+    "bar_color_04.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='purple')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_00.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='viridis', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_00.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='viridis')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_01.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='plasma')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_02.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='inferno')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_03.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='magma')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_04.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='cividis')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_05.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='hot')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_06.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='cool')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "contour_cmap_07.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contour(gx, gy, zz, levels=10, cmap='spring')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "imshow_interp_00.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='viridis', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "imshow_interp_01.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='viridis', interpolation='bilinear')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "imshow_interp_02.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='viridis', interpolation='bicubic')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "imshow_interp_03.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='viridis', interpolation='gaussian')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_00.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='viridis')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_01.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='plasma', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_01.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='plasma')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_02.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='inferno', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_02.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='inferno')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_03.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='magma', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_03.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='magma')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_04.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='cividis', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_04.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='cividis')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_05.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='hot', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_05.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='hot')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_06.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='cool', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_06.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='cool')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "imshow_cmap_07.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.imshow(zz, cmap='spring', interpolation='nearest')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色映射矩阵",
+  [
+   [
+    "contourf_cmap_07.py",
+    [
+     "import math\nn = 30\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in gx] for yy in gy]\nfig = plt.figure(figsize=(5, 4))\nax = fig.add_subplot()\nax.contourf(gx, gy, zz, levels=10, cmap='spring')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 绘图",
+  [
+   [
+    "view3d_00.py",
+    [
+     "import math\nn = 30\nxs = [i / (n - 1) for i in range(n)]\nys = list(xs)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in xs] for yy in ys]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot_surface(xs, ys, zz, cmap='viridis')\nax.view_init(30, -60)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_00.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='steelblue')\nax.view_init(30, -60)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_01.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='crimson')\nax.view_init(45, -45)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_02.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='seagreen')\nax.view_init(60, -30)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_03.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='purple')\nax.view_init(20, -90)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_04.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='teal')\nax.view_init(30, 30)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_05.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='brown')\nax.view_init(80, -60)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_06.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='navy')\nax.view_init(50, -120)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "plot3d_07.py",
+    [
+     "import math\nt = [i / 50 for i in range(100)]\nxs = [math.sin(4 * math.pi * v) for v in t]\nys = [math.cos(4 * math.pi * v) for v in t]\nzs = t\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot3d(xs, ys, zs, color='darkorange')\nax.view_init(35, -75)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_00.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='crimson')\nax.view_init(30, -60)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_01.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='steelblue')\nax.view_init(45, -45)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_02.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='seagreen')\nax.view_init(60, -30)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_03.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='purple')\nax.view_init(20, -90)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_04.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='teal')\nax.view_init(30, 30)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_05.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='brown')\nax.view_init(80, -60)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_06.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='navy')\nax.view_init(50, -120)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter3d_07.py",
+    [
+     "import math, random\nxs = [random.random() for _ in range(30)]\nys = [random.random() for _ in range(30)]\nzs = [random.random() for _ in range(30)]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.scatter3d(xs, ys, zs, color='darkorange')\nax.view_init(35, -75)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 绘图",
+  [
+   [
+    "view3d_01.py",
+    [
+     "import math\nn = 30\nxs = [i / (n - 1) for i in range(n)]\nys = list(xs)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in xs] for yy in ys]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot_surface(xs, ys, zz, cmap='viridis')\nax.view_init(45, -45)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 绘图",
+  [
+   [
+    "view3d_02.py",
+    [
+     "import math\nn = 30\nxs = [i / (n - 1) for i in range(n)]\nys = list(xs)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in xs] for yy in ys]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot_surface(xs, ys, zz, cmap='viridis')\nax.view_init(60, -30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 绘图",
+  [
+   [
+    "view3d_03.py",
+    [
+     "import math\nn = 30\nxs = [i / (n - 1) for i in range(n)]\nys = list(xs)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in xs] for yy in ys]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot_surface(xs, ys, zz, cmap='viridis')\nax.view_init(20, -90)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 绘图",
+  [
+   [
+    "view3d_04.py",
+    [
+     "import math\nn = 30\nxs = [i / (n - 1) for i in range(n)]\nys = list(xs)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in xs] for yy in ys]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot_surface(xs, ys, zz, cmap='viridis')\nax.view_init(30, 30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 绘图",
+  [
+   [
+    "view3d_05.py",
+    [
+     "import math\nn = 30\nxs = [i / (n - 1) for i in range(n)]\nys = list(xs)\nzz = [[math.sin(3 * xx) * math.cos(3 * yy) for xx in xs] for yy in ys]\nfig = plt.figure(figsize=(6, 4.5))\nax = plt.subplot(projection='3d')\nax.plot_surface(xs, ys, zz, cmap='viridis')\nax.view_init(80, -60)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "Axes 方法示例",
+  [
+   [
+    "ax_method_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue')\nax.set_title(\"标题示例\", fontsize=14)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "Axes 方法示例",
+  [
+   [
+    "ax_method_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue')\nax.set_xlabel(\"X 轴\", fontsize=12)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "Axes 方法示例",
+  [
+   [
+    "ax_method_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue')\nax.set_ylabel(\"Y 轴\", fontsize=12)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_plot_0_2.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', alpha=0.2, linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_00.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='steelblue', alpha=0.3)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_01.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='steelblue', alpha=0.5)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_02.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='steelblue', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_03.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='crimson', alpha=0.3)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_04.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='crimson', alpha=0.5)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_05.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='crimson', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_06.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='seagreen', alpha=0.3)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_07.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='seagreen', alpha=0.5)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_08.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='seagreen', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_alpha_09.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='darkorange', alpha=0.5)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_scatter_0_2.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='teal', alpha=0.2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_bar_0_2.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen', alpha=0.2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_hist_0_2.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(500)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='slateblue', alpha=0.2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_plot_0_4.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', alpha=0.4, linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_scatter_0_4.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='teal', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_bar_0_4.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_hist_0_4.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(500)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='slateblue', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_plot_0_6.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', alpha=0.6, linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_scatter_0_6.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='teal', alpha=0.6)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_bar_0_6.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen', alpha=0.6)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_hist_0_6.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(500)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='slateblue', alpha=0.6)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_plot_0_8.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', alpha=0.8, linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_scatter_0_8.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='teal', alpha=0.8)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_bar_0_8.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen', alpha=0.8)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_hist_0_8.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(500)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='slateblue', alpha=0.8)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_plot_1_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', alpha=1.0, linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_scatter_1_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='teal', alpha=1.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_bar_1_0.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen', alpha=1.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "alpha_hist_1_0.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(500)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, color='slateblue', alpha=1.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_0_5.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=0.5)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_1_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=1.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_1_5.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=1.5)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_2_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=2.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_3_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=3.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_4_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=4.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_6_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=6.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "透明度与线宽矩阵",
+  [
+   [
+    "linewidth_8_0.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange', linewidth=8.0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "饼图变体",
+  [
+   [
+    "pie_basic.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\"]\nvals = [4, 2, 6]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.pie(vals, labels=labels)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "饼图变体",
+  [
+   [
+    "pie_autopct.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\"]\nvals = [4, 2, 6]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.pie(vals, labels=labels, autopct='%1.1f%%')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "饼图变体",
+  [
+   [
+    "pie_explode.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\"]\nvals = [4, 2, 6]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.pie(vals, labels=labels, explode=[0.1, 0, 0])\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "饼图变体",
+  [
+   [
+    "pie_colors.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\"]\nvals = [4, 2, 6]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.pie(vals, labels=labels, colors=['gold', 'skyblue', 'salmon'])\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "饼图变体",
+  [
+   [
+    "pie_startangle.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\"]\nvals = [4, 2, 6]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.pie(vals, labels=labels, startangle=90)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "误差带与填充",
+  [
+   [
+    "fill_between_basic.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "误差带与填充",
+  [
+   [
+    "fill_between_styled.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, alpha=0.4, color='purple')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "布局矩阵",
+  [
+   [
+    "layout_1x2.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 5))\nfor i in range(2):\n    ax = fig.add_subplot(1, 2, i + 1)\n    ax.plot([0, 1], [i, i + 1], color='steelblue')\n    ax.set_title(f'子图 {i + 1}')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "布局矩阵",
+  [
+   [
+    "layout_2x1.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 5))\nfor i in range(2):\n    ax = fig.add_subplot(2, 1, i + 1)\n    ax.plot([0, 1], [i, i + 1], color='steelblue')\n    ax.set_title(f'子图 {i + 1}')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "布局矩阵",
+  [
+   [
+    "layout_2x2.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 5))\nfor i in range(4):\n    ax = fig.add_subplot(2, 2, i + 1)\n    ax.plot([0, 1], [i, i + 1], color='steelblue')\n    ax.set_title(f'子图 {i + 1}')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "布局矩阵",
+  [
+   [
+    "layout_3x1.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 5))\nfor i in range(3):\n    ax = fig.add_subplot(3, 1, i + 1)\n    ax.plot([0, 1], [i, i + 1], color='steelblue')\n    ax.set_title(f'子图 {i + 1}')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "布局矩阵",
+  [
+   [
+    "layout_1x3.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 5))\nfor i in range(3):\n    ax = fig.add_subplot(1, 3, i + 1)\n    ax.plot([0, 1], [i, i + 1], color='steelblue')\n    ax.set_title(f'子图 {i + 1}')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "布局矩阵",
+  [
+   [
+    "layout_2x3.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 5))\nfor i in range(6):\n    ax = fig.add_subplot(2, 3, i + 1)\n    ax.plot([0, 1], [i, i + 1], color='steelblue')\n    ax.set_title(f'子图 {i + 1}')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "布局矩阵",
+  [
+   [
+    "layout_3x2.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 5))\nfor i in range(6):\n    ax = fig.add_subplot(3, 2, i + 1)\n    ax.plot([0, 1], [i, i + 1], color='steelblue')\n    ax.set_title(f'子图 {i + 1}')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_00.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\alpha + \\\\beta = \\\\gamma$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_01.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\sum_{i=0}^{n} x_i$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_02.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\int_0^1 f(x)\\\\,dx$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_03.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$e^{i\\\\pi} = -1$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_04.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\frac{a}{b}$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_05.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\sqrt{a^2 + b^2}$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_06.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\lim_{x \\\\to 0} f(x)$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_07.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\prod_{k=1}^{n} k$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_08.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$\\\\mu \\\\pm \\\\sigma$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数学公式集",
+  [
+   [
+    "formula_09.py",
+    [
+     "fig = plt.figure(figsize=(4, 3))\nax = fig.add_subplot()\nax.set_title('$y = \\\\frac{1}{2} g t^2$', fontsize=16)\nax.plot([0, 1], [0, 1], alpha=0)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='upper right')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='upper left')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='lower right')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='lower left')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='upper center')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='lower center')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='center left')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "图例位置矩阵",
+  [
+   [
+    "legend_loc_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', label='正弦')\nax.legend(loc='center right')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='crimson')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_00.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='crimson')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_00.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='crimson')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='crimson', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='seagreen', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_01.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='seagreen')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_01.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='seagreen')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='seagreen', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='steelblue', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_02.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_02.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='steelblue', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='darkorange')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='darkorange', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_03.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='darkorange')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_03.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='darkorange')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='darkorange', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='purple')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='purple', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_04.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='purple')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_04.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='purple')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='purple', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='teal')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='teal', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_05.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='teal')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_05.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='teal')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='teal', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='brown')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='brown', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_06.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='brown')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_06.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='brown')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='brown', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='navy')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='navy', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_07.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='navy')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_07.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='navy')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='navy', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='olive')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='olive', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_08.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='olive')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_08.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='olive')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='olive', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_plot_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='slategray')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_scatter_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='slategray', s=30)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_bar_09.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.bar(labels, vals, color='slategray')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_barh_09.py",
+    [
+     "labels = [\"甲\", \"乙\", \"丙\", \"丁\"]\nvals = [3, 7, 2, 5]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.barh(labels, vals, color='slategray')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "颜色与类型矩阵",
+  [
+   [
+    "m_fill_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.fill_between(x, y, color='slategray', alpha=0.4)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_plot_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_scatter_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson', s=25)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_plot_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.cos(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_scatter_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.cos(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson', s=25)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_plot_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.exp(-v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_scatter_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.exp(-v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson', s=25)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_plot_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [v * v - 2 * v + 1 for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_scatter_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [v * v - 2 * v + 1 for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson', s=25)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_plot_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [abs(math.sin(v * 5)) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_scatter_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [abs(math.sin(v * 5)) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson', s=25)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_plot_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.tanh(v * 4 - 2) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "数据函数矩阵",
+  [
+   [
+    "func_scatter_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\ny = [math.tanh(v * 4 - 2) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, color='crimson', s=25)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_00.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2])\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_type_00.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, histtype='bar', color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_type_01.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, histtype='step', color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_type_02.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, histtype='stepfilled', color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "hist_type_03.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(400)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist(data, bins=30, histtype='barstacked', color='steelblue')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "box_variant_00.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2])\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "box_variant_01.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2], widths=0.5)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "box_variant_02.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2], showfliers=False)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "box_variant_03.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2], showmeans=True)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_01.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2], notch=True)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_02.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.boxplot([data, data2], patch_artist=True)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_03.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.violinplot([data, data2])\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_04.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hist([data, data2], bins=30, stacked=True)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_06.py",
+    [
+     "import random\nhx = [random.random() for _ in range(300)]\nhy = [v + random.gauss(0, 0.1) for v in hx]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.hexbin(hx, hy, gridsize=12)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_07.py",
+    [
+     "import random\ndata = [random.gauss(0, 1) for _ in range(300)]\ndata2 = [random.gauss(1, 0.5) for _ in range(300)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.eventplot([data, data2])\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "统计图变体",
+  [
+   [
+    "stat_08.py",
+    [
+     "gx2 = [i / 4 for i in range(5)]\ngy2 = [j / 4 for j in range(5)]\ngu = [math.cos(j * 1.5) for j in range(5)]\ngv = [math.sin(j * 1.5) for j in range(5)]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.quiver(gx2, gy2, gu, gv)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='crimson', s=35)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_00.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=5, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_01.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=10, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_02.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=20, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_03.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=40, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_04.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=60, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_05.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=80, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_06.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=120, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "scatter_size_07.py",
+    [
+     "x = [i / 19 for i in range(20)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, s=200, color='teal', alpha=0.7)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='seagreen', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='steelblue', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='darkorange', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='purple', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='teal', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='brown', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='navy', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='olive', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_0_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='o', color='slategray', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='crimson', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='seagreen', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='steelblue', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='darkorange', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='purple', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='teal', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='brown', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='navy', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='olive', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_1_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='s', color='slategray', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='crimson', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='seagreen', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='steelblue', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='darkorange', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='purple', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='teal', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='brown', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='navy', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='olive', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_2_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='^', color='slategray', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='crimson', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='seagreen', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='steelblue', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='darkorange', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='purple', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='teal', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='brown', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='navy', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='olive', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "点样式矩阵",
+  [
+   [
+    "mk_3_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.scatter(x, y, marker='D', color='slategray', s=35)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='crimson', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='seagreen', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='darkorange', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='purple', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='teal', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='brown', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='navy', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='olive', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_0_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-', color='slategray', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='crimson', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='seagreen', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='darkorange', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='purple', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='teal', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='brown', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='navy', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='olive', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_1_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='--', color='slategray', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='crimson', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='seagreen', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='darkorange', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='purple', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='teal', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='brown', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='navy', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='olive', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_2_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle=':', color='slategray', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='crimson', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='seagreen', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='steelblue', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='darkorange', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='purple', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='teal', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='brown', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='navy', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_08.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='olive', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "线型颜色矩阵",
+  [
+   [
+    "ls_3_09.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, linestyle='-.', color='slategray', linewidth=2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_00.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(0, 1)\nax.set_ylim(0, 1)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_01.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(-1, 1)\nax.set_ylim(-1, 1)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_02.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(0, 0.5)\nax.set_ylim(0, 0.5)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_03.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(0, 2)\nax.set_ylim(-1, 1)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_04.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(0.1, 0.9)\nax.set_ylim(-0.5, 0.5)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_05.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(0, 1)\nax.set_ylim(-2, 2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_06.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(-0.5, 1.5)\nax.set_ylim(0, 1)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "网格与轴变体",
+  [
+   [
+    "axis_range_07.py",
+    [
+     "x = [i / 49 for i in range(50)]\ny = [math.sin(v * 3) for v in x]\nfig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot(x, y, color='seagreen')\nax.set_xlim(0, 1)\nax.set_ylim(0, 2)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_00_text_center.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.text(0.5, 0.5, '中心文本', ha='center', fontsize=14)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_01_text_topleft.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.text(0.2, 0.8, '左上文本', fontsize=12, color='crimson')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_02_annotate_arr.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.annotate('箭头标注', xy=(0.5, 0.5), xytext=(0.2, 0.8), arrowprops=dict(arrowstyle='->'))\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_03_title_16.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.set_title('标题 fontsize=16', fontsize=16)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_04_title_10.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.set_title('标题 fontsize=10', fontsize=10)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_05_xlabel_12.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.set_xlabel('X 轴标签', fontsize=12)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_06_ylabel_12.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.set_ylabel('Y 轴标签', fontsize=12)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_07_text_math.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.text(0.3, 0.6, '$\\\\sum x_i^2$', fontsize=18)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_08_text_rotated.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.text(0.3, 0.4, '旋转文本', rotation=45, fontsize=12)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "标注与文本矩阵",
+  [
+   [
+    "annot_09_text_bold.py",
+    [
+     "fig = plt.figure(figsize=(5, 3.5))\nax = fig.add_subplot()\nax.plot([0, 1], [0, 1], color='steelblue')\nax.text(0.5, 0.3, '粗体', fontweight='bold', fontsize=12)\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 进阶",
+  [
+   [
+    "multi3d_2x1.py",
+    [
+     "import math\nfig = plt.figure(figsize=(8, 7))\nax1 = plt.subplot(2, 1, 1, projection='3d')\nn = 20\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\ngz = [[math.sin(2 * math.pi * x) * math.cos(2 * math.pi * y) for x in gx] for y in gy]\nax1.plot_surface(gx, gy, gz, cmap='viridis')\nax1.set_title('surface (top)')\n\nax2 = plt.subplot(2, 1, 2, projection='3d')\nt = [i / 50 for i in range(100)]\nax2.plot3d([math.sin(4 * math.pi * v) for v in t],\n           [math.cos(4 * math.pi * v) for v in t],\n           [v for v in t], color='crimson')\nax2.set_title('spiral (bottom)')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "multi3d_2x2.py",
+    [
+     "import math\nfig = plt.figure(figsize=(9, 8))\nfor i, (elev, azim) in enumerate([(30, -60), (60, -30), (20, -90), (45, -45)]):\n    ax = plt.subplot(2, 2, i + 1, projection='3d')\n    n = 15\n    gx = [j / (n - 1) for j in range(n)]\n    gy = list(gx)\n    gz = [[math.sin(2 * math.pi * xx) * math.cos(2 * math.pi * yy)\n           for xx in gx] for yy in gy]\n    ax.plot_surface(gx, gy, gz, cmap='viridis')\n    ax.view_init(elev, azim)\n    ax.set_title(f'elev={elev}, azim={azim}', fontsize=10)\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "labels3d.py",
+    [
+     "import math\nn = 20\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\ngz = [[math.sin(2 * math.pi * x) * math.cos(2 * math.pi * y) for x in gx] for y in gy]\nfig = plt.figure(figsize=(7, 5))\nax = plt.subplot(projection='3d')\nax.plot_surface(gx, gy, gz, cmap='viridis')\nax.set_title('Ripple Surface', fontsize=14)\nax.set_xlabel('X axis')\nax.set_ylabel('Y axis')\nax.set_zlabel('Z value')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "wireframe3d.py",
+    [
+     "import math\nn = 20\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\ngz = [[math.sin(2 * math.pi * x) * math.cos(2 * math.pi * y) for x in gx] for y in gy]\nfig = plt.figure(figsize=(7, 5))\nax = plt.subplot(projection='3d')\nax.plot_wireframe(gx, gy, gz, color='steelblue')\nax.set_title('Wireframe Surface')\nfig.savefig('out.png')"
+    ]
+   ],
+   [
+    "colorbar3d.py",
+    [
+     "import math\nn = 20\ngx = [i / (n - 1) for i in range(n)]\ngy = list(gx)\ngz = [[math.sin(2 * math.pi * x) * math.cos(2 * math.pi * y) for x in gx] for y in gy]\nfig = plt.figure(figsize=(7, 5))\nax = plt.subplot(projection='3d')\nax.plot_surface(gx, gy, gz, cmap='viridis')\nax.set_title('3D surface + colorbar')\nax.colorbar()\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ],
+ [
+  "3D 进阶",
+  [
+   [
+    "combo3d.py",
+    [
+     "import math\nfig = plt.figure(figsize=(7, 5))\nax = plt.subplot(projection='3d')\nt = [i / 50 for i in range(100)]\nax.plot3d([math.sin(4 * math.pi * v) for v in t],\n          [math.cos(4 * math.pi * v) for v in t],\n          [v for v in t], color='crimson')\nax.scatter3d([0], [0], [0.5], color='navy')\nax.scatter3d([0], [0], [0.9], color='seagreen')\nax.set_title('Line + Scatter in 3D')\nfig.savefig('out.png')"
+    ]
+   ]
+  ]
+ ]
+]

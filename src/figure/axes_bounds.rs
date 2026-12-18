@@ -304,14 +304,28 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::Image { img_w, img_h, .. } => {
+            PlotElement::Image { img_w, img_h, extent, .. } => {
                 if *img_w == 0 || *img_h == 0 {
                     continue;
                 }
-                x_min = 0.0;
-                x_max = *img_w as f64;
-                y_min = 0.0;
-                y_max = *img_h as f64;
+                // mpl imshow extent：数据坐标范围覆盖（2026-12-13——此前 extent
+                // 接受但忽略，bounds 恒像素索引）。显式 xlim/ylim（imshow 创建期
+                // 已写入/用户 set_xlim）在尾部覆盖优先——此处 extent 仅为无显式
+                // limits 场景（imsave/tight_layout 直渲染）提供正确范围。
+                match extent {
+                    Some((ex0, ex1, ey0, ey1)) => {
+                        x_min = ex0.min(*ex1);
+                        x_max = ex0.max(*ex1);
+                        y_min = ey0.min(*ey1);
+                        y_max = ey0.max(*ey1);
+                    }
+                    None => {
+                        x_min = 0.0;
+                        x_max = *img_w as f64;
+                        y_min = 0.0;
+                        y_max = *img_h as f64;
+                    }
+                }
                 tight_image = true;
             }
             PlotElement::Text { x, y, .. } => {
@@ -546,7 +560,7 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::ErrorBar { x, y, yerr, .. } => {
+            PlotElement::ErrorBar { x, y, yerr, yerr_lo, yerr_hi, .. } => {
                 for &v in x {
                     let tv = tx(v);
                     if tv > f64::NEG_INFINITY && tv < x_min {
@@ -565,7 +579,21 @@ pub fn compute_bounds(
                         y_max = tv;
                     }
                 }
-                if let Some(ye_vec) = yerr.as_ref() {
+                // (n,2) 形态优先（逐点 lo/hi 两臂——与渲染同源）；否则对称 ±err
+                if let (Some(lo_v), Some(hi_v)) = (yerr_lo.as_ref(), yerr_hi.as_ref()) {
+                    for (i, &yv) in y.iter().enumerate() {
+                        if let (Some(&lo_e), Some(&hi_e)) = (lo_v.get(i), hi_v.get(i)) {
+                            let tv_lo = ty(yv - lo_e);
+                            let tv_hi = ty(yv + hi_e);
+                            if tv_lo > f64::NEG_INFINITY && tv_lo < y_min {
+                                y_min = tv_lo;
+                            }
+                            if tv_hi > y_max {
+                                y_max = tv_hi;
+                            }
+                        }
+                    }
+                } else if let Some(ye_vec) = yerr.as_ref() {
                     for (i, &yv) in y.iter().enumerate() {
                         let ye = if i < ye_vec.len() { ye_vec[i] } else { 0.0_f64 };
                         let tv_lo = ty(yv - ye);
