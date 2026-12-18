@@ -26,6 +26,89 @@ def _get_rcparams():
 rcParams = mpl.rcParams
 
 
+class _rc_context:
+    """matplotlib rc_context 等价物：上下文内临时覆盖 rcParams，退出恢复。
+
+    - rc=dict：显式键值（与 mpl 同参名）；
+    - fname：.mplstyle 文件路径（复用 style 模块解析器；rc 与 fname 同给时 rc 优先——mpl 语义）；
+    - 上下文体内对 rcParams 的改动同样在退出时恢复（保存的是进入时快照——mpl
+      「changed both through the context manager and in the body will be reset」语义）。
+    子集：backend 键不在 rsplotlib rcParams 表内（无后端概念——mpl 亦不重置它，行为一致）。
+    """
+
+    def __init__(self, rc=None, fname=None):
+        self._rc = {}
+        if fname is not None:
+            from .utils.style import _parse_mplstyle
+            try:
+                self._rc.update(_parse_mplstyle(str(fname)))
+            except OSError:
+                raise
+        if rc is not None:
+            if not isinstance(rc, dict):
+                raise TypeError("rc_context: rc 参数必须为 dict")
+            self._rc.update(rc)
+        self._saved = None
+
+    def __enter__(self):
+        # 进入快照（浅拷贝——list 值经 copy 防上下文内 mutate 别名）
+        self._saved = {k: (list(v) if isinstance(v, list) else v) for k, v in rcParams.items()}
+        for k, v in self._rc.items():
+            rcParams[k] = v  # 未知键 → RcParams KeyError（mpl 同款校验）
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._saved is not None:
+            rcParams.clear()
+            rcParams.update(self._saved)
+            self._saved = None
+        return False
+
+
+def rc_context(rc=None, fname=None):
+    """返回临时修改 rcParams 的上下文管理器（matplotlib rc_context 兼容）。
+
+    用法::
+
+        with plt.rc_context({'lines.linewidth': 2}):
+            plt.plot([0, 1], [0, 1])
+        # 退出后 lines.linewidth 恢复原值
+
+    参数:
+        rc: dict——临时设置的 rcParams 键值
+        fname: str/PathLike——.mplstyle 文件（rc 同给时 rc 优先）
+    """
+    return _rc_context(rc=rc, fname=fname)
+
+
+def fignum_exists(fignum):
+    """图编号是否存在且打开（matplotlib fignum_exists 兼容）。
+
+    参数:
+        fignum: 图编号（int 或可转 int 的编号/字符串数字）
+    返回:
+        bool——注册表中存在返回 True；不可转 int → TypeError（mpl 同款）
+    """
+    try:
+        n = int(fignum)
+    except (TypeError, ValueError):
+        raise TypeError(f"expected a float or integer, not {type(fignum).__name__}")
+    return n in get_fignums()
+
+
+def delaxes(ax):
+    """从当前图形删除坐标区（matplotlib delaxes 兼容）。
+
+    参数:
+        ax: Axes 对象（必须属于当前 figure——否则 ValueError）
+    子集：删除后 current_axes_index 收敛到剩余列表（mpl 的 canvas 重绘交互无对应）。
+    """
+    fig = _get_figure()
+    if fig is None:
+        raise ValueError("delaxes: No current figure")
+    return _rsplotlib.delaxes(fig, ax)
+
+
 def rc(group, **kwargs):
     """设置全局 rcParams（matplotlib.rc 兼容）。
 
@@ -1774,7 +1857,10 @@ def imshow(x, cmap=None, norm=None, aspect=None, interpolation=None,
            为块状显示、有明显分界线；'bilinear'/'bicubic' 等对像素做平滑上采样，
            颜色渐变、无硬分界线
         norm: matplotlib Normalize/LogNorm 或 'linear'/'log'。LogNorm 时按对数刻度
-           归一化上色，颜色条刻度呈 10 的幂；extent 等: 接受但当前不生效
+           归一化上色，颜色条刻度呈 10 的幂
+        extent: (left, right, bottom, top)——图像覆盖的数据坐标范围（2026-12-13
+           接线：此前接受但忽略；生效后同步设置轴限——mpl set_extent 语义；
+           空范围 → ValueError）
     """
     # numpy 风格数组（暴露 __array_interface__）直接下沉给 Rust，由底层零拷贝式
     # 读取原始缓冲区；仅对普通 list/tuple 等才在 Python 层递归转换。避免对大图像
@@ -1784,13 +1870,20 @@ def imshow(x, cmap=None, norm=None, aspect=None, interpolation=None,
     cmap = rcParams['image.cmap'] if cmap is None else cmap  # P0-7：image.cmap（style.use/直设 rcParams 均生效）
     aspect = 'equal' if aspect is None else aspect
     vmin, vmax = _norm_vminmax(norm, vmin, vmax)
+    # extent 形态校验 + list→tuple 规范化（pyo3 tuple 严格提取——list 拒绝同款坑）
+    if extent is not None:
+        try:
+            extent = tuple(float(extent[i]) for i in range(4))
+        except (TypeError, IndexError, ValueError):
+            raise ValueError("extent 需要 (left, right, bottom, top) 四个数值")
     ax = _get_axes()
     if ax is not None and hasattr(ax, 'imshow'):
         ax.imshow(x, cmap=cmap, aspect=aspect, vmin=vmin, vmax=vmax,
-                  alpha=alpha, origin=origin, interpolation=interpolation, norm=norm)
+                  alpha=alpha, origin=origin, interpolation=interpolation, norm=norm,
+                  extent=extent)
         return _get_figure()
     return _rsplotlib.imshow(x, cmap, aspect, vmin, vmax, alpha, origin,
-                             interpolation, _norm_kind(norm))
+                             interpolation, _norm_kind(norm), extent)
 
 
 def imsave(fname, arr, **kwargs):
@@ -3063,9 +3156,23 @@ def subplot(*args, **kwargs):
     if polar and projection is None:
         projection = 'polar'
 
-    # 3D 路由：projection='3d' 返回 Axes3D（占满整个 figure——MVP 子集）
+    # 3D 路由：projection='3d' 返回 Axes3D（支持 subplot 网格位置参数）
     if projection == '3d':
-        return gcf().add_subplot_3d()
+        if len(args) == 0:
+            nrows, ncols, index = 1, 1, 1
+        elif len(args) == 1:
+            pos = args[0]
+            if isinstance(pos, int) and not isinstance(pos, bool):
+                nrows, ncols, index = pos // 100, (pos // 10) % 10, pos % 10
+            elif hasattr(pos, 'rowStart'):
+                nrows, ncols, index = _spec_to_grid(pos)
+            else:
+                nrows, ncols, index = 1, 1, 1
+        elif len(args) == 3:
+            nrows, ncols, index = args
+        else:
+            nrows, ncols, index = 1, 1, 1
+        return gcf().add_subplot_3d(nrows, ncols, index)
 
     if len(args) == 0:
         nrows, ncols, index = 1, 1, 1
@@ -3167,13 +3274,26 @@ def axes(arg=None, **kwargs):
     """向当前图形添加一个坐标区并返回它 (matplotlib plt.axes 兼容)。
 
     arg 为 None 时在当前图形上创建一个全幅坐标区 (等价于 add_subplot())；
-    没有当前图形则新建一个。传入 rect [left, bottom, width, height] 的定位形式
-    当前不支持，按全幅处理。其余关键字作为坐标区属性 (如 xlabel/ylabel/title) 应用。
+    没有当前图形则新建一个。arg 为 rect [left, bottom, width, height]（0-1
+    使用区分数）时按该矩形放置（2026-12-13 gap 修复——mpl plt.axes rect
+    形态；此前按全幅处理并告警忽略）。其余关键字作为坐标区属性
+    (如 xlabel/ylabel/title) 应用。
     """
     fig = _get_figure()
     if fig is None:
         fig = figure()
-    ax = fig.add_subplot()
+    if isinstance(arg, (list, tuple)):
+        if len(arg) != 4:
+            raise ValueError(
+                "axes(): rect 参数必须为 [left, bottom, width, height] 四个值"
+            )
+        ax = fig.add_axes(list(arg))
+    elif arg is None:
+        ax = fig.add_subplot()
+    else:
+        raise TypeError(
+            f"axes(): 不支持的参数类型 {type(arg).__name__}（None 或 rect 序列）"
+        )
     if kwargs:
         ax.set(**kwargs)
     return ax
@@ -3205,6 +3325,9 @@ def savefig(fname, **kwargs):
     """
     dpi = kwargs.pop('dpi', None)
     facecolor = kwargs.pop('facecolor', None)
+    # 2026-12-13 gap 修复：format/quality 接线 Rust savefig（mpl 同名参数）
+    fmt = kwargs.pop('format', None)
+    quality = kwargs.pop('quality', None)
     bbox_inches = kwargs.pop('bbox_inches', None)
     # 未支持参数：显式告警而非静默丢弃（P0-8，2026-12-05）
     if kwargs.pop('pad_inches', None) is not None:
@@ -3225,8 +3348,13 @@ def savefig(fname, **kwargs):
             stacklevel=2,
         )
     if bbox_inches not in (None, 'standard', 'tight'):
-        warnings.warn(f"savefig: bbox_inches={bbox_inches!r} 仅支持 'tight'/'standard'/None，已忽略", stacklevel=2)
+        # 2026-12-13：数值 bbox_inches [l,b,r,t]（figure-fraction 裁剪框）暂未
+        # 支持——显式告警忽略（mpl 支持——子集记录）
+        warnings.warn(f"savefig: bbox_inches={bbox_inches!r} 仅支持 'tight'/'standard'/None（数值裁剪框暂未支持），已忽略", stacklevel=2)
         bbox_inches = None
+    if quality is not None and fmt not in (None, 'jpg', 'jpeg') and not str(fname).lower().endswith(('.jpg', '.jpeg')):
+        warnings.warn("savefig: quality 仅对 JPEG 输出生效，已忽略", stacklevel=2)
+        quality = None
     if kwargs:
         warnings.warn(f"savefig: 不支持的关键字参数 {sorted(kwargs)} 已忽略", stacklevel=2)
 
@@ -3234,12 +3362,12 @@ def savefig(fname, **kwargs):
     if fig is not None:
         if bbox_inches == 'tight':
             fig.tight_layout()
-        fig.savefig(fname, dpi, facecolor)
+        fig.savefig(fname, dpi, facecolor, fmt, quality)
         return
     # 无 Figure 时回退到模块级
     if bbox_inches == 'tight':
         _rsplotlib.tight_layout()
-    _rsplotlib.savefig(fname, dpi, facecolor)
+    _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality)
 
 
 def show(**kwargs):
@@ -4431,13 +4559,22 @@ def _patch_axes():
     _orig_imshow = _rs.Axes.imshow
 
     def _imshow(self, x, cmap=None, aspect='equal', vmin=None, vmax=None,
-                alpha=None, origin=None, interpolation=None, norm=None, **kwargs):
+                alpha=None, origin=None, interpolation=None, norm=None, extent=None, **kwargs):
         vmin, vmax = _norm_vminmax(norm, vmin, vmax)
         cmap = cmap or rcParams['image.cmap']  # P0-7：image.cmap
         aspect = aspect or 'equal'
+        # extent 直通（2026-12-13 接线——此前 **kwargs 静默吞掉：Rust Axes.imshow
+        # 已加 extent 参（xlim/ylim 同步+bounds/渲染消费）——patch 层必须显式转发，
+        # monkey-patch 遮蔽陷阱同款教训）。list→tuple 规范化：pyo3 的 (f64,f64,f64,f64)
+        # 严格只接受 Python tuple、拒绝 list（TypeError——LineCollection segments 同款坑）。
+        if extent is not None:
+            try:
+                extent = tuple(float(extent[i]) for i in range(4))
+            except (TypeError, IndexError, ValueError):
+                raise ValueError("extent 需要 (left, right, bottom, top) 四个数值")
         _orig_imshow(self, x, cmap=cmap, aspect=aspect, vmin=vmin, vmax=vmax,
                      alpha=alpha, origin=origin, interpolation=interpolation,
-                     norm=_norm_kind(norm))
+                     norm=_norm_kind(norm), extent=extent)
         return _ScalarMappable(self)
 
     _rs.Axes.imshow = _imshow
@@ -5390,6 +5527,14 @@ def _patch_axes():
         handlelength = kwargs.pop('handlelength', None)
         handletextpad = kwargs.pop('handletextpad', None)
         columnspacing = kwargs.pop('columnspacing', None)
+        # 2026-12-13 gap 修复：bbox_to_anchor（(x, y) axes-fraction 锚定——
+        # Rust legend/set_legend_entries 同名参数接线）
+        bbox_to_anchor = kwargs.pop('bbox_to_anchor', None)
+        if bbox_to_anchor is not None:
+            try:
+                bbox_to_anchor = (float(bbox_to_anchor[0]), float(bbox_to_anchor[1]))
+            except (TypeError, IndexError, KeyError):
+                raise ValueError("legend: bbox_to_anchor 需要 (x, y) 两个数值")
         if len(args) == 2:
             handles, labels = args[0], args[1]
         elif len(args) == 1:
@@ -5429,11 +5574,12 @@ def _patch_axes():
                 title=title, title_fontsize=title_fontsize, labelcolor=labelcolor,
                 borderpad=borderpad, labelspacing=labelspacing,
                 handlelength=handlelength, handletextpad=handletextpad,
-                columnspacing=columnspacing, ncol=ncol)
+                columnspacing=columnspacing, ncol=ncol,
+                bbox_to_anchor=bbox_to_anchor)
         return _orig_legend(self, loc, facecolor, framealpha, edgecolor, fontsize, ncol,
                             frameon, shadow, title, title_fontsize, labelcolor,
                             borderpad, labelspacing, handlelength, handletextpad,
-                            columnspacing)
+                            columnspacing, bbox_to_anchor=bbox_to_anchor)
 
     _rs.Axes.legend = _legend
 
@@ -5546,11 +5692,51 @@ def _patch_axes():
 
     _orig_text = _rs.Axes.text
 
-    def _text(self, x, y, s, fontsize=None, color=None, c=None, family=None, rotation=None, horizontalalignment=None, verticalalignment=None, transform=None, bbox=None, clip_on=None, alpha=None, weight=None, dx=None, dy=None, **kwargs):
+    def _text(self, *args, **kwargs):
+        # mpl 签名 text(x, y, s, ...)：s= 关键字形式兼容（2026-12-13 gap 修复——
+        # 此前 s 仅位置参，`ax.text(0, 0, s="hi")` 走 kwargs 丢失 → s 缺位 TypeError）
+        s = kwargs.pop('s', None)
+        if s is None and len(args) >= 3:
+            s = args[2]
+            args = args[:2] + args[3:]
+        if s is None:
+            s = ''
+        fontsize = kwargs.pop('fontsize', None)
+        color = kwargs.pop('color', None)
+        c = kwargs.pop('c', None)
+        family = kwargs.pop('family', None)
+        rotation = kwargs.pop('rotation', None)
+        horizontalalignment = kwargs.pop('horizontalalignment', None)
+        verticalalignment = kwargs.pop('verticalalignment', None)
+        transform = kwargs.pop('transform', None)
+        bbox = kwargs.pop('bbox', None)
+        clip_on = kwargs.pop('clip_on', None)
+        alpha = kwargs.pop('alpha', None)
+        weight = kwargs.pop('weight', None)
+        dx = kwargs.pop('dx', None)
+        dy = kwargs.pop('dy', None)
+        # 别名兼容（mpl Text 属性名 kwargs）
+        if fontsize is None:
+            fontsize = kwargs.pop('size', None)
+        if horizontalalignment is None:
+            horizontalalignment = kwargs.pop('ha', None)
+        if verticalalignment is None:
+            verticalalignment = kwargs.pop('va', None)
+        if kwargs:
+            # 未支持键显式告警（P0-10 先例——不静默丢弃）
+            import warnings as _warnings
+            _warnings.warn(
+                f"Axes.text: unsupported keyword arguments {sorted(kwargs)} ignored",
+                stacklevel=2,
+            )
+        if len(args) >= 2:
+            x, y = args[0], args[1]
+        else:
+            x = y = None
+        if x is None or y is None:
+            raise TypeError("Axes.text() requires x and y")
         if not isinstance(s, str):
             s = str(s)
-        if fontsize is None:
-            fontsize = kwargs.get('size', None)
         if hasattr(x, 'item'):
             x = x.item()
         elif not isinstance(x, (int, float)):

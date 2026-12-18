@@ -1369,6 +1369,7 @@ fn render_image_smooth<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    extent: Option<(f64, f64, f64, f64)>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1381,6 +1382,14 @@ where
         return Ok(());
     }
     let to_u8 = |v: f64| v.round().clamp(0.0, 255.0) as u8;
+    // extent 坐标映射（同 render_image_nearest_bitmap——None 单位映射零变化）：
+    // 像素 data_x/data_y（数据坐标）→ 像素索引空间 [0,n_cols]/[0,n_rows]
+    let (ex0, ex_span, ey0, ey_span) = match extent {
+        Some((a, b, c, d)) => (a, (b - a), c, (d - c)),
+        None => (0.0, n_cols as f64, 0.0, n_rows as f64),
+    };
+    let to_col = |v: f64| (v - ex0) / ex_span * n_cols as f64;
+    let to_row = |v: f64| (v - ey0) / ey_span * n_rows as f64;
 
     if bitmap {
         let x_per_pix = (x_max - x_min) / pw;
@@ -1408,16 +1417,18 @@ where
                 for local in 0..chunk_rows {
                     let yy = (yy0 + local) as i32;
                     let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-                    if data_y < 0.0 || data_y > n_rows as f64 {
+                    let row_f = to_row(data_y);
+                    if row_f < 0.0 || row_f > n_rows as f64 {
                         continue;
                     }
-                    let sr = (data_y - 0.5).clamp(0.0, max_r);
+                    let sr = (row_f - 0.5).clamp(0.0, max_r);
                     for xx in 0..pw_i {
                         let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                        if data_x < 0.0 || data_x > n_cols as f64 {
+                        let col_f = to_col(data_x);
+                        if col_f < 0.0 || col_f > n_cols as f64 {
                             continue;
                         }
-                        let sc = (data_x - 0.5).clamp(0.0, max_c);
+                        let sc = (col_f - 0.5).clamp(0.0, max_c);
                         let (r, g, b) = sample_image(pixels, n_cols, n_rows, sr, sc, bicubic);
                         crate::utils::rgb_backend::put_rgb_pixel(
                             chunk,
@@ -1444,16 +1455,18 @@ where
             for yy in 0..ph_i {
                 // 像素中心数据 y（y 翻转：像素行 0 对应 y_max 顶部）
                 let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-                if data_y < 0.0 || data_y > n_rows as f64 {
+                let row_f = to_row(data_y);
+                if row_f < 0.0 || row_f > n_rows as f64 {
                     continue;
                 }
-                let sr = (data_y - 0.5).clamp(0.0, max_r);
+                let sr = (row_f - 0.5).clamp(0.0, max_r);
                 for xx in 0..pw_i {
                     let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                    if data_x < 0.0 || data_x > n_cols as f64 {
+                    let col_f = to_col(data_x);
+                    if col_f < 0.0 || col_f > n_cols as f64 {
                         continue;
                     }
-                    let sc = (data_x - 0.5).clamp(0.0, max_c);
+                    let sc = (col_f - 0.5).clamp(0.0, max_c);
                     let (r, g, b) = sample_image(pixels, n_cols, n_rows, sr, sc, bicubic);
                     let color = plotters::style::RGBAColor(to_u8(r), to_u8(g), to_u8(b), alpha);
                     area.draw_pixel((xx, yy), &color).map_err(|e| {
@@ -1464,18 +1477,26 @@ where
         }
     } else {
         // SVG：上采样到目标网格（每维不超过 CAP），逐 cell 画矩形。
+        // extent 映射：目标网格在像素索引空间均分采样，矩形坐标逆映射回数据空间
+        //（None → 索引=数据恒等，零变化）。
         const CAP: usize = 200;
         let target_cols = (pw as usize).clamp(n_cols, CAP);
         let target_rows = (ph as usize).clamp(n_rows, CAP);
         let (max_r, max_c) = ((n_rows - 1) as f64, (n_cols - 1) as f64);
+        let inv_col = |v: f64| ex0 + v / n_cols as f64 * ex_span;
+        let inv_row = |v: f64| ey0 + v / n_rows as f64 * ey_span;
         for tj in 0..target_rows {
-            let y0 = tj as f64 / target_rows as f64 * n_rows as f64;
-            let y1 = (tj + 1) as f64 / target_rows as f64 * n_rows as f64;
-            let sr = ((y0 + y1) * 0.5 - 0.5).clamp(0.0, max_r);
+            let y0i = tj as f64 / target_rows as f64 * n_rows as f64;
+            let y1i = (tj + 1) as f64 / target_rows as f64 * n_rows as f64;
+            let sr = ((y0i + y1i) * 0.5 - 0.5).clamp(0.0, max_r);
+            let y0 = inv_row(y0i);
+            let y1 = inv_row(y1i);
             for ti in 0..target_cols {
-                let x0 = ti as f64 / target_cols as f64 * n_cols as f64;
-                let x1 = (ti + 1) as f64 / target_cols as f64 * n_cols as f64;
-                let sc = ((x0 + x1) * 0.5 - 0.5).clamp(0.0, max_c);
+                let x0i = ti as f64 / target_cols as f64 * n_cols as f64;
+                let x1i = (ti + 1) as f64 / target_cols as f64 * n_cols as f64;
+                let sc = ((x0i + x1i) * 0.5 - 0.5).clamp(0.0, max_c);
+                let x0 = inv_col(x0i);
+                let x1 = inv_col(x1i);
                 let (r, g, b) = sample_image(pixels, n_cols, n_rows, sr, sc, bicubic);
                 let style =
                     plotters::style::RGBAColor(to_u8(r), to_u8(g), to_u8(b), alpha).filled();
@@ -1505,6 +1526,7 @@ fn render_image_nearest_bitmap<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    extent: Option<(f64, f64, f64, f64)>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1521,6 +1543,17 @@ where
     if x_per_pix == 0.0 || y_per_pix == 0.0 {
         return Ok(());
     }
+    // extent 坐标映射（mpl imshow extent——2026-12-13）：data_x/data_y 是数据坐标
+    //（chart 范围 = extent 时为 [ex0,ex1]），须归一化到像素索引空间 [0,n_cols]/
+    // [0,n_rows] 再 floor 取 cell。None → 单位映射 [0,n_cols]（默认像素索引坐标，
+    // 零变化）；Some → (data-ex0)/(ex1-ex0)×n_cols。此前直接 floor(data_x) 当索引
+    // → extent 场景图像挤角落（视觉验证捕获）。
+    let (ex0, ex_span, ey0, ey_span) = match extent {
+        Some((a, b, c, d)) => (a, (b - a), c, (d - c)),
+        None => (0.0, n_cols as f64, 0.0, n_rows as f64),
+    };
+    let to_col = |v: f64| (v - ex0) / ex_span * n_cols as f64;
+    let to_row = |v: f64| (v - ey0) / ey_span * n_rows as f64;
     let area = chart.plotting_area().strip_coord_spec();
     let base = area.get_base_pixel();
     let (pw_i, ph_i) = (pw as i32, ph as i32);
@@ -1539,17 +1572,19 @@ where
             for local in 0..chunk_rows {
                 let yy = (yy0 + local) as i32;
                 let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-                if data_y < 0.0 || data_y > n_rows as f64 {
+                let row_f = to_row(data_y);
+                if row_f < 0.0 || row_f > n_rows as f64 {
                     continue;
                 }
-                let r = (data_y.floor() as isize).clamp(0, max_r) as usize;
+                let r = (row_f.floor() as isize).clamp(0, max_r) as usize;
                 let row_base = r * n_cols;
                 for xx in 0..pw_i {
                     let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                    if data_x < 0.0 || data_x > n_cols as f64 {
+                    let col_f = to_col(data_x);
+                    if col_f < 0.0 || col_f > n_cols as f64 {
                         continue;
                     }
-                    let c = (data_x.floor() as isize).clamp(0, max_c) as usize;
+                    let c = (col_f.floor() as isize).clamp(0, max_c) as usize;
                     let (pr, pg, pb) = pixels[row_base + c];
                     crate::utils::rgb_backend::put_rgb_pixel(
                         chunk,
@@ -1570,17 +1605,19 @@ where
         for yy in 0..ph_i {
             // 像素中心数据 y（y 翻转：像素行 0 对应 y_max 顶部）
             let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-            if data_y < 0.0 || data_y > n_rows as f64 {
+            let row_f = to_row(data_y);
+            if row_f < 0.0 || row_f > n_rows as f64 {
                 continue;
             }
-            let r = (data_y.floor() as isize).clamp(0, max_r) as usize;
+            let r = (row_f.floor() as isize).clamp(0, max_r) as usize;
             let row_base = r * n_cols;
             for xx in 0..pw_i {
                 let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                if data_x < 0.0 || data_x > n_cols as f64 {
+                let col_f = to_col(data_x);
+                if col_f < 0.0 || col_f > n_cols as f64 {
                     continue;
                 }
-                let c = (data_x.floor() as isize).clamp(0, max_c) as usize;
+                let c = (col_f.floor() as isize).clamp(0, max_c) as usize;
                 let (pr, pg, pb) = pixels[row_base + c];
                 let color = plotters::style::RGBAColor(pr, pg, pb, alpha);
                 area.draw_pixel((xx, yy), &color)
@@ -2202,6 +2239,8 @@ where
                 showmeans,
                 showmedians,
                 showextrema,
+                quantiles,
+                bw_method,
                 vert,
                 colors,
                 alpha: _,
@@ -2235,10 +2274,14 @@ where
                     let width = *widths.get(di).unwrap_or(&0.5) * 0.5;
 
                     let mean_val: f64 = dataset.iter().sum::<f64>() / dataset.len() as f64;
-                    let variance: f64 =
-                        dataset.iter().map(|&x| (x - mean_val).powi(2)).sum::<f64>()
-                            / dataset.len() as f64;
-                    let std_val = variance.sqrt();
+                    // bw_method 因子参与高斯核带宽（std×factor——mpl bw_method
+                    // 标量语义；1.0 = 默认现状零变化）
+                    let std_val = {
+                        let variance: f64 =
+                            dataset.iter().map(|&x| (x - mean_val).powi(2)).sum::<f64>()
+                                / dataset.len() as f64;
+                        variance.sqrt() * bw_method
+                    };
 
                     let min_val = *dataset
                         .iter()
@@ -2369,6 +2412,37 @@ where
                                     ))
                                 })?;
                         }
+
+                        // quantiles 分位线（ mpl violinplot quantiles=[...] 语义：
+                        // 每个分位数一条横线——排序后线性插值（np.percentile 默认
+                        // 'linear' 同款）；线宽 1.5、颜色随箱体（mpl Quantiles 子集）
+                        if !quantiles.is_empty() {
+                            let mut sorted = dataset.clone();
+                            sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                            let n = sorted.len();
+                            let q_style = rgb.stroke_width(1);
+                            for &q in quantiles.iter() {
+                                // linear 插值：h = q×(n-1)；lo=floor(h)、frac=h-lo
+                                let h = q * (n.saturating_sub(1)) as f64;
+                                let lo = (h.floor() as usize).min(n - 1);
+                                let hi = (lo + 1).min(n - 1);
+                                let frac = h - h.floor();
+                                let q_val = sorted[lo] * (1.0 - frac) + sorted[hi] * frac;
+                                let half_width = width * 0.5;
+                                let (x1, x2) = (pos - half_width, pos + half_width);
+                                let q_line = vec![to_xy(x1, q_val), to_xy(x2, q_val)];
+                                chart
+                                    .draw_series(std::iter::once(PathElement::new(
+                                        q_line, q_style.clone(),
+                                    )))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!(
+                                            "Failed to draw violin quantile: {}",
+                                            e
+                                        ))
+                                    })?;
+                            }
+                        }
                     }
                 }
             }
@@ -2379,6 +2453,7 @@ where
                 alpha,
                 interpolation,
                 raw: _,
+                extent,
             } => {
                 let (img_w, img_h) = (*img_w, *img_h);
                 if img_w == 0 || img_h == 0 {
@@ -2390,17 +2465,28 @@ where
                         // 开销与输出面积成正比（而非源像素数），大图快很多。
                         render_image_nearest_bitmap(
                             chart, pixels, img_w, img_h, *alpha, x_min, x_max, y_min, y_max,
+                            *extent,
                         )?;
                     } else {
                         // SVG 后端：每个源 cell 画一个矩形，块状、有明显分界线。
+                        // extent 映射：cell (c,r) 的索引空间角点逆映射回数据空间
+                        //（None → 恒等，零变化）——与 render_image_smooth SVG 分支同构。
+                        let (ex0, ex_span, ey0, ey_span) = match *extent {
+                            Some((a, b, c, d)) => (a, (b - a), c, (d - c)),
+                            None => (0.0, img_w as f64, 0.0, img_h as f64),
+                        };
                         for r in 0..img_h {
                             let row_base = r * img_w;
                             for c in 0..img_w {
                                 let (pr, pg, pb) = pixels[row_base + c];
                                 let style = plotters::style::RGBAColor(pr, pg, pb, *alpha).filled();
+                                let x0 = ex0 + c as f64 / img_w as f64 * ex_span;
+                                let x1 = ex0 + (c + 1) as f64 / img_w as f64 * ex_span;
+                                let y0 = ey0 + r as f64 / img_h as f64 * ey_span;
+                                let y1 = ey0 + (r + 1) as f64 / img_h as f64 * ey_span;
                                 chart
                                     .draw_series(std::iter::once(Rectangle::new(
-                                        [(c as f64, r as f64), ((c + 1) as f64, (r + 1) as f64)],
+                                        [(x0, y0), (x1, y1)],
                                         style,
                                     )))
                                     .map_err(|e| {
@@ -2417,7 +2503,7 @@ where
                     let bicubic = interpolation != "bilinear";
                     render_image_smooth(
                         chart, pixels, img_w, img_h, *alpha, bicubic, bitmap, x_min, x_max, y_min,
-                        y_max,
+                        y_max, *extent,
                     )?;
                 }
             }
@@ -2958,6 +3044,10 @@ where
                 uplims,
                 xlolims,
                 xuplims,
+                yerr_lo,
+                yerr_hi,
+                xerr_lo,
+                xerr_hi,
                 ..
             } => {
                 let idx = 0;
@@ -2989,26 +3079,40 @@ where
                     if !txv.is_finite() || !tyv.is_finite() {
                         continue;
                     }
-                    let ye = if let Some(vec) = yerr.as_ref() {
-                        if i < vec.len() { vec[i] } else { 0.0_f64 }
-                    } else {
-                        0.0
+                    // 端点解析：(n,2) 形态（yerr_lo/hi[i] 逐点两臂——mpl
+                    // yerr=[[lo..],[hi..]]/[[lo,hi]逐点] 语义）优先；None 回退
+                    // 旧对称 ±err（ty(yv∓ye)——零变化）。单侧极限（lolims/
+                    // uplims）在对称形态下照旧；(n,2) 形态下两臂已是显式端点
+                    // （极限标志与之组合属边缘——子集：极限仅在对称形态生效）。
+                    let pick = |v: Option<&Vec<f64>>| -> Option<f64> {
+                        v.and_then(|vec| vec.get(i).copied())
                     };
-                    let xe = if let Some(vec) = xerr.as_ref() {
-                        if i < vec.len() { vec[i] } else { 0.0_f64 }
-                    } else {
-                        0.0
+                    let (ty_lo, ty_hi) = match (pick(yerr_lo.as_ref()), pick(yerr_hi.as_ref())) {
+                        (Some(lo_e), Some(hi_e)) => (ty(yv - lo_e), ty(yv + hi_e)),
+                        _ => {
+                            let ye = yerr.as_ref().and_then(|vec| vec.get(i).copied()).unwrap_or(0.0);
+                            let lo_i = lolims.get(i).copied().unwrap_or(false);
+                            let hi_i = uplims.get(i).copied().unwrap_or(false);
+                            (
+                                if lo_i { ty(yv) } else { ty(yv - ye) },
+                                if hi_i { ty(yv) } else { ty(yv + ye) },
+                            )
+                        }
                     };
-                    if ye != 0.0 {
-                        // 第二十六批：mpl 单侧极限公式（4302——low = dep -
-                        // (1-lolims)×err / high = dep + (1-uplims)×err——
-                        // lolims=True→y 下限→ty_lo=ty(yv)（仅向上延伸）/
-                        // uplims=True→ty_hi=ty(yv)（仅向下）——caps 随端点
-                        // （mpl vlines/caps 同款行为——无子集疑虑）。
-                        let lo_i = lolims.get(i).copied().unwrap_or(false);
-                        let hi_i = uplims.get(i).copied().unwrap_or(false);
-                        let ty_lo = if lo_i { ty(yv) } else { ty(yv - ye) };
-                        let ty_hi = if hi_i { ty(yv) } else { ty(yv + ye) };
+                    let (tx_lo, tx_hi) = match (pick(xerr_lo.as_ref()), pick(xerr_hi.as_ref())) {
+                        (Some(lo_e), Some(hi_e)) => (tx(xv - lo_e), tx(xv + hi_e)),
+                        _ => {
+                            let xe = xerr.as_ref().and_then(|vec| vec.get(i).copied()).unwrap_or(0.0);
+                            let xlo_i = xlolims.get(i).copied().unwrap_or(false);
+                            let xhi_i = xuplims.get(i).copied().unwrap_or(false);
+                            (
+                                if xlo_i { tx(xv) } else { tx(xv - xe) },
+                                if xhi_i { tx(xv) } else { tx(xv + xe) },
+                            )
+                        }
+                    };
+                    // y 误差棒（ty_lo≠ty_hi 即有延伸——对称 ye=0 与 (n,2) 两臂相等均跳过）
+                    if (ty_lo - ty_hi).abs() > f64::EPSILON {
                         if ty_lo.is_finite() && ty_hi.is_finite() {
                             chart
                                 .draw_series(std::iter::once(PathElement::new(
@@ -3036,13 +3140,8 @@ where
                                 })?;
                         }
                     }
-                    if xe != 0.0 {
-                        // 第二十六批：x 单侧极限（xlolims/xuplims——同公式
-                        // 4302——tx_lo/tx_hi 端点条件）。
-                        let xlo_i = xlolims.get(i).copied().unwrap_or(false);
-                        let xhi_i = xuplims.get(i).copied().unwrap_or(false);
-                        let tx_lo = if xlo_i { tx(xv) } else { tx(xv - xe) };
-                        let tx_hi = if xhi_i { tx(xv) } else { tx(xv + xe) };
+                    // x 误差棒（同型）
+                    if (tx_lo - tx_hi).abs() > f64::EPSILON {
                         if tx_lo.is_finite() && tx_hi.is_finite() {
                             chart
                                 .draw_series(std::iter::once(PathElement::new(

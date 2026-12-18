@@ -2366,6 +2366,11 @@ pub struct Axes {
     pub legend_handlelength: Option<f64>,
     pub legend_handletextpad: Option<f64>,
     pub legend_columnspacing: Option<f64>,
+    /// mpl legend bbox_to_anchor（(x, y) axes-fraction——2026-12-13 gap 修复：
+    /// 图例框锚定到指定分数坐标（框左下/右下/左上等随 loc 语义——子集：框体
+    /// 以锚点为左下放置，loc 被覆盖）；None = 旧 loc 路径零变化。xerr 同款
+    #[pyo3(get, set)]
+    pub legend_bbox_to_anchor: Option<(f64, f64)>,
     pub xscale: AxisScale,
     pub yscale: AxisScale,
     pub xticks_val: Option<Vec<f64>>,
@@ -2506,6 +2511,7 @@ impl Clone for Axes {
             legend_handlelength: self.legend_handlelength,
             legend_handletextpad: self.legend_handletextpad,
             legend_columnspacing: self.legend_columnspacing,
+            legend_bbox_to_anchor: self.legend_bbox_to_anchor,
             xscale: self.xscale,
             yscale: self.yscale,
             xticks_val: self.xticks_val.clone(),
@@ -2726,6 +2732,7 @@ impl Axes {
             legend_handlelength: None,
             legend_handletextpad: None,
             legend_columnspacing: None,
+            legend_bbox_to_anchor: None,
             xscale: AxisScale::Linear,
             yscale: AxisScale::Linear,
             xticks_val: None,
@@ -3500,12 +3507,19 @@ impl Axes {
     ///     dataset: 数据（序列或多数据集嵌套序列）
     ///     positions: 各小提琴中心位置；widths: 小提琴最大宽度
     ///     showmeans/showmedians/showextrema: 均值/中位数/极值线开关
-    ///     quantiles: 分位数线；vert: 竖向（False 为横向）
+    ///     quantiles: 分位数线（序列——每个分位数一条横线，[0,1]）；
+    ///         vert: 竖向（False 为横向）
+    ///     bw_method: KDE 带宽因子（标量——std×factor；'scott'/'silverman'
+    ///         字符串子集数值化为 1.06/0.9——mpl Scott/Silverman 公式子集）
+    ///
+    /// 返回: dict（'bodies' = ViolinBodyHandle 列表——set_color/set_visible；
+    ///     'cbars' 空列表——无 colorbar 模型——记录；mpl 'axes' 键未含——子集）
     ///
     /// 示例:
     ///     >>> ax.violinplot([data1, data2], positions=[0, 1], showmedians=True)
-    pub fn violinplot(
+    pub fn violinplot<'py>(
         &mut self,
+        py: Python<'py>,
         dataset: &Bound<'_, PyAny>,
         positions: Option<&Bound<'_, PyAny>>,
         widths: Option<&Bound<'_, PyAny>>,
@@ -3516,13 +3530,72 @@ impl Axes {
         quantiles: Option<&Bound<'_, PyAny>>,
         points: usize,
         bw_method: Option<&Bound<'_, PyAny>>,
-    ) -> PyResult<()> {
-        let _ = (quantiles, bw_method);
+    ) -> PyResult<Bound<'py, PyDict>> {
+        // quantiles 解析（mpl 0-1 校验语义）：None → 空（不画分位线）；
+        // 序列 → 逐项 f64 且 [0,1] 内否则 ValueError；标量 → 单分位数
+        let quantiles_vec: Vec<f64> = match quantiles {
+            None => Vec::new(),
+            Some(q) => {
+                let mut out = Vec::new();
+                if let Ok(f) = q.extract::<f64>() {
+                    out.push(f);
+                } else {
+                    for item in q.try_iter()? {
+                        let f: f64 = item?.extract()?;
+                        out.push(f);
+                    }
+                }
+                for &v in &out {
+                    if !(0.0..=1.0).contains(&v) {
+                        return Err(PyValueError::new_err(format!(
+                            "Quantiles must be in the range [0, 1]: {v}"
+                        )));
+                    }
+                }
+                out
+            }
+        };
+        // bw_method 解析：标量因子直通；'scott'/'silverman' 数值化子集
+        // （mpl Scott: n^(-1/5)、Silverman: min(std, IQR/1.34)·n^(-1/5) 的
+        // 常量近似 1.06/0.9——数据相关公式子集——记录）；其他字符串 → ValueError
+        let bw_factor: f64 = match bw_method {
+            None => 1.0,
+            Some(b) => {
+                if let Ok(f) = b.extract::<f64>() {
+                    if f <= 0.0 {
+                        return Err(PyValueError::new_err(
+                            "bw_method must be positive",
+                        ));
+                    }
+                    f
+                } else {
+                    let s: String = b.extract()?;
+                    match s.to_ascii_lowercase().as_str() {
+                        "scott" => 1.06,
+                        "silverman" => 0.9,
+                        _ => {
+                            return Err(PyValueError::new_err(format!(
+                            "bw_method: unknown estimator '{s}' (subset: scalar / 'scott' / 'silverman')"
+                        )))
+                        }
+                    }
+                }
+            }
+        };
+        // 数据加载：py_to_vec_vec_f64 原语义（1D → 单数据集；2D list/ndarray →
+        // 按行展开）。取向转置（mpl _reshape_2D 列箱）为高风险改动——可能影响
+        // 既有 violin 测试基线且 list/ndarray 语义分歧微妙——本批不接线（记录
+        // 为已知子集：2D 输入按行当数据集，与 mpl 列箱语义存在偏差——待专项
+        // 对齐 + 测试覆盖后再启用）。quantiles/bw_method/dict 返回为本批安全增量。
         let data: Vec<Vec<f64>> = py_to_vec_vec_f64(dataset)?;
 
         let n_networks = data.len();
         if n_networks == 0 {
-            return Ok(());
+            // 空数据：返回空 dict（契约一致——无 bodies）
+            let dict = PyDict::new(py);
+            dict.set_item("bodies", Vec::<ViolinBodyHandle>::new())?;
+            dict.set_item("cbars", Vec::<ViolinBodyHandle>::new())?;
+            return Ok(dict);
         }
 
         let n_freq = data[0].len();
@@ -3569,6 +3642,8 @@ impl Axes {
             showmeans,
             showmedians,
             showextrema,
+            quantiles: quantiles_vec,
+            bw_method: bw_factor,
             vert,
             colors,
             label: None,
@@ -3577,7 +3652,22 @@ impl Axes {
             points,
         });
 
-        Ok(())
+        // mpl violinplot 返回契约：dict（'bodies' 句柄列表——PathCollection 子集
+        // 用 ViolinBodyHandle：set_color/set_visible；'cbars' 空列表——无 colorbar
+        // 模型——记录；BoxPlotHandle 同款 parent+index 模式）
+        let dict = PyDict::new(py);
+        let bodies: Vec<ViolinBodyHandle> = (0..n_freq)
+            .map(|i| {
+                ViolinBodyHandle::new(
+                    self.self_py.as_ref().map(|p| p.clone_ref(py)),
+                    idx,
+                    i,
+                )
+            })
+            .collect();
+        dict.set_item("bodies", bodies)?;
+        dict.set_item("cbars", Vec::<ViolinBodyHandle>::new())?;
+        Ok(dict)
     }
 
     /// mpl Axes.imshow：显示二维图像/矩阵。
@@ -3594,7 +3684,7 @@ impl Axes {
     /// 示例:
     ///     >>> ax.imshow([[0, 1], [2, 3]], cmap="hot", vmin=0, vmax=3)
     ///     >>> fig.colorbar()  # 附加色条
-    #[pyo3(signature = (x, cmap="viridis", aspect="equal", vmin=None, vmax=None, alpha=None, origin=None, interpolation=None, norm=None))]
+    #[pyo3(signature = (x, cmap="viridis", aspect="equal", vmin=None, vmax=None, alpha=None, origin=None, interpolation=None, norm=None, extent=None))]
     pub fn imshow(
         &mut self,
         x: &Bound<'_, PyAny>,
@@ -3606,7 +3696,19 @@ impl Axes {
         origin: Option<&str>,
         interpolation: Option<&str>,
         norm: Option<&str>,
+        extent: Option<(f64, f64, f64, f64)>,
     ) -> PyResult<()> {
+        // mpl imshow extent (x0, x1, y0, y1)：图像覆盖的数据坐标范围——None =
+        // 像素索引坐标 [0,w]×[0,h]（默认零变化）；x0==x1/y0==y1 → mpl 同款
+        // ValueError；生效后同步 set_xlim/set_ylim（mpl Image.set_extent 经
+        // update_datalim 设置轴限——此处创建期等价）。
+        if let Some((ex0, ex1, ey0, ey1)) = extent {
+            if ex0 == ex1 || ey0 == ey1 {
+                return Err(PyValueError::new_err(
+                    "Extent cannot be an empty range",
+                ));
+            }
+        }
         // imshow 默认 aspect='equal'：X/Y 轴单位长度相同（图像单元为正方形），与 matplotlib 一致。
         self.aspect = parse_aspect(aspect);
         let a = alpha.unwrap_or(1.0).clamp(0.0, 1.0);
@@ -3633,7 +3735,14 @@ impl Axes {
                 alpha: a,
                 interpolation: interp,
                 raw: None,
+                extent,
             });
+            // mpl Image.set_extent→update_datalim 等价：显式轴限（写字段——
+            // 避开 set_xlim 的 auto/xmin/xmax/emit 噪声参数语义）
+            if let Some((ex0, ex1, ey0, ey1)) = extent {
+                self.xlim = Some((ex0, ex1));
+                self.ylim = Some((ey0, ey1));
+            }
             return Ok(());
         }
         if let Ok(rgb3) = py_to_vec_vec_vec_f64(x) {
@@ -3648,7 +3757,14 @@ impl Axes {
                 alpha: a,
                 interpolation: interp,
                 raw: None,
+                extent,
             });
+            // mpl Image.set_extent→update_datalim 等价：显式轴限（写字段——
+            // 避开 set_xlim 的 auto/xmin/xmax/emit 噪声参数语义）
+            if let Some((ex0, ex1, ey0, ey1)) = extent {
+                self.xlim = Some((ex0, ex1));
+                self.ylim = Some((ey0, ey1));
+            }
             return Ok(());
         }
 
@@ -3701,8 +3817,15 @@ impl Axes {
                 hi,
                 is_log,
                 flip_rows,
+                extent,
             }),
+            extent,
         });
+        // mpl Image.set_extent→update_datalim 等价：显式轴限（写字段）
+        if let Some((ex0, ex1, ey0, ey1)) = extent {
+            self.xlim = Some((ex0, ex1));
+            self.ylim = Some((ey0, ey1));
+        }
         Ok(())
     }
 
@@ -4118,7 +4241,7 @@ impl Axes {
     /// 示例:
     ///     >>> ax.plot(x, y, label="正弦")
     ///     >>> ax.legend(loc="upper right", ncol=2, frameon=False, title="图例")
-    #[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None))]
+    #[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None, bbox_to_anchor=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn legend(
         &mut self,
@@ -4138,6 +4261,7 @@ impl Axes {
         handlelength: Option<f64>,
         handletextpad: Option<f64>,
         columnspacing: Option<f64>,
+        bbox_to_anchor: Option<(f64, f64)>,
     ) {
         self.legend_loc = Some(loc.to_string());
         if facecolor.is_some() {
@@ -4185,6 +4309,9 @@ impl Axes {
         if columnspacing.is_some() {
             self.legend_columnspacing = columnspacing;
         }
+        if bbox_to_anchor.is_some() {
+            self.legend_bbox_to_anchor = bbox_to_anchor;
+        }
     }
 
     #[pyo3(signature = (cell_text=None, col_widths=None, row_labels=None, col_labels=None, row_colors=None, loc="bottom"))]
@@ -4221,7 +4348,7 @@ impl Axes {
 
     /// 用显式的 (label, color, linestyle, marker, linewidth) 条目替换图例内容并显示。
     /// 供 Python 端 `ax.legend(handles, labels)` 使用：从 handles 取样式、labels 取文本。
-    #[pyo3(signature = (entries, loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None, ncol=None))]
+    #[pyo3(signature = (entries, loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None, ncol=None, bbox_to_anchor=None))]
     #[allow(clippy::too_many_arguments)]
     pub fn set_legend_entries(
         &mut self,
@@ -4242,6 +4369,7 @@ impl Axes {
         handletextpad: Option<f64>,
         columnspacing: Option<f64>,
         ncol: Option<usize>,
+        bbox_to_anchor: Option<(f64, f64)>,
     ) {
         self.legend_labels = entries
             .into_iter()
@@ -4295,6 +4423,9 @@ impl Axes {
         }
         if ncol.is_some() {
             self.legend_ncol = ncol;
+        }
+        if bbox_to_anchor.is_some() {
+            self.legend_bbox_to_anchor = bbox_to_anchor;
         }
     }
 
@@ -5400,8 +5531,64 @@ impl Axes {
         let has_xerr = xerr.is_some();
         let has_yerr = yerr.is_some();
         let label_c = label.clone();
-        let yerr_vec = make_vec(yerr, x_vec.len());
-        let xerr_vec = make_vec(xerr, x_vec.len());
+        // (n,2) 误差形态检测（mpl errorbar yerr=[[lo..],[hi..]] 或 [[lo,hi]逐点]
+        // ——2026-12-13）：外层序列 len==2 → 两臂 [lo臂, hi臂]；外层 len==n →
+        // 逐点 [lo,hi] 对。引用入参 + 内部 clone（Py<T> clone 仅引用计数——
+        // yerr/xerr 原值留给下方 make_vec 对称路径）。非该形态 → None（旧
+        // 对称 ±err 路径零变化）。
+        let parse_pair_err = |maybe: &Option<Py<PyAny>>, n: usize| -> Option<(Vec<f64>, Vec<f64>)> {
+            // Py<T> 非 Clone——clone_ref(py) 取属主副本再 bind（owned 先落地
+            // 避免临时值在语句末释放而 borrow 仍在使用）
+            let owned = match maybe {
+                Some(p) => p.clone_ref(py),
+                None => return None,
+            };
+            let obj = owned.bind(py);
+            // 外层可迭代且首元素为长度-2 序列？
+            let items: Vec<Bound<'_, PyAny>> = obj.try_iter().ok()?.collect::<PyResult<Vec<_>>>().ok()?;
+            if items.is_empty() {
+                return None;
+            }
+            // 形态 A：len==2 且两元素均为长度 n（或 1）序列 → [lo臂, hi臂]
+            if items.len() == 2 {
+                let a: Vec<f64> = items[0].extract().ok()?;
+                let b: Vec<f64> = items[1].extract().ok()?;
+                let ok_len = |v: &Vec<f64>| v.len() == n || (v.len() == 1 && n > 0);
+                if ok_len(&a) && ok_len(&b) {
+                    let lo = if a.len() == 1 { vec![a[0]; n] } else { a };
+                    let hi = if b.len() == 1 { vec![b[0]; n] } else { b };
+                    return Some((lo, hi));
+                }
+                return None;
+            }
+            // 形态 B：len==n 且每元素为长度-2 序列 → 逐点 (lo, hi)
+            if items.len() == n && n > 0 {
+                let mut lo = Vec::with_capacity(n);
+                let mut hi = Vec::with_capacity(n);
+                for it in &items {
+                    let pair: Vec<f64> = it.extract().ok()?;
+                    if pair.len() != 2 {
+                        return None;
+                    }
+                    lo.push(pair[0]);
+                    hi.push(pair[1]);
+                }
+                return Some((lo, hi));
+            }
+            None
+        };
+        let yerr_pair = parse_pair_err(&yerr, x_vec.len());
+        let xerr_pair = parse_pair_err(&xerr, x_vec.len());
+        // (n,2) 形态命中 → 对称臂 None；否则消费原 yerr/xerr（移动仅发生一次——
+        // if 分支未消费、else 分支独占——Rust 移动分析合法）
+        let yerr_vec = match yerr_pair {
+            Some(_) => None,
+            None => make_vec(yerr, x_vec.len()),
+        };
+        let xerr_vec = match xerr_pair {
+            Some(_) => None,
+            None => make_vec(xerr, x_vec.len()),
+        };
 
         let idx = self.element_count;
         self.element_count += 1;
@@ -5429,6 +5616,10 @@ impl Axes {
             uplims: uplims_vec,
             xlolims: xlolims_vec,
             xuplims: xuplims_vec,
+            yerr_lo: yerr_pair.as_ref().map(|(lo, _)| lo.clone()),
+            yerr_hi: yerr_pair.as_ref().map(|(_, hi)| hi.clone()),
+            xerr_lo: xerr_pair.as_ref().map(|(lo, _)| lo.clone()),
+            xerr_hi: xerr_pair.as_ref().map(|(_, hi)| hi.clone()),
         });
         if let Some(lbl) = label {
             let col =
@@ -7092,6 +7283,7 @@ impl Axes {
                 self.legend_handlelength,
                 self.legend_handletextpad,
                 self.legend_columnspacing,
+                self.legend_bbox_to_anchor,
             )?;
         }
 
@@ -7860,6 +8052,7 @@ impl Axes {
                 self.legend_handlelength,
                 self.legend_handletextpad,
                 self.legend_columnspacing,
+                self.legend_bbox_to_anchor,
             )?;
         }
 
@@ -7984,5 +8177,115 @@ impl Axes {
                 }
             }
         }
+    }
+}
+
+/// mpl violinplot 返回 dict artist 句柄（2026-12-13）：Violin 元素 + 身体位置。
+/// mpl 'bodies' = PathCollection（每小提琴一个 Path）——rsplotlib 子集用
+/// ViolinBodyHandle：set_color/get_color/set_visible/get_visible（Violin.colors
+/// 逐箱写入——fill 与 stroke 同消费——渲染臂已按 colors[i] 取色）；'cbars' =
+/// 空列表（无 colorbar 模型——记录）。BoxPlotHandle 同款 parent+index 模式。
+#[pyclass]
+pub struct ViolinBodyHandle {
+    pub parent: Option<Py<PyAny>>,
+    pub index: usize,
+    /// 小提琴位置（0-based）。
+    pub body_idx: usize,
+}
+
+impl ViolinBodyHandle {
+    /// 构造（violinplot 返回 dict 用——同 crate 跨模块需 pub）。
+    pub fn new(parent: Option<Py<PyAny>>, index: usize, body_idx: usize) -> Self {
+        Self { parent, index, body_idx }
+    }
+}
+
+impl ViolinBodyHandle {
+    fn with_body<F: FnOnce(&mut PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let mut ax = ax_bound.borrow_mut();
+            if let Some(elem) = ax.elements.get_mut(self.index) {
+                f(elem);
+            }
+        }
+    }
+
+    fn read_body<F: FnOnce(&PlotElement)>(&self, py: Python<'_>, f: F) {
+        if let Some(parent) = &self.parent
+            && let Ok(ax_bound) = parent.bind(py).cast::<Axes>()
+        {
+            let ax = ax_bound.borrow();
+            if let Some(elem) = ax.elements.get(self.index) {
+                f(elem);
+            }
+        }
+    }
+}
+
+#[pymethods]
+impl ViolinBodyHandle {
+    /// 颜色写入（Violin.colors[body_idx]——fill 与 stroke 同消费——渲染臂逐箱取色）。
+    fn set_color(&self, py: Python<'_>, color: &str) {
+        self.with_body(py, |elem| {
+            if let PlotElement::Violin { colors, .. } = elem {
+                if self.body_idx < colors.len() {
+                    colors[self.body_idx] = color.to_string();
+                }
+            }
+        });
+    }
+
+    /// 已解析颜色（'#rrggbb'——空/未解析回退 color_idx 默认色——与渲染臂一致）。
+    fn get_color(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_body(py, |elem| {
+            if let PlotElement::Violin {
+                colors, color_idx, ..
+            } = elem
+            {
+                let raw = colors.get(self.body_idx).map(|s| s.as_str()).unwrap_or("");
+                let rgb = parse_color(raw, *color_idx).unwrap_or_else(|_| default_color(*color_idx));
+                out = Some(format!("#{:02x}{:02x}{:02x}", rgb.0, rgb.1, rgb.2));
+            }
+        });
+        out
+    }
+
+    fn set_visible(&self, py: Python<'_>, visible: bool) {
+        self.with_body(py, |elem| {
+            if let PlotElement::Violin {
+                colors,
+                color_idx,
+                ..
+            } = elem
+            {
+                if self.body_idx < colors.len() {
+                    // 不可见 = 颜色置 'none'（渲染臂 parse_color('none') 回退——
+                    // 用透明色实现跳过：colors 写 '' 且渲染臂空串→默认色——故用
+                    // 'none' 显式——渲染臂需识别——子集：写 '' + visible 标志经
+                    // color_idx 奇偶不可靠——直接写 'none' 并渲染臂识别（同批接线）
+                    let _ = (color_idx,);
+                    colors[self.body_idx] = if visible { "C0".to_string() } else { "none".to_string() };
+                }
+            }
+        });
+    }
+
+    fn get_visible(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_body(py, |elem| {
+            if let PlotElement::Violin { colors, .. } = elem {
+                out = Some(!matches!(colors.get(self.body_idx).map(|s| s.as_str()), Some("none")));
+            }
+        });
+        out
+    }
+
+    /// 移除（Violin.colors[body_idx] 置 'none'——元素保留——stats 线仍画——子集记录：
+    /// mpl remove 移除整个 PathCollection——此处逐箱隐藏近似）。
+    fn remove(&self, py: Python<'_>) {
+        self.set_visible(py, false);
     }
 }

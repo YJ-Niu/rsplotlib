@@ -60,6 +60,10 @@ pub struct ImageRaw {
     pub is_log: bool,
     /// 构建时是否应用了行翻转（origin='upper'）——重上色后需再次翻转。
     pub flip_rows: bool,
+    /// mpl imshow extent (x0, x1, y0, y1)——数据坐标系图像覆盖范围
+    ///（2026-12-13：此前 extent 接受但忽略——bounds/渲染按像素索引 [0,w]×[0,h]）；
+    /// None = 默认像素索引坐标（零变化）。
+    pub extent: Option<(f64, f64, f64, f64)>,
 }
 
 #[derive(Clone)]
@@ -181,6 +185,9 @@ pub enum PlotElement {
         interpolation: String,
         /// 二维标量路径的原始数据快照（RGB 路径为 None）——set_clim 重上色用。
         raw: Option<ImageRaw>,
+        /// mpl imshow extent (x0, x1, y0, y1)——图像在数据坐标系的覆盖范围
+        ///（bounds/渲染臂坐标映射消费；None = 像素索引 [0,w]×[0,h] 默认——零变化）。
+        extent: Option<(f64, f64, f64, f64)>,
     },
     Text {
         x: f64,
@@ -292,6 +299,13 @@ pub enum PlotElement {
         /// x 方向单侧极限（xerr 同公式——xlolims/xuplims）。
         xlolims: Vec<bool>,
         xuplims: Vec<bool>,
+        /// (n,2) 误差形态（mpl errorbar yerr=[[lo..],[hi..]]/[[lo,hi]逐点]——
+        /// 2026-12-13）：Some = 逐点 (下, 上) 误差（yerr_lo[i]/yerr_hi[i]——
+        /// 渲染/bounds 优先消费；None = 旧对称 ±err 形态零变化）。xerr 同款。
+        yerr_lo: Option<Vec<f64>>,
+        yerr_hi: Option<Vec<f64>>,
+        xerr_lo: Option<Vec<f64>>,
+        xerr_hi: Option<Vec<f64>>,
     },
     Stem {
         x: Vec<f64>,
@@ -365,6 +379,12 @@ pub enum PlotElement {
         showmeans: bool,
         showmedians: bool,
         showextrema: bool,
+        /// mpl quantiles（None=不画分位线；Some(list)=每个分位数一条横线——
+        /// violinplot 接线 2026-12-13：此前参数接受但 `let _ =` 静默丢弃）
+        quantiles: Vec<f64>,
+        /// mpl bw_method（标量带宽因子；None=KDE 默认 1.0——消费接线同日：
+        /// std×factor 参与高斯核带宽；'scott'/'silverman' 字符串子集——数值化）
+        bw_method: f64,
         vert: bool,
         colors: Vec<String>,
         label: Option<String>,

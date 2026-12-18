@@ -161,7 +161,16 @@ pub struct Figure {
     pub figure_legend: Option<FigureLegendSpec>,
     pub width: u32,
     pub height: u32,
+    /// mpl Figure.dpi 属性语义（只读访问）——#[pyo3(get) 暴露]
+    #[pyo3(get)]
     pub dpi: f64,
+    /// mpl Figure.figsize property：(width_in, height_in)——#[pyo3(get) 暴露。
+    /// 派生存储（width/height/dpi 同源）：全部写点（new/set_size/set_dpi/
+    /// set_size_inches/pyfuncs figure·subplots 覆写）经 sync_figsize() 同步——
+    /// 2026-12-13 探针捕获陈旧值修复（此前 pyplot.figure(figsize=...) 构造后
+    /// 覆写 width/height/dpi 不回写 → figsize 恒默认 6.4×4.8）
+    #[pyo3(get)]
+    pub figsize: (f64, f64),
     pub axes_positions: Vec<(f64, f64, f64, f64)>,
     /// 当前选中的子图下标（plt.subplot 选中后，plt.* 路由到此 axes）
     pub current_axes_index: usize,
@@ -226,6 +235,7 @@ impl Figure {
             width: w,
             height: h,
             dpi,       // P0-7：override 种子（局部变量已解析）
+            figsize: (fw, fh), // mpl figsize property 种子（与 width/height/dpi 同源）
             number: 0, // #21：0 = 未入册（直接 rsplotlib.Figure() 构造）
             axes_positions: Vec::new(),
             current_axes_index: 0,
@@ -297,11 +307,13 @@ impl Figure {
     fn set_size(&mut self, width: u32, height: u32) {
         self.width = width;
         self.height = height;
+        self.sync_figsize();
     }
 
     #[doc = "设置图形分辨率 (每英寸点数)"]
     fn set_dpi(&mut self, dpi: f64) {
         self.dpi = dpi;
+        self.sync_figsize();
     }
 
     #[pyo3(signature = (text, pad=5.0))]
@@ -548,6 +560,55 @@ impl Figure {
         self.constrained_layout = on;
     }
 
+    /// mpl Figure.get_size_inches：返回 (width_in, height_in)（dpi 换算）。
+    pub fn get_size_inches(&self) -> (f64, f64) {
+        let dpi = if self.dpi > 0.0 { self.dpi } else { 100.0 };
+        (self.width as f64 / dpi, self.height as f64 / dpi)
+    }
+
+    /// figsize 字段同步（width/height/dpi → figsize inches——全部写点调用；
+    /// 单一事实来源不变量守卫见 testing/ 探针）。
+    fn sync_figsize(&mut self) {
+        let dpi = if self.dpi > 0.0 { self.dpi } else { 100.0 };
+        self.figsize = (self.width as f64 / dpi, self.height as f64 / dpi);
+    }
+
+    /// mpl Figure.set_size_inches(w, h, forward=True)：按英寸重设画布尺寸。
+    /// forward 参数接受但不生效（无 canvas 交互模型——子集记录）；w/h 亦接受
+    /// 单序列参数（(w, h) tuple/list——mpl set_size_inches 双形态同款）。
+    #[pyo3(signature = (w, h=None, forward=true))]
+    pub fn set_size_inches(
+        &mut self,
+        w: &Bound<'_, PyAny>,
+        h: Option<f64>,
+        forward: bool,
+    ) -> PyResult<()> {
+        // mpl forward 参数（forward=True 同时传播到 canvas/子图）——无 canvas
+        // 交互模型，接受但不生效（子集记录）
+        let _ = forward;
+        let (wi, hi) = match h {
+            Some(hv) => (w.extract::<f64>()?, hv),
+            None => {
+                // 单参形态：(w, h) 序列
+                let seq: Vec<f64> = w.extract()?;
+                if seq.len() != 2 {
+                    return Err(PyValueError::new_err(
+                        "set_size_inches: 单参形态需要 (width, height) 两个值",
+                    ));
+                }
+                (seq[0], seq[1])
+            }
+        };
+        if wi <= 0.0 || hi <= 0.0 {
+            return Err(PyValueError::new_err("set_size_inches: 尺寸必须为正"));
+        }
+        let dpi = if self.dpi > 0.0 { self.dpi } else { 100.0 };
+        self.width = (wi * dpi).round().max(1.0) as u32;
+        self.height = (hi * dpi).round().max(1.0) as u32;
+        self.sync_figsize();
+        Ok(())
+    }
+
     #[doc = "调整子图间距"]
     fn tight_layout(&mut self) {
         self.constrained_layout = true;
@@ -598,9 +659,18 @@ impl Figure {
 
     #[doc = "添加子图"]
     /// 创建 3D 子图（projection='3d' 路由）。
-    /// 子集：3D 轴占满整个 figure 区域（多 3D 子图布局未接线——记录）。
-    fn add_subplot_3d(&mut self, py: Python) -> PyResult<Py<Axes3D>> {
-        let ax = Py::new(py, Axes3D::new())?;
+    /// (nrows, ncols, index) 指定子图网格位置；缺省 (1,1,1) 占满 figure。
+    #[pyo3(signature = (nrows=1, ncols=1, index=1))]
+    fn add_subplot_3d(
+        &mut self,
+        py: Python,
+        nrows: usize,
+        ncols: usize,
+        index: usize,
+    ) -> PyResult<Py<Axes3D>> {
+        let mut ax = Axes3D::new();
+        ax.cell = Some((nrows.max(1), ncols.max(1), index.max(1)));
+        let ax = Py::new(py, ax)?;
         self.axes3d_list.push(ax.clone_ref(py));
         Ok(ax)
     }
@@ -747,25 +817,65 @@ impl Figure {
             .collect()
     }
 
-    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）"]
-    #[pyo3(signature = (filename, dpi=None, facecolor=None))]
+    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg（PathLike 亦可）\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）\n    format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'——覆盖 filename 扩展名推断，mpl savefig format 参数）\n    quality: JPEG 编码质量 1-100（默认 90——mpl jpeg 默认一致）\n    transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）"]
+    #[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None))]
     fn savefig(
         &mut self,
-        py: Python,
-        filename: &str,
+        py: Python<'_>,
+        filename: &Bound<'_, PyAny>,
         dpi: Option<f64>,
         facecolor: Option<String>,
+        format: Option<String>,
+        quality: Option<u32>,
+        transparent: Option<bool>,
     ) -> PyResult<()> {
+        // PathLike 支持：非 str（pathlib.Path 等）经 pyo3 原生 PathBuf 提取
+        //（os.PathLike 协议——pyo3 0.30 extract::<PathBuf> 内建支持，避免
+        // call_method1("fspath") 的 IntoPyObject 递归溢出）
+        let filename: String = match filename.extract::<String>() {
+            Ok(s) => s,
+            Err(_) => {
+                let p: std::path::PathBuf = filename.extract()?;
+                p.to_string_lossy().to_string()
+            }
+        };
+        // mpl savefig transparent（2026-12-13 接线）：SVG 渲染管线本就不画背景
+        // 矩形（fill_bg=false——天然透明，no-op）；位图需 RGBA 全链路（后端缓冲
+        // 3 通道→4、canvas blit、SSAA 降采样、PNG Rgba 编码——阶段 3 工程），
+        // 显式提供时 UserWarning 并忽略（plt.savefig 同款策略——P0-8 先例：
+        // 不静默丢弃）。
+        if transparent.unwrap_or(false) {
+            let is_svg = format.as_deref().map(|f| f.eq_ignore_ascii_case("svg")).unwrap_or({
+                let lower = filename.to_ascii_lowercase();
+                lower.ends_with(".svg")
+            });
+            if !is_svg {
+                let warnings = py.import("warnings")?;
+                warnings.call_method1(
+                    "warn",
+                    (
+                        "savefig: transparent 对位图格式（PNG/JPG）暂未支持（需 RGBA 渲染管线，见审计报告 P0-8 追踪项）；SVG 输出天然透明",
+                    ),
+                )?;
+            }
+        }
         // P0-8（2026-12-05）：facecolor 仅覆盖本次保存，渲染完成后恢复原值
         let saved = facecolor.map(|new_color| std::mem::replace(&mut self.facecolor, new_color));
-        let result = self.savefig_impl(py, filename, dpi);
+        let result = self.savefig_impl(py, &filename, dpi, format.as_deref(), quality);
         if let Some(old) = saved {
             self.facecolor = old;
         }
         result
     }
 
-    fn savefig_impl(&self, py: Python, filename: &str, dpi: Option<f64>) -> PyResult<()> {
+    fn savefig_impl(
+        &self,
+        py: Python,
+        filename: &str,
+        dpi: Option<f64>,
+        format: Option<&str>,
+        quality: Option<u32>,
+    ) -> PyResult<()> {
         let used_dpi = dpi.unwrap_or(self.dpi);
         // dpi 只决定输出分辨率(清晰度)，不改变字体/线宽/布局相对图形的观感。
         // figure 自身像素尺寸 self.width×self.height = figsize×self.dpi 是「基准画布」，
@@ -780,41 +890,67 @@ impl Figure {
         let out_w = ((self.width as f64 * res).round() as u32).max(1);
         let out_h = ((self.height as f64 * res).round() as u32).max(1);
         let font_scale = used_dpi / 72.0;
-        if filename.ends_with(".png") {
-            // SSAA 超采样：先按 SUPERSAMPLE 倍边长渲染，再盒式滤波缩回目标尺寸。
-            // 含平滑渐变（colorbar / imshow）时颜色数远超 256，量化会产生明显色带，改写
-            // 真彩 RGB PNG 保留平滑渐变；其余（折线/散点等）量化到 256 色近乎无损且体积仅
-            // 真彩 1/3~1/4。
-            let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
-            if self.has_gradient_content(py) {
-                self.write_rgb_png_truecolor(filename, &rgb, out_w, out_h, used_dpi)
-            } else {
-                self.write_rgb_png_indexed(filename, &rgb, out_w, out_h, used_dpi)
+        // format 参数（mpl savefig format=）：显式格式覆盖 filename 扩展名推断；
+        // 无扩展名且无 format → ValueError（mpl 同款校验语义）
+        let fmt = match format.map(|f| f.to_ascii_lowercase()) {
+            Some(f) => Some(f),
+            None => {
+                let lower = filename.to_ascii_lowercase();
+                if lower.ends_with(".png") {
+                    Some("png".to_string())
+                } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+                    Some("jpg".to_string())
+                } else if lower.ends_with(".svg") {
+                    Some("svg".to_string())
+                } else {
+                    return Err(PyValueError::new_err(format!(
+                        "Format could not be determined from file extension: '{filename}'"
+                    )));
+                }
             }
-        } else if filename.ends_with(".jpg") || filename.ends_with(".jpeg") {
-            let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
-            self.write_rgb_jpg(filename, &rgb, out_w, out_h)
-        } else {
-            // 使用完整像素尺寸作为SVG坐标空间，确保字体大小正确
-            let mut content = self.render_svg_string(py, out_w, out_h, font_scale)?;
-            // 后处理：设置SVG物理尺寸为英寸单位，与matplotlib一致
-            let width_in = out_w as f64 / used_dpi;
-            let height_in = out_h as f64 / used_dpi;
-            // plotters SVGBackend 输出 width="pixel_width" height="pixel_height"，替换为英寸单位
-            content = content
-                .replacen(
-                    &format!("width=\"{}\"", out_w),
-                    &format!("width=\"{:.4}in\"", width_in),
-                    1,
-                )
-                .replacen(
-                    &format!("height=\"{}\"", out_h),
-                    &format!("height=\"{:.4}in\"", height_in),
-                    1,
-                );
-            std::fs::write(filename, content)
-                .map_err(|e| PyRuntimeError::new_err(format!("Failed to write SVG: {}", e)))?;
-            Ok(())
+        };
+        match fmt.as_deref() {
+            Some("png") => {
+                // SSAA 超采样：先按 SUPERSAMPLE 倍边长渲染，再盒式滤波缩回目标尺寸。
+                // 含平滑渐变（colorbar / imshow）时颜色数远超 256，量化会产生明显色带，改写
+                // 真彩 RGB PNG 保留平滑渐变；其余（折线/散点等）量化到 256 色近乎无损且体积仅
+                // 真彩 1/3~1/4。
+                let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                if self.has_gradient_content(py) {
+                    self.write_rgb_png_truecolor(filename, &rgb, out_w, out_h, used_dpi)
+                } else {
+                    self.write_rgb_png_indexed(filename, &rgb, out_w, out_h, used_dpi)
+                }
+            }
+            Some("jpg") | Some("jpeg") => {
+                let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                // mpl jpeg 默认 quality=90——参数化（jpeg_encoder quality: u8）
+                let q = quality.unwrap_or(90).clamp(1, 100) as u8;
+                self.write_rgb_jpg(filename, &rgb, out_w, out_h, q)
+            }
+            // SVG（format='svg' 或扩展名推断）
+            _ => {
+                // 使用完整像素尺寸作为SVG坐标空间，确保字体大小正确
+                let mut content = self.render_svg_string(py, out_w, out_h, font_scale)?;
+                // 后处理：设置SVG物理尺寸为英寸单位，与matplotlib一致
+                let width_in = out_w as f64 / used_dpi;
+                let height_in = out_h as f64 / used_dpi;
+                // plotters SVGBackend 输出 width="pixel_width" height="pixel_height"，替换为英寸单位
+                content = content
+                    .replacen(
+                        &format!("width=\"{}\"", out_w),
+                        &format!("width=\"{:.4}in\"", width_in),
+                        1,
+                    )
+                    .replacen(
+                        &format!("height=\"{}\"", out_h),
+                        &format!("height=\"{:.4}in\"", height_in),
+                        1,
+                    );
+                std::fs::write(filename, content)
+                    .map_err(|e| PyRuntimeError::new_err(format!("Failed to write SVG: {}", e)))?;
+                Ok(())
+            }
         }
     }
 
@@ -1101,9 +1237,9 @@ impl Figure {
     }
 
     /// 将 RGB 像素缓冲编码为 JPEG（质量 90）写入文件。
-    fn write_rgb_jpg(&self, filename: &str, rgb: &[u8], out_w: u32, out_h: u32) -> PyResult<()> {
+    fn write_rgb_jpg(&self, filename: &str, rgb: &[u8], out_w: u32, out_h: u32, quality: u8) -> PyResult<()> {
         use jpeg_encoder::{ColorType, Encoder};
-        let encoder = Encoder::new_file(filename, 90).map_err(|e| {
+        let encoder = Encoder::new_file(filename, quality).map_err(|e| {
             PyRuntimeError::new_err(format!("Failed to create JPEG encoder: {}", e))
         })?;
         encoder
@@ -1128,7 +1264,11 @@ impl Figure {
         if area <= 0.0 {
             return 1.0;
         }
-        (area / default_area).sqrt().clamp(0.35, 3.0)
+        // 字体占比恒定：字号像素 ∝ √图面积 → 字体相对图尺寸的占比不随 figsize 变化
+        // （小图字占比不显大、大图字占比不显小——「显示适中」）。dpi 只改像素数不改观感
+        // （font_scale=dpi/72 与图像素同比放大抵消）。clamp [0.3, 3.0] 覆盖常见尺寸，
+        // 极端小图略保可读（0.3× 而非理想 0.18×）。
+        (area / default_area).sqrt().clamp(0.3, 3.0)
     }
 
     fn render_to_backend<B: DrawingBackend>(
@@ -1148,9 +1288,19 @@ impl Figure {
         crate::figure::axes::set_font_size_factor(self.figsize_font_factor());
 
         // 3D axes（projection='3d'）：独立渲染路径（plotters build_cartesian_3d）。
-        // MVP：3D 轴占满整个 figure 区域（多 3D 子图布局记录为子集）。
-        if let Some(ax3) = self.axes3d_list.first() {
-            ax3.borrow(py).render(backend, font_scale)?;
+        // 循环渲染所有 3D 子图（各自按 cell margin 派生子区域），父区域统一 present。
+        if !self.axes3d_list.is_empty() {
+            let root = backend.into_drawing_area();
+            if fill_bg {
+                let bg = crate::core::colors::parse_bg_color(&self.facecolor);
+                let _ = root.fill(&bg);
+            }
+            for ax3 in &self.axes3d_list {
+                ax3.borrow(py)
+                    .render(&root, font_scale, actual_w, actual_h)?;
+            }
+            root.present()
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to present: {}", e)))?;
             return Ok(());
         }
 

@@ -539,6 +539,7 @@ pub fn draw_legend<DB: DrawingBackend>(
     handlelength: Option<f64>,
     handletextpad: Option<f64>,
     columnspacing: Option<f64>,
+    bbox_to_anchor: Option<(f64, f64)>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -885,6 +886,19 @@ where
                 HPos::Center,
                 VPos::Top,
             ),
+            // bbox_to_anchor（mpl legend 语义子集——2026-12-13）：Some((fx, fy))
+            // axes-fraction 锚点 → 框体以锚点为**左下角**放置（数据坐标 = 范围
+            // 线性映射；loc 被覆盖——mpl bbox_to_anchor 优先语义）；越界 clamp。
+            _ if bbox_to_anchor.is_some() => {
+                let (fx, fy) = bbox_to_anchor.unwrap_or((0.5, 0.5));
+                let fx = fx.clamp(0.0, 1.0);
+                let fy = fy.clamp(0.0, 1.0);
+                let anchor_x = x_min + fx * (x_max - x_min);
+                let anchor_y = y_min + fy * (y_max - y_min);
+                let bx1 = anchor_x.min(x_max - legend_width.max(0.0));
+                let by1 = anchor_y.min(y_max - total_legend_height.max(0.0));
+                (bx1, by1, bx1 + legend_width, by1 + total_legend_height)
+            }
             _ => {
                 let vertical_width = entry_width_px * x_per_px;
                 let vertical_rows = display_count;
