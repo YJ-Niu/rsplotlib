@@ -6,7 +6,7 @@ matplotlib 行为一致（mpl 的 legend 同样不修改轴限）。本测试锁
 契约：legend() 不改轴范围 + 渲染链路完好。若未来引入"图例感知轴扩展"，
 此测试会有意失败以提醒更新契约（并同步核对审计报告与 README 约定）。
 
-改造说明：去掉 rsnumpy 依赖（纯 stdlib math）；原顶层裸执行改为 pytest 函数；
+改造说明：去掉 rsarray 依赖（纯 stdlib math）；原顶层裸执行改为 pytest 函数；
 `import rsplotlib as plt` 顶层入口替换为 pyplot（双轨统一已由
 test_pyplot_api.py::test_dual_track_unified 守卫）；本机绝对路径改 tmp_path。
 """
