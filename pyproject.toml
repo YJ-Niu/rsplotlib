@@ -34,8 +34,7 @@ keywords = ["plotting", "matplotlib", "visualization", "rust", "scientific"]
 
 # Dependencies
 dependencies = [
-    "rsarray",
-    "veloxframe",
+    "rsarray"
 ]
 
 [tool.maturin]
