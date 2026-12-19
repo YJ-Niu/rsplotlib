@@ -60,3 +60,7 @@ plots copy.py
 
 # pytest 缓存
 .pytest_cache/
+
+# docs/ 与 benchmarks/ 为本地开发文档/基准（不入库——用户 2026-12-19 指示）
+docs/
+benchmarks/
