@@ -134,7 +134,7 @@ macro_rules! make_fig_ax {
 }
 
 #[pyfunction]
-#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None))]
+#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, fontweight=None, fontstyle=None, variant=None))]
 pub fn xlabel(
     py: Python,
     text: String,
@@ -142,15 +142,29 @@ pub fn xlabel(
     fontsize: Option<f64>,
     family: Option<String>,
     loc: Option<String>,
+    fontweight: Option<String>,
+    fontstyle: Option<String>,
+    variant: Option<String>,
 ) -> PyResult<()> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
-    Axes::set_xlabel(&mut ax_ref, py, text, color, fontsize, family, loc);
+    Axes::set_xlabel(
+        &mut ax_ref,
+        py,
+        text,
+        color,
+        fontsize,
+        family,
+        loc,
+        fontweight,
+        fontstyle,
+        variant,
+    )?;
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None))]
+#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, fontweight=None, fontstyle=None, variant=None))]
 pub fn ylabel(
     py: Python,
     text: String,
@@ -158,15 +172,29 @@ pub fn ylabel(
     fontsize: Option<f64>,
     family: Option<String>,
     loc: Option<String>,
+    fontweight: Option<String>,
+    fontstyle: Option<String>,
+    variant: Option<String>,
 ) -> PyResult<()> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
-    Axes::set_ylabel(&mut ax_ref, py, text, color, fontsize, family, loc);
+    Axes::set_ylabel(
+        &mut ax_ref,
+        py,
+        text,
+        color,
+        fontsize,
+        family,
+        loc,
+        fontweight,
+        fontstyle,
+        variant,
+    )?;
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, pad=None))]
+#[pyo3(signature = (text, color=None, fontsize=None, family=None, loc=None, pad=None, y=None, fontweight=None, fontstyle=None, variant=None))]
 pub fn title(
     py: Python,
     text: String,
@@ -175,15 +203,36 @@ pub fn title(
     family: Option<String>,
     loc: Option<String>,
     pad: Option<f64>,
+    y: Option<f64>,
+    fontweight: Option<String>,
+    fontstyle: Option<String>,
+    variant: Option<String>,
 ) -> PyResult<()> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
-    Axes::set_title(&mut ax_ref, py, text, color, fontsize, family, loc, pad);
+    // 第十批：y 直通（mpl plt.title y——axes fraction；fontdict 在 pyplot
+    // 层已平铺——此处 None）。字体样式三参 2026-12-13 直通。
+    Axes::set_title(
+        &mut ax_ref,
+        py,
+        text,
+        color,
+        fontsize,
+        family,
+        loc,
+        pad,
+        None,
+        y,
+        fontweight,
+        fontstyle,
+        variant,
+    )?;
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (visible=None, c=None, ls=None, lw=None, axis=None))]
+#[pyo3(signature = (visible=None, c=None, ls=None, lw=None, axis=None, which=None, linestyle=None, alpha=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn grid(
     py: Python,
     visible: Option<bool>,
@@ -191,15 +240,18 @@ pub fn grid(
     ls: Option<String>,
     lw: Option<f64>,
     axis: Option<String>,
+    which: Option<String>,
+    linestyle: Option<String>,
+    alpha: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .grid(visible, c, ls, lw, axis);
+        .grid(visible, c, ls, lw, axis, which, linestyle, alpha);
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None))]
+#[pyo3(signature = (loc="best", facecolor=None, framealpha=None, edgecolor=None, fontsize=None, ncol=None, frameon=None, shadow=None, title=None, title_fontsize=None, labelcolor=None, borderpad=None, labelspacing=None, handlelength=None, handletextpad=None, columnspacing=None, bbox_to_anchor=None))]
 #[allow(clippy::too_many_arguments)]
 pub fn legend(
     py: Python,
@@ -219,6 +271,7 @@ pub fn legend(
     handlelength: Option<f64>,
     handletextpad: Option<f64>,
     columnspacing: Option<f64>,
+    bbox_to_anchor: Option<(f64, f64)>,
 ) -> PyResult<()> {
     get_current_axes(py)?.borrow_mut(py).legend(
         loc,
@@ -237,6 +290,7 @@ pub fn legend(
         handlelength,
         handletextpad,
         columnspacing,
+        bbox_to_anchor,
     );
     Ok(())
 }
@@ -271,6 +325,11 @@ pub fn ylim(py: Python, bottom: Option<f64>, top: Option<f64>) -> PyResult<()> {
 
 #[pyfunction]
 #[pyo3(signature = (x, y, s=None, c=None, marker="o", label=None, alpha=1.0, edgecolor=None, linewidths=None))]
+/// plt.scatter：在当前轴上绘制散点图（语义同 Axes.scatter）。
+///
+/// 示例:
+///     >>> plt.scatter(x, y, s=50, c="red", marker="^", label="观测")
+///     >>> plt.legend()
 #[allow(clippy::too_many_arguments)]
 pub fn scatter<'a>(
     py: Python<'a>,
@@ -356,7 +415,8 @@ pub fn colormap_hex(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, height, width=0.8, color=None, label=None))]
+#[pyo3(signature = (x, height, width=0.8, color=None, label=None, bottom=None, edgecolor=None, linewidth=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn bar<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -364,9 +424,14 @@ pub fn bar<'a>(
     width: f64,
     color: Option<Bound<'a, PyAny>>,
     label: Option<String>,
+    bottom: Option<Bound<'a, PyAny>>,
+    edgecolor: Option<Bound<'a, PyAny>>,
+    linewidth: Option<Bound<'a, PyAny>>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.bar(py, x, height, width, color, label)?;
+        ax.bar(
+            py, x, height, width, color, label, bottom, edgecolor, linewidth,
+        )?;
     })
 }
 
@@ -465,7 +530,8 @@ pub fn stackplot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="o", color=None, label=None, capsize=3.0))]
+#[pyo3(signature = (x, y, yerr=None, xerr=None, fmt="", color=None, label=None, capsize=3.0, ecolor=None, elinewidth=None, capthick=None, lolims=false, uplims=false, xlolims=false, xuplims=false))]
+#[allow(clippy::too_many_arguments)]
 pub fn errorbar<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -476,9 +542,19 @@ pub fn errorbar<'a>(
     color: Option<String>,
     label: Option<String>,
     capsize: f64,
+    ecolor: Option<String>,
+    elinewidth: Option<f64>,
+    capthick: Option<f64>,
+    lolims: bool,
+    uplims: bool,
+    xlolims: bool,
+    xuplims: bool,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.errorbar(py, x, y, yerr, xerr, fmt, color, label, capsize)?;
+        ax.errorbar(
+            py, x, y, yerr, xerr, fmt, color, label, capsize, ecolor, elinewidth, capthick, lolims,
+            uplims, xlolims, xuplims,
+        )?;
     })
 }
 
@@ -498,7 +574,7 @@ pub fn stem<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=1.5))]
+#[pyo3(signature = (x, y, where_="pre", label=None, color=None, linestyle="-", linewidth=None))]
 pub fn step<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -507,7 +583,7 @@ pub fn step<'a>(
     label: Option<String>,
     color: Option<String>,
     linestyle: &'a str,
-    linewidth: f64,
+    linewidth: Option<f64>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         ax.step(py, x, y, where_, label, color, linestyle, linewidth)?;
@@ -515,7 +591,7 @@ pub fn step<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, cmap="viridis", aspect="equal", vmin=None, vmax=None, alpha=None, origin=None, interpolation=None, norm=None))]
+#[pyo3(signature = (x, cmap="viridis", aspect="equal", vmin=None, vmax=None, alpha=None, origin=None, interpolation=None, norm=None, extent=None))]
 pub fn imshow<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
@@ -527,6 +603,7 @@ pub fn imshow<'a>(
     origin: Option<&'a str>,
     interpolation: Option<&'a str>,
     norm: Option<&'a str>,
+    extent: Option<(f64, f64, f64, f64)>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         ax.imshow(
@@ -539,6 +616,7 @@ pub fn imshow<'a>(
             origin,
             interpolation,
             norm,
+            extent,
         )?;
     })
 }
@@ -781,15 +859,21 @@ fn ndarray_from_bytes<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None))]
+#[pyo3(signature = (x, labels=None, colors=None, autopct=None, startangle=0.0, explode=None, radius=1.0, center=None, counterclock=true, pctdistance=None, labeldistance=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn pie<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
     labels: Option<Vec<String>>,
     colors: Option<Vec<String>>,
-    autopct: Option<String>,
+    autopct: Option<Bound<'a, PyAny>>,
     startangle: f64,
     explode: Option<Vec<f64>>,
+    radius: f64,
+    center: Option<(f64, f64)>,
+    counterclock: bool,
+    pctdistance: Option<f64>,
+    labeldistance: Option<f64>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
         let x_vec = if let Ok(v) = x.extract::<Vec<f64>>() {
@@ -800,25 +884,65 @@ pub fn pie<'a>(
         } else {
             x.extract::<Vec<f64>>()?
         };
-        ax.pie(x_vec, labels, colors, autopct, startangle, explode);
+        // 第五批：新参直通；句柄三元组在此丢弃（模块 fallback 路径——
+        // matplotlib 方向见 pyplot._route_to_ax 返回语义）。
+        ax.pie(
+            py,
+            x_vec,
+            labels,
+            colors,
+            autopct,
+            startangle,
+            explode,
+            radius,
+            center,
+            counterclock,
+            pctdistance,
+            labeldistance,
+        )?;
     })
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, labels=None, vert=true))]
+#[pyo3(signature = (x, labels=None, vert=true, positions=None, widths=None, whis=1.5, showfliers=true, sym=None, showmeans=None, meanline=None, notch=None, patch_artist=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn boxplot<'a>(
     py: Python<'a>,
     x: Bound<'a, PyAny>,
     labels: Option<Vec<String>>,
     vert: bool,
+    positions: Option<Bound<'a, PyAny>>,
+    widths: Option<Bound<'a, PyAny>>,
+    whis: f64,
+    showfliers: bool,
+    sym: Option<String>,
+    showmeans: Option<bool>,
+    meanline: Option<bool>,
+    notch: Option<bool>,
+    patch_artist: Option<bool>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.boxplot(py, x, labels, vert)?;
+        // 第六批：新参直通；句柄 dict 在此丢弃（模块 fallback 路径）。
+        ax.boxplot(
+            py,
+            x,
+            labels,
+            vert,
+            positions,
+            widths,
+            whis,
+            showfliers,
+            sym,
+            showmeans,
+            meanline,
+            notch,
+            patch_artist,
+        )?;
     })
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None))]
+#[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None))]
 pub fn text(
     py: Python,
     x: f64,
@@ -834,6 +958,9 @@ pub fn text(
     dx: Option<f64>,
     dy: Option<f64>,
     bbox: Option<Bound<'_, PyAny>>,
+    fontweight: Option<String>,
+    fontstyle: Option<String>,
+    variant: Option<String>,
 ) -> PyResult<Py<crate::figure::axes::Text>> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
@@ -854,36 +981,45 @@ pub fn text(
         dx,
         dy,
         bbox,
+        fontweight,
+        fontstyle,
+        variant,
     )
 }
 
 #[pyfunction]
-#[pyo3(signature = (y, color=None, linestyle=None, linewidth=None))]
+#[pyo3(signature = (y, color=None, linestyle=None, linewidth=None, xmin=None, xmax=None, alpha=None))]
 pub fn axhline(
     py: Python,
     y: Option<f64>,
     color: Option<String>,
     linestyle: Option<String>,
     linewidth: Option<f64>,
+    xmin: Option<f64>,
+    xmax: Option<f64>,
+    alpha: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .axhline(y, color, linestyle, linewidth);
+        .axhline(y, color, linestyle, linewidth, xmin, xmax, alpha);
     Ok(())
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, color=None, linestyle=None, linewidth=None))]
+#[pyo3(signature = (x, color=None, linestyle=None, linewidth=None, ymin=None, ymax=None, alpha=None))]
 pub fn axvline(
     py: Python,
     x: Option<f64>,
     color: Option<String>,
     linestyle: Option<String>,
     linewidth: Option<f64>,
+    ymin: Option<f64>,
+    ymax: Option<f64>,
+    alpha: Option<f64>,
 ) -> PyResult<()> {
     get_current_axes(py)?
         .borrow_mut(py)
-        .axvline(x, color, linestyle, linewidth);
+        .axvline(x, color, linestyle, linewidth, ymin, ymax, alpha);
     Ok(())
 }
 
@@ -1023,6 +1159,32 @@ pub fn close(py: Python<'_>, fig: Option<Bound<'_, PyAny>>) -> PyResult<()> {
 pub fn get_fignums() -> Vec<u32> {
     // mpl get_fignums 兼容：全部打开的图编号（升序；#21，2026-12-05）
     crate::figure::figure::registry_fignums()
+}
+
+/// mpl plt.delaxes(ax)：从图形移除坐标区（2026-12-13 gap 修复——此前缺失）。
+///
+/// ax 必须属于该图的 axes_list（指针同一性——close 同款判别）；不在册 → ValueError
+///（mpl delaxes 对非本图 axes 抛 ValueError）。移除后 current_axes_index 收敛到
+/// 剩余列表（clamp——子集：mpl 的 canvas 重绘/交互失效无对应）。
+#[pyfunction]
+pub fn delaxes(py: Python<'_>, fig: &Bound<'_, Figure>, ax: &Bound<'_, Axes>) -> PyResult<()> {
+    let target_ptr = ax.as_ptr();
+    let mut fig_mut = fig.borrow_mut();
+    let pos = fig_mut
+        .axes_list
+        .iter()
+        .position(|a| a.bind(py).as_ptr() == target_ptr);
+    let Some(idx) = pos else {
+        return Err(PyValueError::new_err(
+            "delaxes: Axes 不属于该 figure（无法移除）",
+        ));
+    };
+    fig_mut.axes_list.remove(idx);
+    // current_axes_index 收敛：指向被删项 → clamp 到剩余末位（空列表 → 0）
+    if fig_mut.current_axes_index >= fig_mut.axes_list.len() {
+        fig_mut.current_axes_index = fig_mut.axes_list.len().saturating_sub(1);
+    }
+    Ok(())
 }
 
 #[pyfunction]
@@ -1240,6 +1402,16 @@ pub fn subplot<'py>(
 
 #[pyfunction]
 #[pyo3(signature = (nrows=1, ncols=1, figsize=None, dpi=None, width_ratios=None, height_ratios=None, layout=None, projection=None))]
+/// plt.subplots：创建 Figure + Axes 网格，返回 (fig, ax) 或 (fig, axes 数组)。
+///
+/// 参数:
+///     nrows/ncols: 子图行列数；figsize: (宽, 高) 英寸；dpi: 分辨率
+///     width_ratios/height_ratios: 各子图宽/高比例序列
+///     projection: 'polar' 等投影类型
+///
+/// 示例:
+///     >>> fig, ax = plt.subplots(figsize=(8, 6))
+///     >>> fig, axes = plt.subplots(2, 2, width_ratios=[1, 2])
 pub fn subplots<'a>(
     py: Python<'a>,
     nrows: usize,
@@ -1271,6 +1443,7 @@ pub fn subplots<'a>(
     fig.width = width.max(100);
     fig.height = height.max(100);
     fig.dpi = dpi_val;
+    fig.figsize = (fw, fh); // figsize property 同步（width/height/dpi 覆写写点）
     fig.constrained_layout = layout.is_some_and(|l| l == "constrained" || l == "tight");
     let width_ratios = width_ratios.filter(|r| r.len() == ncols);
     let height_ratios = height_ratios.filter(|r| r.len() == nrows);
@@ -1288,6 +1461,9 @@ pub fn subplots<'a>(
     if total == 1 {
         let mut ax = Axes::new();
         ax.projection = proj_str.clone();
+        // 第十三批：单轴全幅注入（get_position——渲染照旧 (0,1,0,1) 分支——
+        // 零变化）。
+        ax.position = Some((0.0, 0.0, 1.0, 1.0));
         if proj_str == "polar" {
             ax.aspect = Some(1.0);
         }
@@ -1320,6 +1496,10 @@ pub fn subplots<'a>(
                 let (row_start, row_size) = row_edges[k / ncols];
                 let top = 1.0 - row_start;
                 let pos = (col_start, col_start + col_size, top - row_size, top);
+                // 第十三批：网格边位置注入（track_edges 含 wspace/hspace/
+                // ratios——与渲染 is_regular_grid 分支同源——get_position
+                // 读；ax 已移入 Py::new 故 borrow_mut 回写）。
+                ax_py.borrow_mut(py).position = Some((pos.0, pos.2, pos.1 - pos.0, pos.3 - pos.2));
                 fig_ref.axes_list.push(ax_py.clone_ref(py));
                 fig_ref.axes_positions.push(pos);
                 py_axes.push(ax_py.bind(py).as_any().clone());
@@ -1334,6 +1514,11 @@ pub fn subplots<'a>(
 
 #[pyfunction]
 #[pyo3(signature = (x, y, fmt=None, label=None, color=None, linestyle=None, marker=None, linewidth=None, lw=None, c=None, ls=None, markersize=None, markeredgewidth=None, markerfacecolor=None, markeredgecolor=None, solid_capstyle=None, alpha=None))]
+/// plt.plot：在当前轴上绘制折线/标记图（语义同 Axes.plot），返回 Line2D 列表。
+///
+/// 示例:
+///     >>> plt.plot([0, 1, 2], [0, 1, 4], "ro-", label="平方")
+///     >>> plt.legend()
 #[allow(clippy::too_many_arguments)]
 pub fn plot<'a>(
     py: Python<'a>,
@@ -1383,20 +1568,56 @@ pub fn plot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (filename, dpi=None, facecolor=None))]
+#[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None))]
+/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式；
+/// format= 显式格式覆盖扩展名推断——mpl savefig format 参数，2026-12-13）。
+///
+/// 2026-12-18：filename 改 Bound 透传——文件对象（io.BytesIO 等 write 协议）
+/// 亦可达 Figure.savefig（此前 &str 提取拒非字符串——vswr_analyze.py
+/// savefig(buf, format='png') 断点）。
+///
+/// 2026-12-19：bbox_inches 直通 Figure.savefig（'tight' → 内容裁剪——mpl
+/// savefig tight 语义；此前 plt 层仅 tight_layout 不裁剪）。
+///
+/// 示例:
+///     >>> plt.savefig("output.png", dpi=200)
+///     >>> plt.savefig("output.svg", facecolor="white")
 pub fn savefig(
     py: Python,
-    filename: &str,
+    filename: Bound<'_, PyAny>,
     dpi: Option<f64>,
     facecolor: Option<String>,
+    format: Option<String>,
+    quality: Option<u32>,
+    transparent: Option<bool>,
+    bbox_inches: Option<String>,
 ) -> PyResult<()> {
     let fig = get_current_figure(py)?;
-    // Option 实现 ToPyObject：None → None、Some → 值（P0-8 facecolor 扩展，2026-12-05）
-    fig.call_method1("savefig", (filename, dpi, facecolor))?;
+    // Option 实现 ToPyObject：None → None、Some → 值（P0-8 facecolor 扩展，2026-12-05；
+    // format/quality 2026-12-13 gap 修复——mpl savefig 同名参数；transparent
+    // 2026-12-13——Figure.savefig 签名兼容（SVG 天然透明/位图告警）；bbox_inches
+    // 2026-12-19——Figure.savefig tight 裁剪接线）
+    fig.call_method1(
+        "savefig",
+        (
+            filename,
+            dpi,
+            facecolor,
+            format,
+            quality,
+            transparent,
+            bbox_inches,
+        ),
+    )?;
     Ok(())
 }
 
 #[pyfunction]
+/// plt.show：显示当前图形（阻塞式窗口或当前后端的展示方式）。
+///
+/// 示例:
+///     >>> plt.plot([1, 2, 3])
+///     >>> plt.show()
 pub fn show(py: Python) -> PyResult<()> {
     let fig = get_current_figure(py)?;
     fig.call_method0("show")?;
@@ -1405,6 +1626,14 @@ pub fn show(py: Python) -> PyResult<()> {
 
 #[pyfunction]
 #[pyo3(signature = (num=None, figsize=None, dpi=None, layout=None))]
+/// plt.figure：创建新 Figure（无参 = 新建并置为当前）。
+///
+/// 参数:
+///     num: 图编号（已有则复用置前）；figsize: (宽, 高) 英寸；dpi: 分辨率
+///
+/// 示例:
+///     >>> fig = plt.figure(figsize=(10, 4), dpi=120)
+///     >>> ax = fig.add_subplot()
 pub fn figure(
     py: Python,
     num: Option<u32>,
@@ -1433,6 +1662,7 @@ pub fn figure(
     fig.width = width.max(100);
     fig.height = height.max(100);
     fig.dpi = dpi_val;
+    fig.figsize = (fw, fh); // figsize property 同步（width/height/dpi 覆写写点）
     fig.constrained_layout = layout.is_some_and(|l| l == "constrained" || l == "tight");
     let number = num.unwrap_or_else(crate::figure::figure::next_figure_number);
     fig.number = number;
@@ -1467,7 +1697,8 @@ pub fn clf(py: Python) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (y, width, height=0.8, color=None, label=None))]
+#[pyo3(signature = (y, width, height=0.8, color=None, label=None, left=None, edgecolor=None, linewidth=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn barh<'a>(
     py: Python<'a>,
     y: Bound<'a, PyAny>,
@@ -1475,9 +1706,14 @@ pub fn barh<'a>(
     height: f64,
     color: Option<Bound<'a, PyAny>>,
     label: Option<String>,
+    left: Option<Bound<'a, PyAny>>,
+    edgecolor: Option<Bound<'a, PyAny>>,
+    linewidth: Option<Bound<'a, PyAny>>,
 ) -> PyResult<Bound<'a, PyTuple>> {
     make_fig_ax!(py, |ax| {
-        ax.barh(py, y, width, height, color, label)?;
+        ax.barh(
+            py, y, width, height, color, label, left, edgecolor, linewidth,
+        )?;
     })
 }
 
@@ -1544,6 +1780,33 @@ pub fn margins(
 #[pyfunction]
 pub fn box_(_py: Python<'_>, _on: Option<bool>) -> PyResult<()> {
     Ok(())
+}
+
+#[pyfunction]
+/// plt.sca(ax)：把 ax 设为当前 Axes（ax 必须属于当前 Figure）。
+///
+/// 参数:
+///     ax: 目标 Axes（须由当前 figure 的 add_subplot/subplots 创建；twin 轴
+///     不在 axes_list 中，传入将抛 ValueError——子集记录）
+///
+/// 示例:
+///     >>> fig, axes = plt.subplots(2, 2)
+///     >>> plt.sca(axes[1, 0])   # 后续 plt.* 调用作用于该子图
+///     >>> plt.plot([1, 2], [1, 2])
+pub fn sca(py: Python<'_>, ax: &Bound<'_, Axes>) -> PyResult<()> {
+    let fig = get_current_figure(py)?;
+    let target = ax.as_ptr();
+    {
+        let fig_ref = fig.borrow();
+        for (i, a) in fig_ref.axes_list.iter().enumerate() {
+            if a.bind(py).as_ptr() == target {
+                drop(fig_ref);
+                fig.borrow_mut().current_axes_index = i;
+                return Ok(());
+            }
+        }
+    }
+    Err(PyValueError::new_err("ax is not in the current Figure"))
 }
 
 #[pyfunction]

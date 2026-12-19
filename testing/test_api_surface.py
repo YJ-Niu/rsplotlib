@@ -168,6 +168,11 @@ def test_axes_key_methods():
         "set_aspect",
         "pcolormesh",
         "contourf",
+        # 第二十批：semilogx 族 OO 方法（plt 级已存在——OO patch 三方法——
+        # mpl _axes.py:1804/1858/1905——第十九批测试发现 gap）。
+        "semilogx",
+        "semilogy",
+        "loglog",
     ):
         assert callable(getattr(ax, name, None)), f"Axes.{name} 缺失或不可调用"
 

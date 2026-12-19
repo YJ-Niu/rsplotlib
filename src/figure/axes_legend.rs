@@ -217,17 +217,41 @@ fn collect_data_points(elements: &[PlotElement]) -> Vec<(f64, f64)> {
                 }
             }
             PlotElement::Bar {
-                x, height, width, ..
+                x,
+                height,
+                widths,
+                bottoms,
+                bottom_explicit,
+                ..
             } => {
-                for (xc, h) in x.iter().zip(height.iter()) {
-                    push_rect(&mut pts, xc - width / 2.0, xc + width / 2.0, 0.0, *h);
+                // 第四批：逐柱宽度/基线（默认 width/2、0——视觉零变化）。
+                for (i, (xc, h)) in x.iter().zip(height.iter()).enumerate() {
+                    let hw = widths.get(i).copied().unwrap_or(0.8) / 2.0;
+                    let b = if *bottom_explicit {
+                        bottoms.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    push_rect(&mut pts, xc - hw, xc + hw, b, b + *h);
                 }
             }
             PlotElement::BarH {
-                y, width, height, ..
+                y,
+                width,
+                heights,
+                lefts,
+                left_explicit,
+                ..
             } => {
-                for (yc, w) in y.iter().zip(width.iter()) {
-                    push_rect(&mut pts, 0.0, *w, yc - height / 2.0, yc + height / 2.0);
+                // 第四批：逐柱厚度/起点（默认 0.8/0——视觉零变化）。
+                for (i, (yc, w)) in y.iter().zip(width.iter()).enumerate() {
+                    let h = heights.get(i).copied().unwrap_or(0.8);
+                    let x0 = if *left_explicit {
+                        lefts.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    push_rect(&mut pts, x0, x0 + *w, yc - h / 2.0, yc + h / 2.0);
                 }
             }
             PlotElement::Hist {
@@ -515,6 +539,7 @@ pub fn draw_legend<DB: DrawingBackend>(
     handlelength: Option<f64>,
     handletextpad: Option<f64>,
     columnspacing: Option<f64>,
+    bbox_to_anchor: Option<(f64, f64)>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -861,6 +886,19 @@ where
                 HPos::Center,
                 VPos::Top,
             ),
+            // bbox_to_anchor（mpl legend 语义子集——2026-12-13）：Some((fx, fy))
+            // axes-fraction 锚点 → 框体以锚点为**左下角**放置（数据坐标 = 范围
+            // 线性映射；loc 被覆盖——mpl bbox_to_anchor 优先语义）；越界 clamp。
+            _ if bbox_to_anchor.is_some() => {
+                let (fx, fy) = bbox_to_anchor.unwrap_or((0.5, 0.5));
+                let fx = fx.clamp(0.0, 1.0);
+                let fy = fy.clamp(0.0, 1.0);
+                let anchor_x = x_min + fx * (x_max - x_min);
+                let anchor_y = y_min + fy * (y_max - y_min);
+                let bx1 = anchor_x.min(x_max - legend_width.max(0.0));
+                let by1 = anchor_y.min(y_max - total_legend_height.max(0.0));
+                (bx1, by1, bx1 + legend_width, by1 + total_legend_height)
+            }
             _ => {
                 let vertical_width = entry_width_px * x_per_px;
                 let vertical_rows = display_count;
@@ -989,6 +1027,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                false,
             )?;
         }
 
@@ -1157,6 +1196,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                false,
             )?;
         }
 
@@ -1185,6 +1225,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                false,
             )?;
         }
     }

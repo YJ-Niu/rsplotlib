@@ -29,6 +29,10 @@ use crate::utils::mathtext::{self, HAlign, VAlign};
 /// - `title_pad`: 标题与数据区顶部的间距（数据范围比例，默认 0.01）
 /// - `x_min`, `x_max`: X 轴数据范围（用于计算标题水平位置）
 /// - `y_min`, `y_max`: Y 轴数据范围（用于计算标题垂直位置）
+/// - `title_y_frac`: 第十批——标题 y 位置（mpl set_title y——axes
+///   fraction；None = y_max 现状）。
+/// - `bold`: 2026-12-19——fontweight='bold' 显式加粗（is_bold_weight 判定；
+///   默认 false 不加粗）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_title<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
@@ -41,8 +45,10 @@ pub fn draw_title<DB: DrawingBackend>(
     title_pad: f64,
     x_min: f64,
     x_max: f64,
-    _y_min: f64,
+    y_min: f64,
     y_max: f64,
+    title_y_frac: Option<f64>,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -55,15 +61,26 @@ where
         "right" => (x_max, HAlign::Right),
         _ => ((x_min + x_max) / 2.0, HAlign::Center),
     };
-    let title_y = y_max;
+    // 第十批：title_y_frac（mpl set_title y——axes fraction——渲染期
+    // against bounds 解析；None = y_max 现状零变化）。
+    let title_y = match title_y_frac {
+        Some(f) => y_min + f * (y_max - y_min),
+        None => y_max,
+    };
     let title_size = if title_fontsize > 0.0 {
         title_fontsize
     } else {
-        9.6 * DEFAULT_FONT_SCALE
+        // mpl 默认标题字号 12pt（此前 9.6 为 rsplotlib 特有缩小档）
+        12.0 * DEFAULT_FONT_SCALE
     };
     let pixel_size = scale_font(title_size, font_scale);
     let line_height = pixel_size * 1.2;
-    let pad_px = title_pad * font_scale;
+    // 2026-12-19 间距修复（两轮加力）：TITLE_PAD_SCALE 对默认与显式 pad 一致
+    // 生效——此前仅改默认值，用户脚本 set_title(pad=15) 显式覆盖默认致调整
+    // 无效；0.7→0.5 复测仍 36px vs mpl 18px——tight 裁剪下 title→frame 间距
+    // 主导项 = pad_px + line_height（裁剪后 title 上方冗余全除，title_gap/
+    // crop pad 不参与内部间距），故 0.5→0.25（pad=15 → 3.75 数据单位 ≈ 6px）。
+    let pad_px = title_pad * crate::figure::axes::TITLE_PAD_SCALE * font_scale;
     let rgb = RGBColor(title_color.0, title_color.1, title_color.2);
     let lines: Vec<&str> = title.split('\n').collect();
     for (idx, line) in lines.iter().enumerate() {
@@ -84,8 +101,9 @@ where
             None,
             x_min,
             x_max,
-            _y_min,
+            y_min,
             y_max,
+            bold,
         )?;
     }
     Ok(())
@@ -107,6 +125,7 @@ where
 /// - `family`: 用户显式字体族（None 时按文本自动选择）
 /// - `data_left`, `data_right`: 数据区左右边缘的绝对像素 x 坐标
 /// - `anchor_y`: x 标签区底边的绝对像素 y 坐标
+/// - `bold`: 2026-12-19——fontweight='bold' 显式加粗（默认 false 不加粗）
 #[allow(clippy::too_many_arguments)]
 pub fn draw_xlabel_manual<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
@@ -119,6 +138,7 @@ pub fn draw_xlabel_manual<DB: DrawingBackend>(
     data_left: f64,
     data_right: f64,
     anchor_y: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -147,6 +167,8 @@ where
         family,
         h_align,
         VAlign::Bottom,
+        0.0,
+        bold,
     )?;
     Ok(())
 }
@@ -162,6 +184,7 @@ where
 /// # 参数
 /// - `anchor_x`: y 标签区左缘的绝对像素 x 坐标
 /// - `data_top`, `data_bottom`: 数据区上下边缘的绝对像素 y 坐标
+/// - `bold`: 2026-12-19——fontweight='bold' 显式加粗（默认 false 不加粗）
 #[allow(clippy::too_many_arguments)]
 pub fn draw_ylabel_manual<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
@@ -174,6 +197,7 @@ pub fn draw_ylabel_manual<DB: DrawingBackend>(
     anchor_x: f64,
     data_top: f64,
     data_bottom: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -205,12 +229,18 @@ where
             _ => VAlign::Center,
         };
         return mathtext::draw_math_area_rotated(
-            root, anchor_x, anchor_y, text, size, rgb, family, valign,
+            root, anchor_x, anchor_y, text, size, rgb, family, valign, bold,
         );
     }
     // 纯文本快路径：沿用 plotters 的单行 Rotate270 绘制。
     let fam = font_stack::resolve_font_family(text, family);
     let font: FontDesc = (fam.as_str(), size).into();
+    // 2026-12-19：fontweight='bold' 显式加粗（FontDesc.style 在 .color() 前应用）
+    let font = if bold {
+        font.style(plotters::style::FontStyle::Bold)
+    } else {
+        font
+    };
     // VPos::Top 使旋转后文字向右（朝向坐标轴）延伸，贴近 y 标签区左缘。
     let style: TextStyle = font
         .color(&rgb)

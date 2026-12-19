@@ -29,6 +29,15 @@ static FONT_STACK: OnceLock<RwLock<Vec<FontEntry>>> = OnceLock::new();
 /// 字体栈当前大小（用于快速判断是否非空，避免获取读锁）
 static FONT_STACK_LEN: AtomicUsize = AtomicUsize::new(0);
 
+/// 全局 bold 字体二进制（2026-12-19——fontweight='bold' 显式加粗链路）。
+///
+/// 根因修复：bold 字体此前仅注册到 ("sans-serif", Bold) 槽，但渲染端
+/// `select_family` 返回字体栈**第一个 family**（如 "Helvetica"）——family
+/// 失配致 `lookup("Helvetica","bold")` miss 回退 Normal，bold 不生效。
+/// 现记录 bold 字体二进制，`push_font` 推入新 family 时同步注册其 Bold 槽，
+/// 启动期 `set_bold_font` 注册 sans-serif 后同步全部已有 family。
+static BOLD_FONT: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+
 /// 默认 "sans-serif" 字体的解析后 face（由 lib.rs 在启动时注册）。
 /// 供 glyph 覆盖查询使用：降级为单行 Unicode 时，若默认字体缺失某上/下标字形，
 /// 则退回普通字符，避免渲染出「豆腐块」缺字形方框。
@@ -80,6 +89,76 @@ pub fn register_named_family(family: &str, data: Vec<u8>) {
 /// 幂等：仅首次调用生效（`OnceLock`）。
 pub fn set_default_face(data: Vec<u8>) {
     DEFAULT_FACE.get_or_init(|| OwnedFace::from_vec(data, 0).ok());
+}
+
+/// 记录全局 bold 字体二进制（2026-12-19——fontweight='bold' 显式加粗链路）。
+/// 幂等：仅首次调用生效（`OnceLock`）。调用方（lib.rs）须保证该字体已用
+/// `register_font(family, FontStyle::Bold, ...)` 注册到至少一个 family。
+pub fn set_bold_font(data: Vec<u8>) {
+    BOLD_FONT.get_or_init(|| Some(data));
+}
+
+/// 读取全局 bold 字体二进制（None = 未注册）。
+pub fn bold_font() -> Option<Vec<u8>> {
+    BOLD_FONT.get().and_then(|o| o.as_ref()).cloned()
+}
+
+/// 为指定 family 注册 bold 槽（2026-12-19——family 失配根因修复）。
+///
+/// 双注册：① plotters `register_font(family, Bold, ...)`（内置渲染路径——
+/// mesh desc 等经 fontdb 按 family+style 查表）；② glyph 镜像表 (family, Bold)
+/// 槽（GlyphCacheBackend 快路径）。`select_family` 返回的实际 family（如
+/// "Helvetica"）两路都能命中真实 bold 字形。
+///
+/// 前提：`set_bold_font` 已记录全局 bold 二进制。
+pub fn set_bold_font_for_family(family: &str) {
+    let Some(bold_bytes) = bold_font() else {
+        return;
+    };
+    {
+        let mut bf = bold_families().write().unwrap();
+        if !bf.contains(&family.to_string()) {
+            bf.push(family.to_string());
+        }
+    }
+    // ① plotters 注册（fontdb family+style 查表——内置渲染路径）
+    register_plotters_bold_slot(family, &bold_bytes);
+    // ② glyph 镜像表注册（GlyphCacheBackend 快路径）
+    register_bold_slot(family, &bold_bytes);
+}
+
+/// plotters `register_font(family, Bold, ...)`（2026-12-19——bold family
+/// 同步：内置渲染路径经 fontdb 按 family+style 查表）。
+fn register_plotters_bold_slot(family: &str, bold_bytes: &[u8]) {
+    let leaked: &'static [u8] = Box::leak(bold_bytes.to_vec().into_boxed_slice());
+    let _ = plotters::style::register_font(family, plotters::style::FontStyle::Bold, leaked);
+}
+
+/// 启动期同步：把全局 bold 字体注册到字体栈**全部已有 family** 的 Bold 槽
+/// （2026-12-19——family 失配根因修复）。
+///
+/// lib.rs 启动顺序：`install_default_bold`（sans-serif Bold 槽 + set_bold_font）
+/// → Python 侧 `_font_resolver` 经 push_font 推入实际 family（如 "Helvetica"，
+/// 此时 BOLD_FONT 已设 → push_font 内部同步注册其 Bold 槽）→ 本函数兜底同步
+/// 所有已在栈 family（覆盖 push_font 早于 set_bold_font 的时序边界）。
+pub fn sync_existing_families() {
+    if bold_font().is_none() {
+        return;
+    }
+    let families: Vec<String> = {
+        let s = stack().read().unwrap();
+        s.iter().map(|e| e.family.clone()).collect()
+    };
+    for family in families {
+        set_bold_font_for_family(&family);
+    }
+}
+
+/// 返回字体栈全部 family 名（2026-12-19——lib.rs 启动期 bold 同步用：
+/// 对每个 family 注册 plotters Bold 槽 + glyph 镜像表 Bold 槽）。
+pub fn stack_families() -> Vec<String> {
+    let s = stack().read().unwrap();
+    s.iter().map(|e| e.family.clone()).collect()
 }
 
 /// 记录数学字母回退字体（family 名 + 二进制），解析为 face 供覆盖查询与选择。
@@ -180,12 +259,43 @@ fn can_render_text(face: &OwnedFace, text: &str) -> bool {
 ///
 /// 实际调用方（`pyfuncs::register_sans_serif_font`）应保证：
 /// 1. 同一个字体已通过 `plotters::style::register_font(family, ...)` 注册到 plotters。
+///
+/// 2026-12-19：family 失配根因修复——若全局 BOLD_FONT 已设（set_bold_font），
+/// 同步把该 family 加入 BOLD_FAMILIES 并在 glyph 镜像表注册其 (family, Bold)
+/// 槽（select_family 返回的 family 如 "Helvetica" 才能命中 bold 字形）。
 pub fn push_font(family: String, data: Vec<u8>) {
     if let Ok(face) = OwnedFace::from_vec(data, 0) {
+        // bold 同步：BOLD_FONT 已设 → 记录 family 并双注册 Bold 槽
+        // （plotters fontdb + glyph 镜像表——select_family 返回的实际 family
+        // 如 "Helvetica" 两路都能命中真实 bold 字形）
+        if bold_font().is_some() {
+            set_bold_font_for_family(&family);
+        }
         let mut s = stack().write().unwrap();
         s.push(FontEntry { family, face });
         FONT_STACK_LEN.store(s.len(), Ordering::Relaxed);
     }
+}
+
+/// 已注册 Bold 槽的 family 列表（2026-12-19——bold family 同步注册表）。
+/// `set_bold_font` 启动后由 lib.rs 遍历字体栈 + 后续 push_font 增量维护。
+static BOLD_FAMILIES: OnceLock<RwLock<Vec<String>>> = OnceLock::new();
+
+fn bold_families() -> &'static RwLock<Vec<String>> {
+    BOLD_FAMILIES.get_or_init(|| RwLock::new(Vec::new()))
+}
+
+/// 把 bold 字体二进制注册到指定 family 的 glyph 镜像表 Bold 槽
+/// （2026-12-19——family 失配根因修复：select_family 返回的实际 family
+/// 如 "Helvetica" 需命中 (family, "bold") 才渲染真实 bold 字形）。
+fn register_bold_slot(family: &str, bold_bytes: &[u8]) {
+    use plotters_backend::FontStyle;
+    // FontRef<'static> 要求数据 'static——leak 副本（启动期一次性，量小）
+    let leaked: &'static [u8] = Box::leak(bold_bytes.to_vec().into_boxed_slice());
+    let Ok(font) = ab_glyph::FontRef::try_from_slice(leaked) else {
+        return;
+    };
+    crate::utils::glyph_cache::register_ab_glyph_raw(family, FontStyle::Bold, font);
 }
 
 /// 清空字体栈（主要用于测试 / 重置）。

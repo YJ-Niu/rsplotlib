@@ -33,6 +33,10 @@ pub struct ArrowSpec {
     pub head_width: f64,
     /// 「简单」箭头：头部长度（points）。
     pub head_length: f64,
+    /// 第十四批：connectionstyle 'arc3,rad=X' 曲率（mpl Arc3 二次 Bézier
+    /// ——None = 直线；解析 parse_arrowprops——渲染曲线采样
+    /// draw_annotation_arrow）。
+    pub arc_rad: Option<f64>,
 }
 
 #[derive(Clone)]
@@ -41,6 +45,25 @@ pub struct BBox {
     pub edge_color: Option<String>,
     pub pad: f64,
     pub alpha: f64,
+}
+
+#[derive(Clone)]
+pub struct ImageRaw {
+    /// 二维标量原始数据（未上色），set_clim 重上色时复用。
+    pub data: Vec<Vec<f64>>,
+    /// 上色所用色图名。
+    pub cmap: String,
+    /// 生效归一化下/上限（自动范围时为数据实际范围），get_clim 返回值。
+    pub lo: f64,
+    pub hi: f64,
+    /// 归一化类型：true = log。
+    pub is_log: bool,
+    /// 构建时是否应用了行翻转（origin='upper'）——重上色后需再次翻转。
+    pub flip_rows: bool,
+    /// mpl imshow extent (x0, x1, y0, y1)——数据坐标系图像覆盖范围
+    ///（2026-12-13：此前 extent 接受但忽略——bounds/渲染按像素索引 [0,w]×[0,h]）；
+    /// None = 默认像素索引坐标（零变化）。
+    pub extent: Option<(f64, f64, f64, f64)>,
 }
 
 #[derive(Clone)]
@@ -99,7 +122,21 @@ pub enum PlotElement {
     Bar {
         x: Vec<f64>,
         height: Vec<f64>,
-        width: f64,
+        /// 逐柱宽度（第三批后第四批：width 标量→vec——句柄 set_width 逐柱；
+        /// 构造时标量广播）。
+        widths: Vec<f64>,
+        /// 逐柱基线（bottom 广播；bottom_explicit=false 时为默认 0——
+        /// sticky 基线/margin 语义见 bounds）。
+        bottoms: Vec<f64>,
+        /// bottom 是否显式给出（影响 sticky 基线与句柄 set_y 物化）。
+        bottom_explicit: bool,
+        /// 逐柱描边色（空串 = 不描边——mpl 默认 edge≈fill 视觉等价无描边）。
+        edgecolors: Vec<String>,
+        /// 逐柱描边宽（默认 1.0——仅 edgecolor 非空时消费）。
+        linewidths: Vec<f64>,
+        /// 可见性（句柄 set_visible——false = 渲染跳过；bounds/legend 不受
+        /// 影响，Text 同款子集）。
+        visible: bool,
         colors: Vec<String>,
         label: Option<String>,
         color_idx: usize,
@@ -107,7 +144,15 @@ pub enum PlotElement {
     BarH {
         y: Vec<f64>,
         width: Vec<f64>,
-        height: f64,
+        /// 逐柱厚度（height 标量→heights vec——同 Bar.widths 广播模式）。
+        heights: Vec<f64>,
+        /// 逐柱起点（left 广播；left_explicit=false 默认 0）。
+        lefts: Vec<f64>,
+        /// left 是否显式给出。
+        left_explicit: bool,
+        edgecolors: Vec<String>,
+        linewidths: Vec<f64>,
+        visible: bool,
         colors: Vec<String>,
         label: Option<String>,
         color_idx: usize,
@@ -138,6 +183,11 @@ pub enum PlotElement {
         alpha: f64,
         /// 插值方法：`nearest`（块状、有分界线）或 `bilinear`/`bicubic`（平滑渐变）。
         interpolation: String,
+        /// 二维标量路径的原始数据快照（RGB 路径为 None）——set_clim 重上色用。
+        raw: Option<ImageRaw>,
+        /// mpl imshow extent (x0, x1, y0, y1)——图像在数据坐标系的覆盖范围
+        ///（bounds/渲染臂坐标映射消费；None = 像素索引 [0,w]×[0,h] 默认——零变化）。
+        extent: Option<(f64, f64, f64, f64)>,
     },
     Text {
         x: f64,
@@ -146,6 +196,9 @@ pub enum PlotElement {
         fontsize: f64,
         color: RgbColor,
         font_family: Option<String>,
+        /// fontweight 存储（2026-12-19——fontweight='bold' 显式加粗链路；
+        /// None/'normal' = 不加粗，渲染消费 is_bold_weight 判定）
+        font_weight: Option<String>,
         ha: String,
         va: String,
         rotation: f64,
@@ -165,6 +218,13 @@ pub enum PlotElement {
         /// （axhline 参考线语义）；Some = 从 x_min 到 x_max 的线段
         x_min: Option<f64>,
         x_max: Option<f64>,
+        /// 第十批：axes fraction 跨距（mpl axhline xmin/xmax——
+        /// get_yaxis_transform 语义——渲染期 against bounds 解析）；
+        /// None = 数据端点/全幅（上两态）。
+        x_frac: Option<(f64, f64)>,
+        /// 2026-12-18：线透明度（mpl axhline **kwargs→Line2D alpha 子集——
+        /// 渲染期 draw_single_line_alpha mix 消费；hlines/vlines 暂恒 1.0）
+        alpha: f64,
     },
     VLine {
         x: f64,
@@ -176,14 +236,42 @@ pub enum PlotElement {
         /// （axvline 参考线语义）；Some = 从 y_min 到 y_max 的线段
         y_min: Option<f64>,
         y_max: Option<f64>,
+        /// 第十批：axes fraction 跨距（mpl axvline ymin/ymax——渲染期
+        /// against bounds 解析）；None = 数据端点/全幅（上两态）。
+        y_frac: Option<(f64, f64)>,
+        /// 2026-12-18：线透明度（同 HLine.alpha——axvline alpha= 接线）
+        alpha: f64,
     },
     Pie {
         x: Vec<f64>,
         labels: Option<Vec<String>>,
-        colors: Option<Vec<String>>,
-        autopct: Option<String>,
+        /// 逐 wedge 填充色（第五批：Option → 恒满长度空串 vec——空串=未设置，
+        /// 渲染 parse_color("") 宽松回退 default_color 与原 None 分支视觉
+        /// 相同；WedgeHandle set_color 逐柱可写——第四批约定同款）。
+        colors: Vec<String>,
+        /// autopct 预计算字符串（第五批：格式串启发式 / callable(pct) 逐 wedge
+        /// 调用均在创建期计算——渲染优先用此；None = 无 autopct。旧 autopct
+        /// 格式串字段删除：预计算统一两路径，单一事实来源）。
+        autopct_labels: Option<Vec<String>>,
         startangle: f64,
-        explode: Option<Vec<f64>>,
+        /// 逐 wedge explode 比例（Option → 恒满长度零 vec——半径的分数，mpl
+        /// explode 语义；WedgeHandle set_explode 逐柱可写）。
+        explode: Vec<f64>,
+        /// 整体半径（mpl radius——默认 1.0；渲染/标签/bounds 按比例缩放）。
+        radius: f64,
+        /// 圆心（mpl center 数据坐标——默认 (0,0)；bounds 绕其对称外扩）。
+        center: (f64, f64),
+        /// 逆时针（mpl counterclock——默认 true；false = 顺时针）。
+        counterclock: bool,
+        /// autopct 径向距离（mpl pctdistance——rsplotlib 保持现默认 0.7，
+        /// mpl 默认 0.6——偏差记录；随 radius 比例）。
+        pctdistance: f64,
+        /// 标签径向距离（rsplotlib 保持现默认 1.3，mpl labeldistance≈1.1——
+        /// 偏差记录；随 radius 比例）。
+        labeldistance: f64,
+        /// 逐 wedge 可见性（WedgeHandle set_visible——false = 跳过多边形；
+        /// label/autopct 为独立艺术家（mpl 语义）仍绘制）。
+        wedge_visible: Vec<bool>,
     },
     FillBetween {
         x: Vec<f64>,
@@ -203,6 +291,29 @@ pub enum PlotElement {
         color: String,
         label: Option<String>,
         capsize: f64,
+        /// 误差棒颜色（None = 随 color——mpl ecolor）。
+        ecolor: Option<String>,
+        /// 误差棒线宽（None = 1.0——mpl elinewidth）。
+        elinewidth: Option<f64>,
+        /// 误差棒端帽线宽（None = 随 elinewidth——mpl capthick）。
+        capthick: Option<f64>,
+        /// 单侧极限（mpl lolims/uplims/xlolims/xuplims 3983——恒满长度
+        /// broadcast vec（标量→全部点——4276-4277）；lolims=True→y 下限→
+        /// err bar 仅向上（ty_lo=ty(yv)）；uplims=True→仅向下（ty_hi=ty(yv)）
+        /// ——公式 4302：low = dep-(1-lolims)×err / high = dep+(1-uplims)×err；
+        /// 默认全 false=双侧 dep±err 零变化）。
+        lolims: Vec<bool>,
+        uplims: Vec<bool>,
+        /// x 方向单侧极限（xerr 同公式——xlolims/xuplims）。
+        xlolims: Vec<bool>,
+        xuplims: Vec<bool>,
+        /// (n,2) 误差形态（mpl errorbar yerr=[[lo..],[hi..]]/[[lo,hi]逐点]——
+        /// 2026-12-13）：Some = 逐点 (下, 上) 误差（yerr_lo[i]/yerr_hi[i]——
+        /// 渲染/bounds 优先消费；None = 旧对称 ±err 形态零变化）。xerr 同款。
+        yerr_lo: Option<Vec<f64>>,
+        yerr_hi: Option<Vec<f64>>,
+        xerr_lo: Option<Vec<f64>>,
+        xerr_hi: Option<Vec<f64>>,
     },
     Stem {
         x: Vec<f64>,
@@ -224,6 +335,50 @@ pub enum PlotElement {
         data: Vec<Vec<f64>>,
         labels: Option<Vec<String>>,
         vert: bool,
+        /// 逐箱位置（positions 广播——默认 1..n；horizontal 时为 y 轴）。
+        positions: Vec<f64>,
+        /// 逐箱厚度（widths 广播——默认 0.6；沿位置轴方向）。
+        widths: Vec<f64>,
+        /// 须栏因子（mpl whis 标量——默认 1.5；fence = Q ± whis×IQR）。
+        whis: f64,
+        /// 离群值是否绘制（mpl showfliers——默认 true）。
+        show_fliers: bool,
+        /// 逐箱填充+描边色（恒满长度空串 vec——空 = default_color(i) 循环；
+        /// BoxPlotHandle set_color 可写）。
+        box_colors: Vec<String>,
+        /// 逐箱描边线宽（恒满长度 2.0——现状 stroke_width(2)；BoxPlotHandle
+        /// set_linewidth 可写）。
+        box_linewidths: Vec<f64>,
+        /// 逐箱可见性（恒满长度 true——false = 整箱绘制跳过）。
+        box_visible: Vec<bool>,
+        /// 逐箱中线色（恒满长度空串 vec——空 = 随箱色；BoxPlotHandle
+        /// medians role 可写）。
+        median_colors: Vec<String>,
+        /// 离群值标记符号（mpl sym——None = 默认 'b+'（marker '+' color 'b'
+        /// ——rcsetup 默认——docstring 4427/注释 4634 双源）；Some("") = 隐藏
+        /// fliers（mpl 4642-4646）；其余 parse_fmt_string 解析（marker/color
+        /// 独立覆盖——mpl 4651-4662——color→fill+edge）。
+        sym: Option<String>,
+        /// 是否渲染均值（mpl showmeans——默认 False——rcParams boxplot.showmeans
+        /// 消费顺延——记录）。
+        show_means: bool,
+        /// 均值以线段渲染（mpl meanline——仅 showmeans=True 生效（4522/
+        /// 4895-4898——meanline→marker ''纯线段/否则 linestyle ''纯点）——默认
+        /// False）。
+        mean_line: bool,
+        /// 凹口箱（CI notch——mpl notch/shownotches 4985-4995——notch 多边形
+        /// 11 顶点（notch_left/right = pos±0.25×width 内凹）+ median 线 notch
+        /// 宽度跨度（±0.25 vs plain ±0.5）；CI = med ± 1.57×iqr/√N（cbook
+        /// 1253-1254 Gaussian 渐近）——默认 False——rcParams boxplot.notch
+        /// 消费顺延——记录）。
+        notch: bool,
+        /// 箱填充（mpl patch_artist——bxp 5005 do_box = do_patch if patch_artist
+        /// else do_plot——4924-4932：do_plot = self.plot（Line2D 不填充轮廓）/
+        /// do_patch = closed PathPatch（填充）；False 默认→仅轮廓不填充
+        /// （rsplotlib 恒填充 mix(0.3) = mpl 默认偏差——修正——视觉变化记录）；
+        /// True→填充（现 mix 0.3 子集——mpl patch.facecolor 差异记录）——notch
+        /// 多边形同步 gate。
+        patch_artist: bool,
     },
     Violin {
         data: Vec<Vec<f64>>,
@@ -232,6 +387,12 @@ pub enum PlotElement {
         showmeans: bool,
         showmedians: bool,
         showextrema: bool,
+        /// mpl quantiles（None=不画分位线；Some(list)=每个分位数一条横线——
+        /// violinplot 接线 2026-12-13：此前参数接受但 `let _ =` 静默丢弃）
+        quantiles: Vec<f64>,
+        /// mpl bw_method（标量带宽因子；None=KDE 默认 1.0——消费接线同日：
+        /// std×factor 参与高斯核带宽；'scott'/'silverman' 字符串子集——数值化）
+        bw_method: f64,
         vert: bool,
         colors: Vec<String>,
         label: Option<String>,
@@ -257,6 +418,9 @@ pub enum PlotElement {
         ha: String,
         /// 字体族 (family / fontfamily)，None 表示用默认族。
         family: Option<String>,
+        /// 第八批：可见性（AnnotationHandle set_visible——false = 渲染跳过
+        /// 文本+箭头；bounds/legend 不受影响——Text P0-3 同款子集）。
+        visible: bool,
     },
     Stack {
         x: Vec<f64>,
@@ -302,5 +466,8 @@ pub enum PlotElement {
         edge: Option<RgbColor>,
         linewidth: f64,
         alpha: f64,
+        /// 2026-12-19 item 5：描边线型（mpl Patch linestyle——'--'/':'/'-.' 等；
+        /// "-" / 空 = 实线。渲染臂 compute_dash_segments 切分——Line 臂同款图案）
+        linestyle: String,
     },
 }

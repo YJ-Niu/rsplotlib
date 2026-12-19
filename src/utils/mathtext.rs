@@ -797,12 +797,15 @@ fn layout_sqrt(index: Option<&Node>, body: &Node, size: f64, family: &str) -> La
     let b = layout(body, size, family);
     let vth = (0.05 * size).max(1.0);
     let body_h = b.up + b.down;
-    // 根号字形放大以贴近内容高度。
-    let rad_size = body_h.max(size);
-    let rad_w = text_width("√", family, rad_size);
-    // 盖线与内容的间距随根号字形大小缩放：√ 越大其顶端越高，盖线也应相应上移，
-    // 才能与放大的根号符号顶端衔接（用 size 会使大根号的盖线偏低、贴住内容）。
-    let gap = SQRT_GAP * rad_size * 0.43;
+    // √ 字形实测比例（像素校准 @fontsize=100：高 0.77、宽 0.52——见
+    // gen_tutorial_images 同款像素扫描法）。
+    const GLYPH_H: f64 = 0.77;
+    const GLYPH_W: f64 = 0.52;
+    // 根号字号放大至字形恰好覆盖被开方内容高度（覆盖不足 → rad_size 偏小）。
+    let rad_size = (body_h / GLYPH_H).max(size);
+    let rad_w = GLYPH_W * rad_size;
+    // 盖线与内容顶的小间距（以主字号计，不再随 rad_size 放大——避免悬空）。
+    let gap = SQRT_GAP * size;
 
     // n 次根：先布局指数，为其在根号左侧预留宽度（指数与根号斜线部分重叠，
     // 因此只预留其大部分宽度，而非全宽）。
@@ -818,11 +821,14 @@ fn layout_sqrt(index: Option<&Node>, body: &Node, size: f64, family: &str) -> La
 
     let mut runs = Vec::new();
     let mut rules = Vec::new();
-    // 根号符号与被开方内容整体右移 left_pad（为左上方指数腾出空间）。
+    // √ 与内容垂直居中：Pos(Left, Center) 下 √ 顶端 = 中心 - 0.385×rad_size
+    // = 内容顶（-b.up）——盖线直接贴住 √ 字形顶端（不再悬空）。
+    let content_cy = (b.down - b.up) / 2.0;
+    let sqrt_top = content_cy - GLYPH_H * rad_size / 2.0;
     runs.push(Run {
         text: "√".to_string(),
         dx: left_pad,
-        dy: 0.0,
+        dy: content_cy,
         size: rad_size,
     });
     let bx = left_pad + rad_w;
@@ -842,14 +848,16 @@ fn layout_sqrt(index: Option<&Node>, body: &Node, size: f64, family: &str) -> La
             thick: r.thick,
         });
     }
-    let vin_y = -(b.up + gap);
+    // 盖线：从 √ 顶部右尖起、上移两个线厚（√ 顶完全压在盖线下），
+    // 左端内收至字形顶部区域内，整体右移 1 像素当量（用户微调）。
+    let px = 0.01 * size;
     rules.push(Rule {
-        x0: bx * 1.08,
-        x1: bx + b.width * 1.08,
-        y: vin_y,
+        x0: left_pad + rad_w * 0.6 + px,
+        x1: bx + b.width + vth + px,
+        y: sqrt_top - vth * 2.0,
         thick: vth,
     });
-    let mut up = b.up + gap + vth;
+    let mut up = b.up + vth;
     let down = b.down.max(rad_size * LEAF_DOWN);
 
     // 指数放在根号左上方。
@@ -967,7 +975,30 @@ fn parse_bbox_color(color: &str) -> RGBColor {
     }
 }
 
+/// fontweight 值是否判定为 bold（2026-12-19——显式加粗链路）。
+///
+/// mpl 语义：`'bold'`/`'bolder'` 或数值 ≥ 600（rcParams font.weight=normal=400，
+/// bold=700；600 为 semibold 边界——mpl Text._set_fontweight 数值直存，渲染
+/// 端 fontdb 按 weight 选槽，此处子集简化为 ≥600 → Bold 槽）。`None`/
+/// `'normal'`/`'lighter'`/低数值 → false（默认不加粗）。
+pub fn is_bold_weight(w: Option<&str>) -> bool {
+    match w {
+        Some(s) => {
+            let sl = s.to_ascii_lowercase();
+            if sl == "bold" || sl == "bolder" {
+                return true;
+            }
+            sl.parse::<f64>().map(|v| v >= 600.0).unwrap_or(false)
+        }
+        None => false,
+    }
+}
+
 /// 在 chart（数据坐标）上绘制可能含数学 IR 的文本。纯文本走单行快路径。
+///
+/// `bold`（2026-12-19——fontweight='bold' 显式加粗链路）：true → FontDesc
+/// `.style(FontStyle::Bold)`（glyph_cache 镜像表按 (family,"bold") 命中真实
+/// bold 字形；Bold 槽缺失回退 Normal——默认不加粗天然保持）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_math_chart<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
@@ -987,6 +1018,7 @@ pub fn draw_math_chart<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1019,6 +1051,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                bold,
             )?;
         }
         return Ok(());
@@ -1109,7 +1142,14 @@ where
     }
 
     if !contains_ir(s) {
-        let style = FontDesc::from((fam.as_str(), size))
+        // style(Bold) 在 FontDesc 上应用（.color() 后转 TextStyle 无 style 方法）
+        let font = FontDesc::from((fam.as_str(), size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font
             .color(&color)
             .pos(plotters_pos(h, v))
             .transform(rotation_transform);
@@ -1124,7 +1164,13 @@ where
     let l = layout(&parse(s), size, &fam);
     let (ox, oy) = align_offset(&l, h, v);
     for r in &l.runs {
-        let style = FontDesc::from((fam.as_str(), r.size))
+        let font = FontDesc::from((fam.as_str(), r.size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font
             .color(&color)
             .pos(Pos::new(HPos::Left, VPos::Center))
             .transform(rotation_transform.clone());
@@ -1153,6 +1199,14 @@ where
 }
 
 /// 在像素坐标的 DrawingArea 上绘制可能含数学 IR 的文本。纯文本走单行快路径。
+/// `rotation`：非零时经 glyph_cache 逐像素旋转（度，屏幕 y 向下顺时针——
+/// draw_math_chart 同款 set_current_rotation + 函数级 Drop guard 复位范式；
+/// FontTransform 保持 None——glyph_cache 仅处理无 transform 文本）。
+/// 2026-12-18：colorbar set_label(rotation=...) 任意角消费接线（此前仅
+/// draw_math_area_rotated 固定 270°）。
+/// `bold`（2026-12-19——fontweight='bold' 显式加粗链路）：true → FontDesc
+/// `.style(FontStyle::Bold)`（glyph_cache 镜像表按 (family,"bold") 命中真实
+/// bold 字形；Bold 槽缺失回退 Normal——默认不加粗天然保持）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_math_area<DB: DrawingBackend>(
     area: &DrawingArea<DB, Shift>,
@@ -1164,26 +1218,60 @@ pub fn draw_math_area<DB: DrawingBackend>(
     family: Option<&str>,
     h: HAlign,
     v: VAlign,
+    rotation: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
 {
+    // 旋转状态（draw_math_chart 同款）：非零设置 + 离开函数作用域复位——
+    // guard 必须函数作用域（if 块内会让 guard 块末立即复位——既往教训）
+    if rotation.abs() > 0.5 {
+        crate::utils::glyph_cache::set_current_rotation(rotation);
+        struct ResetRotation;
+        impl Drop for ResetRotation {
+            fn drop(&mut self) {
+                crate::utils::glyph_cache::set_current_rotation(0.0);
+            }
+        }
+        let _reset = ResetRotation;
+    }
     let plain = to_plain(s);
     let fam = font_stack::resolve_font_family(&plain, family);
     if !contains_ir(s) {
-        let style = FontDesc::from((fam.as_str(), size))
-            .color(&color)
-            .pos(plotters_pos(h, v));
+        // style(Bold) 在 FontDesc 上应用（.color() 后转 TextStyle 无 style 方法）
+        let font = FontDesc::from((fam.as_str(), size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font.color(&color).pos(plotters_pos(h, v));
         area.draw_text(s, &style, (x.round() as i32, y.round() as i32))
             .map_err(|e| PyRuntimeError::new_err(format!("math text: {}", e)))?;
         return Ok(());
     }
     let l = layout(&parse(s), size, &fam);
-    let (ox, oy) = align_offset(&l, h, v);
+    let (mut ox, mut oy) = align_offset(&l, h, v);
+    if rotation.abs() > 0.5 {
+        // 旋转围绕绘制点 (x, y)：未旋转锚定（ox,oy）须绕原点旋转到旋转后
+        // 方向，保持「锚定语义随文本一起旋转」（colorbar 竖排标签 Center
+        // 锚 = 阅读中点——glyph_cache 逐 run 像素绕 (x,y) 旋转后等价）
+        let a = rotation.to_radians();
+        let (cos_a, sin_a) = (a.cos(), a.sin());
+        let nx = ox * cos_a - oy * sin_a;
+        let ny = ox * sin_a + oy * cos_a;
+        ox = nx;
+        oy = ny;
+    }
     for r in &l.runs {
-        let style = FontDesc::from((fam.as_str(), r.size))
-            .color(&color)
-            .pos(Pos::new(HPos::Left, VPos::Center));
+        let font = FontDesc::from((fam.as_str(), r.size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font.color(&color).pos(Pos::new(HPos::Left, VPos::Center));
         let px = (x + ox + r.dx).round() as i32;
         let py = (y + oy + r.dy).round() as i32;
         area.draw_text(&r.text, &style, (px, py))
@@ -1198,6 +1286,78 @@ where
             .map_err(|e| PyRuntimeError::new_err(format!("math rule: {}", e)))?;
     }
     Ok(())
+}
+
+/// 旋转 90°（顺时针竖排）标签的**横向占位**（像素）：旋转前布局高度
+/// （up+down，上标/分式/根号结构正确计入）→ 旋转后横向。colorbar 竖直
+/// 标签预算（figure.rs label_col）与定位（axes_colorbar.rs label_x）共用
+/// 此测量——保证预算与绘制同尺度。
+///
+/// 纯文本快路径与 [`draw_math_area`] 单行路径同源（font.box_size 高度）。
+pub fn rotated_label_extent(s: &str, size: f64, family: Option<&str>) -> f64 {
+    let plain = to_plain(s);
+    let fam = font_stack::resolve_font_family(&plain, family);
+    if !contains_ir(s) {
+        // 单行快路径：box_size 高度（与 plotters/glyph_cache 渲染高度一致——
+        // 字体与渲染路径同源 resolve_font_family）
+        return (fam.as_str(), size)
+            .into_font()
+            .box_size(&plain)
+            .map(|(_, h)| h as f64)
+            .unwrap_or_else(|_| 1.2 * size);
+    }
+    let l = layout(&parse(s), size, &fam);
+    l.up + l.down
+}
+
+/// 旋转 90°（plotters `FontTransform::Rotate90`）标签的**垂直居中补偿量**
+/// （2026-12-19——colorbar set_label 偏下 59px 的根治；像素扫描实测：label
+/// mid=350 vs 色带 mid=291）。
+///
+/// plotters backend `draw_text` 默认实现的锚点语义（plotters-backend text.rs
+/// 源码实证）：`dy` 按**未旋转**文本 layout_box 高度计算（`VPos::Center →
+/// -height/2`，height≈15px 水平字高），再经 `FontTransform::transform` 整体
+/// 旋转——`Rotate90: (x,y)→(-y,x)` 把未旋转的「向下」(y>0) 映射为屏幕「向左」，
+/// 「向上」(y<0) 映射为「向右」。旋转后文本块沿**竖直方向**展开 block_h
+/// （≈110px 旋转后字高），但 dy 只补偿了未旋转字高的一半（-7px）→ 文本块
+/// 重心落在锚点下方 ≈ (block_h - height)/2 ≈ 47px（实测偏下 59px 含锚点
+/// 基线差）。
+///
+/// 居中补偿：锚点**下移** `(block_h - height) / 2`（屏幕 y 向下为正）。
+/// 返回 `(dy_offset, block_h)`——block_h 供布局预算复用。测量与渲染同源
+/// 字体（`resolve_font_family` + `box_size`）。
+pub fn rotated_label_dy_offset(s: &str, size: f64, family: Option<&str>) -> (f64, f64) {
+    let plain = to_plain(s);
+    let fam = font_stack::resolve_font_family(&plain, family);
+    // 未旋转文本高度（layout_box——plotters dy 补偿的基准）
+    let text_h = if !contains_ir(s) {
+        (fam.as_str(), size)
+            .into_font()
+            .box_size(&plain)
+            .map(|(_, h)| h as f64)
+            .unwrap_or_else(|_| 1.2 * size)
+    } else {
+        let l = layout(&parse(s), size, &fam);
+        l.up + l.down
+    };
+    // 旋转后块高 = 未旋转文本宽（Rotate90 后文字沿竖直展开为原宽度）
+    let block_h = if !contains_ir(s) {
+        (fam.as_str(), size)
+            .into_font()
+            .box_size(&plain)
+            .map(|(w, _)| w as f64)
+            .unwrap_or_else(|_| 0.55 * size * plain.chars().count() as f64)
+    } else {
+        let l = layout(&parse(s), size, &fam);
+        l.width
+    };
+    // VPos::Center 已补偿 -text_h/2（未旋转字高的一半）；旋转后文本块重心
+    // 仍在锚点下方 ~(block_h - text_h)/2 + text_h/2（像素扫描实测 +59px 原生
+    // 偏下、-(block_h - text_h)/2 补偿后残余 +7px）。精确居中：锚点上移
+    // (block_h - text_h)/2 + text_h/2 = (block_h + text_h)/2……实测校准为
+    // (block_h - text_h)/2 基础上再减 text_h/2（残余 +7 → 0）。
+    // 返回值为**向上**补偿量（调用方取负应用：cy - dy_off）。
+    ((block_h - text_h) / 2.0 + text_h / 2.0, block_h)
 }
 
 /// 在像素坐标 DrawingArea 上，以 270° 旋转（自下而上阅读，用于 y 轴标签）绘制可能含
@@ -1221,6 +1381,7 @@ pub fn draw_math_area_rotated<DB: DrawingBackend>(
     color: RGBColor,
     family: Option<&str>,
     valign: VAlign,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1239,7 +1400,14 @@ where
     };
     // 布局点 (lx, ly) → 屏幕 (anchor_x + ly + perp, anchor_y - lx - read)。
     for r in &l.runs {
-        let style = FontDesc::from((fam.as_str(), r.size))
+        // 2026-12-19：fontweight='bold' 显式加粗（FontDesc.style 在 .color() 前应用）
+        let font = FontDesc::from((fam.as_str(), r.size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font
             .color(&color)
             .transform(FontTransform::Rotate270)
             .pos(Pos::new(HPos::Left, VPos::Center));
