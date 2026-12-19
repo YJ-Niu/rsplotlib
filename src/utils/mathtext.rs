@@ -1161,6 +1161,11 @@ where
 }
 
 /// 在像素坐标的 DrawingArea 上绘制可能含数学 IR 的文本。纯文本走单行快路径。
+/// `rotation`：非零时经 glyph_cache 逐像素旋转（度，屏幕 y 向下顺时针——
+/// draw_math_chart 同款 set_current_rotation + 函数级 Drop guard 复位范式；
+/// FontTransform 保持 None——glyph_cache 仅处理无 transform 文本）。
+/// 2026-12-18：colorbar set_label(rotation=...) 任意角消费接线（此前仅
+/// draw_math_area_rotated 固定 270°）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_math_area<DB: DrawingBackend>(
     area: &DrawingArea<DB, Shift>,
@@ -1172,10 +1177,23 @@ pub fn draw_math_area<DB: DrawingBackend>(
     family: Option<&str>,
     h: HAlign,
     v: VAlign,
+    rotation: f64,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
 {
+    // 旋转状态（draw_math_chart 同款）：非零设置 + 离开函数作用域复位——
+    // guard 必须函数作用域（if 块内会让 guard 块末立即复位——既往教训）
+    if rotation.abs() > 0.5 {
+        crate::utils::glyph_cache::set_current_rotation(rotation);
+        struct ResetRotation;
+        impl Drop for ResetRotation {
+            fn drop(&mut self) {
+                crate::utils::glyph_cache::set_current_rotation(0.0);
+            }
+        }
+        let _reset = ResetRotation;
+    }
     let plain = to_plain(s);
     let fam = font_stack::resolve_font_family(&plain, family);
     if !contains_ir(s) {
@@ -1187,7 +1205,18 @@ where
         return Ok(());
     }
     let l = layout(&parse(s), size, &fam);
-    let (ox, oy) = align_offset(&l, h, v);
+    let (mut ox, mut oy) = align_offset(&l, h, v);
+    if rotation.abs() > 0.5 {
+        // 旋转围绕绘制点 (x, y)：未旋转锚定（ox,oy）须绕原点旋转到旋转后
+        // 方向，保持「锚定语义随文本一起旋转」（colorbar 竖排标签 Center
+        // 锚 = 阅读中点——glyph_cache 逐 run 像素绕 (x,y) 旋转后等价）
+        let a = rotation.to_radians();
+        let (cos_a, sin_a) = (a.cos(), a.sin());
+        let nx = ox * cos_a - oy * sin_a;
+        let ny = ox * sin_a + oy * cos_a;
+        ox = nx;
+        oy = ny;
+    }
     for r in &l.runs {
         let style = FontDesc::from((fam.as_str(), r.size))
             .color(&color)
@@ -1206,6 +1235,65 @@ where
             .map_err(|e| PyRuntimeError::new_err(format!("math rule: {}", e)))?;
     }
     Ok(())
+}
+
+/// 旋转 90°（顺时针竖排）标签的**横向占位**（像素）：旋转前布局高度
+/// （up+down，上标/分式/根号结构正确计入）→ 旋转后横向。colorbar 竖直
+/// 标签预算（figure.rs label_col）与定位（axes_colorbar.rs label_x）共用
+/// 此测量——保证预算与绘制同尺度。
+///
+/// 纯文本快路径与 [`draw_math_area`] 单行路径同源（font.box_size 高度）。
+pub fn rotated_label_extent(s: &str, size: f64, family: Option<&str>) -> f64 {
+    let plain = to_plain(s);
+    let fam = font_stack::resolve_font_family(&plain, family);
+    if !contains_ir(s) {
+        // 单行快路径：box_size 高度（与 plotters/glyph_cache 渲染高度一致——
+        // 字体与渲染路径同源 resolve_font_family）
+        return (fam.as_str(), size)
+            .into_font()
+            .box_size(&plain)
+            .map(|(_, h)| h as f64)
+            .unwrap_or_else(|_| 1.2 * size);
+    }
+    let l = layout(&parse(s), size, &fam);
+    l.up + l.down
+}
+
+/// plotters 原生 `FontTransform::Rotate90` 旋转标签的**居中补偿量**
+/// （2026-12-19——colorbar set_label 垂直居中修复）。
+///
+/// plotters backend `draw_text` 的锚点语义（plotters-backend text.rs
+/// draw_text 源码实证）：`dx/dy` 按**未旋转**文本 layout_box 宽高计算
+/// （`VPos::Top → dy=0`），再经 `FontTransform::transform` 整体旋转。
+/// `Rotate90: (x,y)→(-y,x)`——未旋转「向上」的墨水（y<0，屏幕 y 向下）
+/// 映射为屏幕「向右」（x>0）；未旋转「向下」（y>0）映射为「向左」。
+/// 因此 `VPos::Top` 的标签块在屏幕上**向上**延伸 block_h：
+/// - 垂直居中 → 锚点需**下移** block_h/2（`dy_offset = +block_h/2`）；
+/// - 水平居中（`HPos::Center`）→ 锚点需**左移** text_w/2（`dx_offset =
+///   -text_w/2`；未旋转居中 dx=-w/2 旋转后变竖直方向，水平方向失补偿）。
+///
+/// 返回 `(dx_offset, dy_offset, block_h)`——block_h 供布局预算复用。
+/// 测量与 [`rotated_label_extent`] 同源（layout_box 高度；IR 走 mathtext
+/// 布局 up+down）。
+pub fn rotated_label_center_metrics(s: &str, size: f64, family: Option<&str>) -> (f64, f64, f64) {
+    let plain = to_plain(s);
+    let fam = font_stack::resolve_font_family(&plain, family);
+    let block_h = rotated_label_extent(s, size, family);
+    // 未旋转文本宽（layout_box width——HPos::Center 的 -w/2 分量来源；
+    // 字体与渲染路径同源）
+    let text_w = if !contains_ir(s) {
+        (fam.as_str(), size)
+            .into_font()
+            .box_size(&plain)
+            .map(|(w, _)| w as f64)
+            .unwrap_or_else(|_| 0.55 * size * plain.chars().count() as f64)
+    } else {
+        let l = layout(&parse(s), size, &fam);
+        l.width
+    };
+    // A/B 实验（2026-12-19）：源码推导 +block_h/2 与实测偏下矛盾——翻转
+    // 符号判定真实方向（-block_h/2 = 锚点上移）。测量后定论。
+    (-text_w / 2.0, -block_h / 2.0, block_h)
 }
 
 /// 在像素坐标 DrawingArea 上，以 270° 旋转（自下而上阅读，用于 y 轴标签）绘制可能含

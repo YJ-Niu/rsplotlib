@@ -10,6 +10,17 @@ import warnings
 from . import rsplotlib as _rsplotlib
 from .rsplotlib import AnnotationHandle, Axes, Figure  # noqa: F401  # 类型注解用（Pylance 悬停链路）
 from .figure._defaults import DEFAULT_FIGSIZE
+# patches 命名空间导出（mpl pyplot.py:168-169 同款：from matplotlib.patches
+# import Circle/Rectangle/...——plt.Circle 等用户脚本高频入口；2026-12-18
+# vswr_analyze.py 端到端断点修复。子集：Arrow/Wedge/PathPatch 未含——见
+# patches.py 模块 docstring）
+from .patches import (  # noqa: F401
+    Circle,
+    Ellipse,
+    FancyArrowPatch,
+    Polygon,
+    Rectangle,
+)
 # ============ 样式接口 ============
 from .utils import style as _style_module
 from .pylab import mpl
@@ -2096,6 +2107,11 @@ def text(x, y, s, fontdict=None, **kwargs):
     dx = kwargs.get('dx', None)
     dy = kwargs.get('dy', None)
     bbox = kwargs.get('bbox', None)
+    # 字体样式三参（2026-12-13——与 OO text/set_title 族统一；fontdict 同键
+    # 消费，kwargs > fontdict 优先级不变）
+    fontweight = kwargs.get('fontweight', fontdict.get('fontweight') if fontdict else None)
+    fontstyle = kwargs.get('fontstyle', fontdict.get('fontstyle') if fontdict else None)
+    variant = kwargs.get('variant', fontdict.get('variant') if fontdict else None)
     if not isinstance(s, str):
         s = str(s)
     s = _render_mathtext(s)
@@ -2115,7 +2131,7 @@ def text(x, y, s, fontdict=None, **kwargs):
             # 字体注册失败不影响绘制（会回退到默认 sans-serif）
             pass
 
-    return _rsplotlib.text(x, y, s, fontsize, color, c, family, ha, va, rotation, dx, dy, bbox)
+    return _rsplotlib.text(x, y, s, fontsize, color, c, family, ha, va, rotation, dx, dy, bbox, fontweight, fontstyle, variant)
 
 
 def axhline(y=0, **kwargs):
@@ -2127,9 +2143,10 @@ def axhline(y=0, **kwargs):
         linestyle: 线型 ('-', '--', ':', '-.')
         linewidth: 线宽
         xmin/xmax: axes fraction 跨距 (第十批——mpl axhline 语义; None = 全幅)
+        alpha: 线透明度 (2026-12-18——mpl **kwargs→Line2D alpha 子集)
     """
     return _rsplotlib.axhline(y, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'),
-                              kwargs.get('xmin'), kwargs.get('xmax'))
+                              kwargs.get('xmin'), kwargs.get('xmax'), kwargs.get('alpha'))
 
 
 def axvline(x=0, **kwargs):
@@ -2141,9 +2158,10 @@ def axvline(x=0, **kwargs):
         linestyle: 线型
         linewidth: 线宽
         ymin/ymax: axes fraction 跨距 (第十批——同 axhline 对称)
+        alpha: 线透明度 (2026-12-18——同 axhline 对称)
     """
     return _rsplotlib.axvline(x, kwargs.get('color'), kwargs.get('linestyle'), kwargs.get('linewidth'),
-                              kwargs.get('ymin'), kwargs.get('ymax'))
+                              kwargs.get('ymin'), kwargs.get('ymax'), kwargs.get('alpha'))
 
 
 def axhspan(ymin=None, ymax=None, **kwargs):
@@ -2441,12 +2459,26 @@ def suptitle(t, pad=5.0, **kwargs):
     Args:
         t: 标题文本
         pad: 标题与最上面子图之间的间距（默认5.0）
+        fontweight/fontstyle/variant: mpl 字体样式 kwargs（2026-12-13 接线——
+           校验后存储；渲染按 normal 字体槽——无 bold/italic 变体，既有子集）
+        **kwargs: 其余未支持键显式告警忽略
 
     用法:
         plt.suptitle("总标题")
         plt.suptitle("总标题", pad=10.0)
+        plt.suptitle("总标题", fontweight='bold')
     """
-    return _rsplotlib.gcf().suptitle(_render_mathtext(str(t)), pad)
+    fontweight = kwargs.pop('fontweight', None)
+    fontstyle = kwargs.pop('fontstyle', None)
+    variant = kwargs.pop('variant', None)
+    if kwargs:
+        warnings.warn(
+            f"suptitle: unsupported keyword arguments {sorted(kwargs)} ignored",
+            stacklevel=2,
+        )
+    return _rsplotlib.gcf().suptitle(
+        _render_mathtext(str(t)), pad,
+        fontweight=fontweight, fontstyle=fontstyle, variant=variant)
 
 
 def grid(visible=True, **kwargs):
@@ -3360,14 +3392,14 @@ def savefig(fname, **kwargs):
 
     fig = _get_figure()
     if fig is not None:
-        if bbox_inches == 'tight':
-            fig.tight_layout()
-        fig.savefig(fname, dpi, facecolor, fmt, quality)
+        # 2026-12-19：bbox_inches='tight' 改由 Rust Figure.savefig 内容裁剪实现
+        # （mpl tight 语义——裁剪到内容边界 + 12px pad；此前仅 tight_layout 不
+        # 裁剪——固定 cell 边距致图四周留白 12-16% 远大于 mpl ~2%）。tight_layout
+        # 调用移除——裁剪已覆盖语义且 tight_layout 会把内容外推扩大裁剪区域。
+        fig.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches)
         return
     # 无 Figure 时回退到模块级
-    if bbox_inches == 'tight':
-        _rsplotlib.tight_layout()
-    _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality)
+    _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches)
 
 
 def show(**kwargs):
@@ -4510,36 +4542,11 @@ def _patch_axes():
             kwargs.pop('linewidth', None)
         edgecolor = _coerce_edgecolor(edgecolors if edgecolors is not None else edgecolor)
         linewidth = _coerce_linewidth(linewidths if linewidths is not None else linewidth)
-        # 数值 c 数组 + cmap：量化到 16 档 cmap 颜色，按色分组调底层单色 scatter
-        # （Rust scatter 仅支持单色字符串——逐点着色的量化近似；子集记录）
-        c_numeric = (isinstance(c, (list, tuple)) and len(c) > 0
-                     and all(isinstance(v, (int, float)) for v in c))
-        if c_numeric:
-            cmap_name = kwargs.pop('cmap', None) or 'viridis'
-            vmin = kwargs.pop('vmin', None)
-            vmax = kwargs.pop('vmax', None)
-            vals = [float(v) for v in c]
-            lo = vmin if vmin is not None else min(vals)
-            hi = vmax if vmax is not None else max(vals)
-            rng = (hi - lo) or 1.0
-            cm = get_cmap(cmap_name)
-            nq = 16
-            buckets = {}
-            for idx, val in enumerate(vals):
-                q = min(nq - 1, max(0, int((val - lo) / rng * nq)))
-                buckets.setdefault(q, []).append(idx)
-            first = True
-            for q, idxs in buckets.items():
-                r, g, b, _a = cm((q + 0.5) / nq)
-                hexc = "#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255))
-                _orig_scatter(self, [x[i] for i in idxs], [y[i] for i in idxs],
-                              s=s if isinstance(s, (int, float)) else None,
-                              c=hexc, marker=marker or "o",
-                              label=label if first else None, alpha=alpha,
-                              edgecolor=edgecolor, linewidths=linewidth)
-                first = False
-            from .collections import PathCollection
-            return PathCollection(None)
+        # 2026-12-19 修复（vswr_analyze.py colorbar 范围断点）：此前数值 c 数组走
+        # 16 档量化单色 scatter 早退分支——在 set_mappable 之前 return，colorbar
+        # 拿不到 (cmap, vmin, vmax) 而按 [0,1] 兜底。现统一走 _normalize_scatter →
+        # scatter_multi（Rust 层真 colormap 逐点 RGB + mappable 记录），与模块级
+        # plt.scatter 路径一致。
         use_multi, args, mappable = _normalize_scatter(
             x, y, s, c, marker, label=label, alpha=alpha,
             edgecolor=edgecolor, linewidth=linewidth, kwargs=kwargs)
@@ -5671,20 +5678,30 @@ def _patch_axes():
     _orig_set_ylabel = _rs.Axes.set_ylabel
     _orig_set_title = _rs.Axes.set_title
 
-    def _set_xlabel(self, text, *args, labelpad=None, loc=None, **kwargs):
+    def _set_xlabel(self, text, *args, labelpad=None, loc=None,
+                      fontweight=None, fontstyle=None, variant=None, **kwargs):
         # labelpad 为 mpl 签名占位（Rust 层无对应参数——接受不生效，子集记录）
-        return _orig_set_xlabel(self, _render_mathtext(text), *args, loc=loc, **kwargs)
+        # 字体样式三参显式直通（2026-12-13——**kwargs 隐式转发对 pyo3 签名
+        # 参数名脆弱，显式形参与 Rust 签名一一对应——extent 遮蔽教训同款）
+        return _orig_set_xlabel(self, _render_mathtext(text), *args, loc=loc,
+                               fontweight=fontweight, fontstyle=fontstyle,
+                               variant=variant, **kwargs)
 
-    def _set_ylabel(self, text, *args, labelpad=None, loc=None, **kwargs):
+    def _set_ylabel(self, text, *args, labelpad=None, loc=None,
+                      fontweight=None, fontstyle=None, variant=None, **kwargs):
         # labelpad 为 mpl 签名占位（Rust 层无对应参数——接受不生效，子集记录）
-        return _orig_set_ylabel(self, _render_mathtext(text), *args, loc=loc, **kwargs)
+        return _orig_set_ylabel(self, _render_mathtext(text), *args, loc=loc,
+                               fontweight=fontweight, fontstyle=fontstyle,
+                               variant=variant, **kwargs)
 
-    def _set_title(self, text, *args, labelpad=None, loc=None, y=None, fontdict=None, **kwargs):
+    def _set_title(self, text, *args, labelpad=None, loc=None, y=None, fontdict=None,
+                      fontweight=None, fontstyle=None, variant=None, **kwargs):
         # labelpad → Rust pad（mpl 命名对齐）；None 不传避免覆盖 Rust 默认
         if labelpad is not None:
             kwargs.setdefault("pad", labelpad)
         return _orig_set_title(self, _render_mathtext(text), *args, loc=loc, y=y,
-                               fontdict=fontdict, **kwargs)
+                               fontdict=fontdict, fontweight=fontweight,
+                               fontstyle=fontstyle, variant=variant, **kwargs)
 
     _rs.Axes.set_xlabel = _set_xlabel
     _rs.Axes.set_ylabel = _set_ylabel
@@ -5701,10 +5718,20 @@ def _patch_axes():
             args = args[:2] + args[3:]
         if s is None:
             s = ''
+        # fontdict 支持（2026-12-13——mpl Text.__init__ 签名 compat；此前 OO
+        # text 无 fontdict → 落未支持键告警，与模块级 plt.text 不一致。
+        # kwargs > fontdict 优先级——与模块级路径同款）
+        fontdict = kwargs.pop('fontdict', None)
         fontsize = kwargs.pop('fontsize', None)
+        if fontsize is None and fontdict:
+            fontsize = fontdict.get('fontsize')
         color = kwargs.pop('color', None)
+        if color is None and fontdict:
+            color = fontdict.get('color')
         c = kwargs.pop('c', None)
         family = kwargs.pop('family', None)
+        if family is None and fontdict:
+            family = fontdict.get('family')
         rotation = kwargs.pop('rotation', None)
         horizontalalignment = kwargs.pop('horizontalalignment', None)
         verticalalignment = kwargs.pop('verticalalignment', None)
@@ -5713,6 +5740,20 @@ def _patch_axes():
         clip_on = kwargs.pop('clip_on', None)
         alpha = kwargs.pop('alpha', None)
         weight = kwargs.pop('weight', None)
+        # 字体样式三参显式直通（2026-12-13——与 set_title 族统一行为；此前
+        # fontweight 落未支持键告警——text 路径不一致修复。weight 为 mpl
+        # set_fontweight 旧别名，保留兼容；fontdict 同键消费）
+        fontweight = kwargs.pop('fontweight', None)
+        if fontweight is None and fontdict:
+            fontweight = fontdict.get('fontweight')
+        if fontweight is None and weight is not None:
+            fontweight = str(weight) if not isinstance(weight, str) else weight
+        fontstyle = kwargs.pop('fontstyle', None)
+        if fontstyle is None and fontdict:
+            fontstyle = fontdict.get('fontstyle')
+        variant = kwargs.pop('variant', None)
+        if variant is None and fontdict:
+            variant = fontdict.get('variant')
         dx = kwargs.pop('dx', None)
         dy = kwargs.pop('dy', None)
         # 别名兼容（mpl Text 属性名 kwargs）
@@ -5748,7 +5789,7 @@ def _patch_axes():
         if rotation is None:
             rotation = 0.0
         s_rendered = _render_mathtext(s)
-        return _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox)
+        return _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox, fontweight, fontstyle, variant)
 
     _rs.Axes.text = _text
 
@@ -6092,6 +6133,8 @@ def _patch_axes():
         elif hasattr(patch, "_patch_payload"):
             # P0-12（2026-12-05）：数据 Patch（Rectangle/Circle/Ellipse/Polygon
             # 及鸭型协议对象）——Python 侧预计算顶点，Rust 侧渲染填充/描边多边形
+            # 2026-12-19 item 5：linestyle 透传（此前不传——描边恒实线，
+            # Circle(linestyle='--') 被忽略）
             vertices, closed = patch._patch_payload()
             self.add_patch_data(
                 [(float(v[0]), float(v[1])) for v in vertices],
@@ -6101,6 +6144,7 @@ def _patch_axes():
                 bool(getattr(patch, "fill", True)),
                 1.0 if getattr(patch, "linewidth", None) is None else float(patch.linewidth),
                 1.0 if getattr(patch, "alpha", None) is None else float(patch.alpha),
+                getattr(patch, "linestyle", None),
             )
         else:
             # 停止静默丢弃（quick win 12，2026-12-05）：未知补丁类型必须显式报错

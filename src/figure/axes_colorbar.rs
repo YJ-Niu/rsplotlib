@@ -13,24 +13,21 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
 use crate::core::colormap::colormap_color;
-use crate::figure::axes::{ColorbarSpec, DEFAULT_FONT_SCALE, scale_font};
+use crate::core::colors::{RgbColor, to_plotters_color};
+use crate::figure::axes::{AXIS_LABEL_FONT_SCALE, ColorbarSpec, DEFAULT_FONT_SCALE, scale_font};
 use crate::figure::axes_mesh::nice_ticks;
 use crate::utils::font_stack;
+use crate::utils::mathtext;
 
 /// 颜色条刻度短线长度（超采样像素），与图形层预算计算保持一致。
 pub fn colorbar_tick_len(ss: f64) -> f64 {
     (8.0 * ss).max(4.0)
 }
 
-/// 将刻度数值格式化为简洁字符串（整数不带小数，否则保留至多两位小数）。
-fn fmt_tick(v: f64) -> String {
-    if (v - v.round()).abs() < 1e-6 {
-        format!("{}", v.round() as i64)
-    } else {
-        let s = format!("{:.2}", v);
-        let s = s.trim_end_matches('0').trim_end_matches('.');
-        s.to_string()
-    }
+/// 将刻度数值格式化为简洁字符串（步长自适应小数位——mpl 对齐，委托
+/// axes_mesh::format_linear_tick_step；`step` 由调用方从刻度序列推导）。
+fn fmt_tick(v: f64, step: Option<f64>) -> String {
+    crate::figure::axes_mesh::format_linear_tick_step(v, step)
 }
 
 /// 对数刻度值：[vmin, vmax] 内的 10 的整数幂（如 [0.01,100] -> 0.01,0.1,1,10,100）。
@@ -60,11 +57,11 @@ fn log_decade_ticks(vmin: f64, vmax: f64) -> Vec<f64> {
 /// |指数| 过大时用科学计数；非整幂退回通用简洁格式。
 fn fmt_log_tick(v: f64) -> String {
     if v <= 0.0 {
-        return fmt_tick(v);
+        return crate::figure::axes_mesh::format_linear_tick(v);
     }
     let e = v.log10().round() as i32;
     if (10f64.powi(e) - v).abs() > v.abs() * 1e-6 {
-        return fmt_tick(v);
+        return crate::figure::axes_mesh::format_linear_tick(v);
     }
     if (-4..=6).contains(&e) {
         if e >= 0 {
@@ -118,6 +115,8 @@ pub fn colorbar_tick_values(spec: &ColorbarSpec) -> Vec<f64> {
 fn colorbar_ticks_labels(spec: &ColorbarSpec) -> Vec<(f64, String)> {
     let is_log = spec.is_log();
     let ticks = colorbar_tick_values(spec);
+    // 步长自适应小数位（mpl 对齐——从刻度序列推导步长）
+    let step = crate::figure::axes_mesh::tick_step(&ticks);
     ticks
         .into_iter()
         .enumerate()
@@ -129,7 +128,7 @@ fn colorbar_ticks_labels(spec: &ColorbarSpec) -> Vec<(f64, String)> {
             } else if is_log && spec.format.is_none() {
                 fmt_log_tick(v)
             } else {
-                fmt_colorbar_tick(v, spec.format.as_deref())
+                fmt_colorbar_tick(v, spec.format.as_deref(), step)
             };
             (v, label)
         })
@@ -140,10 +139,10 @@ fn colorbar_ticks_labels(spec: &ColorbarSpec) -> Vec<(f64, String)> {
 ///
 /// 支持 None（缺省简洁格式）、C 风格 `%[.prec][efgEFG]`（如 `%4.2e`、`%.3f`）与
 /// 新式 `{x:.2e}` / `{:.2f}`。无法识别的格式回退到缺省简洁格式。
-pub fn fmt_colorbar_tick(v: f64, format: Option<&str>) -> String {
+pub fn fmt_colorbar_tick(v: f64, format: Option<&str>, step: Option<f64>) -> String {
     match format {
-        None => fmt_tick(v),
-        Some(spec) => format_with_spec(v, spec).unwrap_or_else(|| fmt_tick(v)),
+        None => fmt_tick(v, step),
+        Some(spec) => format_with_spec(v, spec).unwrap_or_else(|| fmt_tick(v, step)),
     }
 }
 
@@ -372,26 +371,97 @@ where
             })?;
     }
 
-    // 轴标签（竖排，在刻度值外侧）
+    // 轴标签（竖排，在刻度值外侧）——set_label 扩参消费（2026-12-18）：
+    // labelpad 额外间距/fontsize/color/rotation。统一走 draw_math_area
+    // （rotation 经 glyph_cache 逐像素旋转）。
+    //
+    // 2026-12-19 方向对齐 mpl：竖直色带标签默认 **90°（顺时针，自上而下
+    // 阅读）**——此前 270°（自下而上）与 ylabel 同向，与 mpl 竖直 colorbar
+    // 默认（顺时针）相反。显式 rotation=270 同样映射为顺时针 90°（用户脚本
+    // vswr_analyze.py 语义——「和 ylabel 一样竖着排列，不过方向相反，顺时针
+    // 旋转 90°」）；其余角度直通（rsplotlib CCW 角）。水平色带
+    // （draw_horizontal）rotation=0 默认不受影响。
     if !spec.label.is_empty() {
-        let label_x = if on_left {
-            bar_left - tick_len - 3.0 * ss - tick_label_w - 4.0 * ss
-        } else {
-            bar_right + tick_len + 3.0 * ss + tick_label_w + 4.0 * ss
+        // 2026-12-19：默认回退乘 AXIS_LABEL_FONT_SCALE（用户「set_label 字体
+        // 大小减小 15%」）；显式 label_fontsize 原值。
+        let label_fs = spec
+            .label_fontsize
+            .map(|s| scale_font(s * DEFAULT_FONT_SCALE, font_scale))
+            .unwrap_or((font_size * AXIS_LABEL_FONT_SCALE).round());
+        let label_col = spec.label_color.unwrap_or(RgbColor(0, 0, 0));
+        let extra_pad = spec.label_pad.unwrap_or(0.0) * font_scale;
+        // 默认 90°（顺时针自上而下——mpl 竖直 colorbar 默认）；显式
+        // rotation=270 映射为顺时针 90°（与默认同向——用户脚本
+        // vswr_analyze.py 语义）；其余角度直通（rsplotlib CCW 角）。
+        let rot = match spec.label_rotation {
+            Some(270.0) | None => 90.0,
+            Some(r) => r,
         };
-        let fam = font_stack::select_family(&spec.label);
-        // Rotate270：文字自下而上阅读，居中于色带。
-        let style: TextStyle = (fam.as_str(), font_size)
-            .into_font()
-            .color(&text_color)
-            .transform(FontTransform::Rotate270)
-            .pos(Pos::new(HPos::Center, VPos::Center));
-        root.draw_text(
-            &spec.label,
-            &style,
-            (label_x.round() as i32, cy.round() as i32),
-        )
-        .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar label: {}", e)))?;
+        // 2026-12-19：90°/270°（竖直排布）改走 plotters 原生 FontTransform
+        // 旋转（HPos/VPos 锚点语义完整——与 ylabel/secondary 同款机制）。
+        // 此前 draw_math_area + glyph_cache 路径的旋转锚点是「逐字形包围盒
+        // 左上角、pos 仅平移」——HAlign/VAlign 对旋转后文本不生效，标签
+        // 恒绘于锚点右侧 → 与刻度值重叠（多轮预算修正无效的根因）。
+        // 非 90° 倍数角保持 glyph_cache 路径（FontTransform 仅支持 90°
+        // 倍数——既有子集记录）。
+        if (rot - 90.0).abs() < 0.5 || (rot - 270.0).abs() < 0.5 || (rot + 90.0).abs() < 0.5 {
+            // Rotate90（plotters：文字顺时针竖排、自上而下阅读——与 mpl
+            // 竖直 colorbar 默认一致）；HPos::Left = 文字块左缘在锚点 x，
+            // 向右（朝刻度值反方向？否——朝色带方向）延伸一个块高。
+            // 锚点 = 刻度值外缘 + 3ss + extra_pad（2026-12-19 item 3：间距
+            // 6ss→3ss 减半——用户「label 和 colorbar 刻度值之前的间距减小
+            // 50%」；预算 label_col 同公式：块高 = rotated_label_extent 实测）。
+            let label_x = if on_left {
+                bar_left - tick_len - 3.0 * ss - tick_label_w - 3.0 * ss - extra_pad
+            } else {
+                bar_right + tick_len + 3.0 * ss + tick_label_w + 3.0 * ss + extra_pad
+            };
+            let fam = font_stack::select_family(&spec.label);
+            // 2026-12-19 精确居中（复测偏下 14px 后的根治）：plotters 原生
+            // draw_text 的 dx/dy 按**未旋转**文本宽高计算再整体旋转
+            // （plotters-backend text.rs 源码实证）——VPos 枚举锚点对旋转后
+            // 文本失准（VPos::Top 时块向上延伸 block_h，VPos::Center 的
+            // -h/2 用水平字高错位）。改用 HPos/VPos 枚举 + 实测补偿量
+            // （mathtext::rotated_label_center_metrics，与渲染同源字体测量）：
+            // - Rotate90 变换 (x,y)→(-y,x)：块向上延伸 → 锚点下移 block_h/2
+            //   居中（dy_offset=+）；水平方向块宽=text_w → HPos::Center 的
+            //   -text_w/2 旋转后失准 → dx_offset=-text_w/2 补水平居中。
+            let (dx_off, dy_off, _block_h) =
+                mathtext::rotated_label_center_metrics(&spec.label, label_fs, Some(fam.as_str()));
+            let style: TextStyle = (fam.as_str(), label_fs)
+                .into_font()
+                .color(&to_plotters_color(label_col))
+                .transform(FontTransform::Rotate90)
+                .pos(Pos::new(HPos::Center, VPos::Top));
+            root.draw_text(
+                &spec.label,
+                &style,
+                (
+                    (label_x + dx_off).round() as i32,
+                    (cy + dy_off).round() as i32,
+                ),
+            )
+            .map_err(|e| {
+                PyRuntimeError::new_err(format!("Failed to draw colorbar label: {}", e))
+            })?;
+        } else {
+            mathtext::draw_math_area(
+                root,
+                if on_left {
+                    bar_left - tick_len - 3.0 * ss - tick_label_w - 3.0 * ss - extra_pad
+                } else {
+                    bar_right + tick_len + 3.0 * ss + tick_label_w + 3.0 * ss + extra_pad
+                },
+                cy,
+                &spec.label,
+                label_fs,
+                to_plotters_color(label_col),
+                Some(font_stack::select_family(&spec.label).as_str()),
+                mathtext::HAlign::Center,
+                mathtext::VAlign::Center,
+                rot,
+            )?;
+        }
     }
 
     Ok(())
@@ -537,24 +607,71 @@ where
             })?;
     }
 
-    // 轴标签（水平，在刻度值外侧）
+    // 轴标签（水平，在刻度值外侧）——set_label 扩参消费（同竖直分支：
+    // labelpad/fontsize/color/rotation——默认 0° 水平，显式 rotation 直通）
     if !spec.label.is_empty() {
+        // 默认回退乘 AXIS_LABEL_FONT_SCALE（同竖直分支——item 1）
+        let label_fs = spec
+            .label_fontsize
+            .map(|s| scale_font(s * DEFAULT_FONT_SCALE, font_scale))
+            .unwrap_or((font_size * AXIS_LABEL_FONT_SCALE).round());
+        let label_col = spec.label_color.unwrap_or(RgbColor(0, 0, 0));
+        let extra_pad = spec.label_pad.unwrap_or(0.0) * font_scale;
+        // 2026-12-19 item 3：标签与刻度值间距 4ss→2ss（竖直分支 6ss→3ss 同款减半）
         let label_y = if on_top {
-            bar_top - tick_len - 3.0 * ss - font_size - 4.0 * ss
+            bar_top - tick_len - 3.0 * ss - label_fs - 2.0 * ss - extra_pad
         } else {
-            bar_bottom + tick_len + 3.0 * ss + font_size + 4.0 * ss
+            bar_bottom + tick_len + 3.0 * ss + label_fs + 2.0 * ss + extra_pad
         };
-        let fam = font_stack::select_family(&spec.label);
-        let style: TextStyle = (fam.as_str(), font_size)
-            .into_font()
-            .color(&text_color)
-            .pos(Pos::new(HPos::Center, VPos::Center));
-        root.draw_text(
-            &spec.label,
-            &style,
-            (cx.round() as i32, label_y.round() as i32),
-        )
-        .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar label: {}", e)))?;
+        let rot = spec.label_rotation.unwrap_or(0.0);
+        // 2026-12-19：90°/270° 竖直排布同竖直分支改 FontTransform 原生路径
+        // （glyph_cache 旋转锚点缺陷——见竖直分支注释）。水平默认 0° 与
+        // 其余角度保持 draw_math_area 路径。
+        if (rot - 90.0).abs() < 0.5 || (rot - 270.0).abs() < 0.5 || (rot + 90.0).abs() < 0.5 {
+            let fam = font_stack::select_family(&spec.label);
+            // 2026-12-19 精确居中（同竖直分支根治）：plotters 原生 draw_text
+            // 的 dx/dy 按未旋转文本宽高计算再整体旋转——VPos 枚举锚点对旋转后
+            // 文本失准。HPos/VPos 枚举 + 实测补偿量（rotated_label_center_metrics）：
+            // Rotate90 → 锚点下移 block_h/2 + 左移 text_w/2；Rotate270（变换
+            // (x,y)→(y,-x)，块向下延伸）→ 锚点上移 block_h/2 + 左移 text_w/2。
+            let is_270 = (rot - 270.0).abs() < 0.5 || (rot + 90.0).abs() < 0.5;
+            let (dx_off, dy_off, _block_h) =
+                mathtext::rotated_label_center_metrics(&spec.label, label_fs, Some(fam.as_str()));
+            let dy_signed = if is_270 { -dy_off } else { dy_off };
+            let style: TextStyle = (fam.as_str(), label_fs)
+                .into_font()
+                .color(&to_plotters_color(label_col))
+                .transform(if is_270 {
+                    FontTransform::Rotate270
+                } else {
+                    FontTransform::Rotate90
+                })
+                .pos(Pos::new(HPos::Center, VPos::Top));
+            root.draw_text(
+                &spec.label,
+                &style,
+                (
+                    (cx + dx_off).round() as i32,
+                    (label_y + dy_signed).round() as i32,
+                ),
+            )
+            .map_err(|e| {
+                PyRuntimeError::new_err(format!("Failed to draw colorbar label: {}", e))
+            })?;
+        } else {
+            mathtext::draw_math_area(
+                root,
+                cx,
+                label_y,
+                &spec.label,
+                label_fs,
+                to_plotters_color(label_col),
+                Some(font_stack::select_family(&spec.label).as_str()),
+                mathtext::HAlign::Center,
+                mathtext::VAlign::Center,
+                rot,
+            )?;
+        }
     }
 
     Ok(())

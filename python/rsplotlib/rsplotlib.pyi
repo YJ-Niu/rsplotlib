@@ -180,7 +180,7 @@ class Axes:
     def add_patch(self, patch) -> typing.Any:
         ...
 
-    def add_patch_batch(self, polygons, closed = True, facecolors = None, edge = None, fill = True, linewidth = 0.0, alpha = 1.0) -> typing.Any:
+    def add_patch_batch(self, polygons, closed = True, facecolors = None, edge = None, fill = True, linewidth = 0.0, alpha = 1.0, linestyle = None) -> typing.Any:
         """
         批量多边形入口：一次跨边界调用 push N 个 Patch 元素（quiver/hexbin
         性能——消除逐多边形 N 次 add_patch_data 的调用开销）。facecolors
@@ -188,7 +188,7 @@ class Axes:
         """
         ...
 
-    def add_patch_data(self, vertices, closed = True, face = None, edge = None, fill = True, linewidth = 1.0, alpha = 1.0) -> typing.Any:
+    def add_patch_data(self, vertices, closed = True, face = None, edge = None, fill = True, linewidth = 1.0, alpha = 1.0, linestyle = None) -> typing.Any:
         """
         P0-12（2026-12-05）：添加数据 Patch——Python 侧 add_patch 消费
         （Rectangle/Circle/Ellipse/Polygon 预计算顶点；plotters Polygon 填充 + 逐边描边）。
@@ -201,6 +201,8 @@ class Axes:
             fill: 是否填充（mpl fill 参数，默认 True）
             linewidth: 描边宽度（points，默认 1.0 = mpl lines.linewidth）
             alpha: 透明度（0-1，自动 clamp）
+            linestyle: 描边线型（2026-12-19 item 5——mpl Patch linestyle；'--'/':'
+                /'-.' 虚线/点线，'-' / None = 实线）
         """
         ...
 
@@ -234,7 +236,7 @@ class Axes:
     def autoscale_view(self, tight = None, scalex = True, scaley = True) -> typing.Any:
         ...
 
-    def axhline(self, y = None, color = None, linestyle = None, linewidth = None, xmin = None, xmax = None) -> typing.Any:
+    def axhline(self, y = None, color = None, linestyle = None, linewidth = None, xmin = None, xmax = None, alpha = None) -> typing.Any:
         """
         mpl Axes.axhline（第十批扩参 2026-12-06）：xmin/xmax = axes fraction
         跨距（mpl axhline@749——get_yaxis_transform(which='grid') 语义——
@@ -243,6 +245,10 @@ class Axes:
         两 None → 全幅参考线（现状零变化）。bounds 不变（fraction 与全幅
         同语义——不参与 x 范围）。
         mpl Axes.axhline：水平参考线（横贯 x 轴全宽）。
+        
+        2026-12-18 扩参（vswr_analyze.py axhline(alpha=0.5) 断点）：alpha =
+        线透明度（mpl **kwargs→Line2D alpha 子集——HLine.alpha 字段，渲染期
+        draw_single_line_alpha mix 消费；hlines/vlines 同字段暂恒 1.0——子集记录）。
         
         示例:
             >>> ax.axhline(0, color="red", linestyle="--", linewidth=1)
@@ -290,12 +296,14 @@ class Axes:
         """
         ...
 
-    def axvline(self, x = None, color = None, linestyle = None, linewidth = None, ymin = None, ymax = None) -> typing.Any:
+    def axvline(self, x = None, color = None, linestyle = None, linewidth = None, ymin = None, ymax = None, alpha = None) -> typing.Any:
         """
         mpl Axes.axvline（第十批扩参 2026-12-06）：ymin/ymax = axes fraction
         跨距（同 axhline 对称——get_xaxis_transform 语义——y 取 axes 分数、
         x 取数据）。
         mpl Axes.axvline：垂直参考线（纵贯 y 轴全高）。
+        
+        2026-12-18 扩参：alpha 同 axhline 对称（线透明度——VLine.alpha 字段）。
         
         示例:
             >>> ax.axvline(0, color="gray", linestyle=":")
@@ -656,7 +664,7 @@ class Axes:
     def get_yscale(self, ) -> typing.Any:
         ...
 
-    def grid(self, visible = None, c = None, ls = None, lw = None, axis = None, which = None) -> None:
+    def grid(self, visible = None, c = None, ls = None, lw = None, axis = None, which = None, linestyle = None, alpha = None) -> None:
         """
         mpl Axes.grid（第十批扩参 2026-12-06）：which（mpl grid@_base.py:
         3405 默认 'major'——'minor'/'both' → 启用 minor 网格（镜像
@@ -665,11 +673,18 @@ class Axes:
         样式字段（minor_grid_color 等独立）未接线——子集记录；无效值静默
         忽略（宽松——记录）。
         
-        签名: grid(visible=None, c=None, ls=None, lw=None, axis=None, which=None)
+        签名: grid(visible=None, c=None, ls=None, lw=None, axis=None, which=None,
+            linestyle=None, alpha=None)
+        
+        2026-12-18 扩参（vswr_analyze.py grid(True, linestyle=':', alpha=0.6)
+        断点）：linestyle = mpl 名（优先于 rsplotlib 别名 ls——两者同语义）；
+        alpha = 网格线透明度（0-1，渲染期 grid_alpha 消费——draw_grid_lines
+        mix 路径；主/副网格共用单一字段——per-which alpha 区分子集记录）。
         
         示例:
             >>> ax.grid(True, ls="--", lw=0.5, axis="y")  # 仅 y 向网格
             >>> ax.grid(True, which="both")               # 含 minor 网格
+            >>> ax.grid(True, linestyle=":", alpha=0.6)   # mpl 命名
         """
         ...
 
@@ -977,10 +992,16 @@ class Axes:
     def set(self, **kwargs) -> typing.Any:
         ...
 
-    def set_aspect(self, aspect) -> typing.Any:
+    def set_aspect(self, aspect, anchor = None, adjustable = None, numerically = None) -> typing.Any:
         """
         设置纵横比：'auto'（默认，填满子图框）、'equal'（X/Y 轴单位长度相同）、
         数值比例（>0，如 2.0）或数值字符串。matplotlib 兼容：接受 str/float/int。
+        
+        mpl 扩参（2026-12-18——vswr_analyze.py set_aspect('equal', adjustable='box')
+        断点）：anchor/adjustable/numerically 接线签名——adjustable='box'/None 为
+        现有行为（数据区等比缩放居中——figure.rs aspect 消费）；'datalim'（mpl
+        扩展数据限语义）/显式 anchor（rsplotlib 恒中心锚 'C'）/numerically 未接线
+        ——显式 UserWarning 不静默（P0-10 先例）。
         """
         ...
 
@@ -1014,7 +1035,7 @@ class Axes:
     def set_facecolor(self, color) -> typing.Any:
         ...
 
-    def set_legend_entries(self, entries, loc = 'best', facecolor = None, framealpha = None, edgecolor = None, fontsize = None, frameon = None, shadow = None, title = None, title_fontsize = None, labelcolor = None, borderpad = None, labelspacing = None, handlelength = None, handletextpad = None, columnspacing = None, ncol = None) -> typing.Any:
+    def set_legend_entries(self, entries, loc = 'best', facecolor = None, framealpha = None, edgecolor = None, fontsize = None, frameon = None, shadow = None, title = None, title_fontsize = None, labelcolor = None, borderpad = None, labelspacing = None, handlelength = None, handletextpad = None, columnspacing = None, ncol = None, bbox_to_anchor = None) -> typing.Any:
         """
         用显式的 (label, color, linestyle, marker, linewidth) 条目替换图例内容并显示。
         供 Python 端 `ax.legend(handles, labels)` 使用：从 handles 取样式、labels 取文本。
@@ -1063,7 +1084,7 @@ class Axes:
         """
         ...
 
-    def set_title(self, text, *args, labelpad = None, loc = None, y = None, fontdict = None, **kwargs) -> None:
+    def set_title(self, text, *args, labelpad = None, loc = None, y = None, fontdict = None, fontweight = None, fontstyle = None, variant = None, **kwargs) -> None:
         """
         mpl Axes.set_title（第十批扩参 2026-12-06）：fontdict（dict 键提取
         fontsize/color/family——fontweight/fontstyle 忽略（字体基础设施限制
@@ -1095,7 +1116,7 @@ class Axes:
     def set_xaxis_minor_locator(self, locator) -> typing.Any:
         ...
 
-    def set_xlabel(self, text, *args, labelpad = None, loc = None, **kwargs) -> None:
+    def set_xlabel(self, text, *args, labelpad = None, loc = None, fontweight = None, fontstyle = None, variant = None, **kwargs) -> None:
         """
         mpl Axes.set_xlabel / set_ylabel：设置轴标签。
         
@@ -1161,7 +1182,7 @@ class Axes:
     def set_yaxis_minor_locator(self, locator) -> typing.Any:
         ...
 
-    def set_ylabel(self, text, *args, labelpad = None, loc = None, **kwargs) -> None:
+    def set_ylabel(self, text, *args, labelpad = None, loc = None, fontweight = None, fontstyle = None, variant = None, **kwargs) -> None:
         """
         mpl Axes.set_ylabel：设置 y 轴标签（与 set_xlabel 对称）。
         
@@ -1325,7 +1346,7 @@ class Axes:
         """
         ...
 
-    def text(self, x, y, s, fontsize = None, color = None, c = None, family = None, rotation = None, horizontalalignment = None, verticalalignment = None, transform = None, bbox = None, clip_on = None, alpha = None, weight = None, dx = None, dy = None, **kwargs) -> Text:
+    def text(self, *args, **kwargs) -> Text:
         """
         在指定位置绘制文本
         
@@ -1390,22 +1411,22 @@ class Axes:
         """
         ...
 
-    def violinplot(self, dataset, positions = None, widths = None, showmeans = False, showmedians = True, showextrema = True, vert = True, quantiles = None, points = 100, bw_method = None) -> dict:
+    def violinplot(self, dataset, positions = None, widths = None, showmeans = False, showmedians = True, showextrema = True, vert = True, quantiles = None, points = 100, bw_method = None) -> typing.Any:
         """
         mpl Axes.violinplot：小提琴图，返回含各部件的 dict。
-
+        
         参数:
             dataset: 数据（序列或多数据集嵌套序列）
             positions: 各小提琴中心位置；widths: 小提琴最大宽度
             showmeans/showmedians/showextrema: 均值/中位数/极值线开关
-            quantiles: 分位数线（[0,1] 序列，每分位一条横线——linear 插值）；
+            quantiles: 分位数线（序列——每个分位数一条横线，[0,1]）；
                 vert: 竖向（False 为横向）
-            bw_method: KDE 带宽因子（标量 / 'scott' / 'silverman' 子集——
-                数值化 1.06/0.9）
-
-        返回: dict（'bodies' = ViolinBodyHandle 列表——set_color/get_color/
-            set_visible/get_visible/remove；'cbars' 空列表——无 colorbar 模型——记录）
-
+            bw_method: KDE 带宽因子（标量——std×factor；'scott'/'silverman'
+                字符串子集数值化为 1.06/0.9——mpl Scott/Silverman 公式子集）
+        
+        返回: dict（'bodies' = ViolinBodyHandle 列表——set_color/set_visible；
+            'cbars' 空列表——无 colorbar 模型——记录；mpl 'axes' 键未含——子集）
+        
         示例:
             >>> ax.violinplot([data1, data2], positions=[0, 1], showmedians=True)
         """
@@ -1456,6 +1477,12 @@ class Axes3D:
         """
         ...
 
+    def colorbar(self, ) -> typing.Any:
+        """
+        显示最近一个曲面的颜色条（fig.colorbar 等价物）。
+        """
+        ...
+
     def plot3d(self, x, y, z, color = None, linewidth = None) -> typing.Any:
         """
         mpl Axes3D.plot（plot3D）：3D 折线。
@@ -1468,13 +1495,25 @@ class Axes3D:
         """
         ...
 
+    def plot_wireframe(self, x, y, z, color = None) -> typing.Any:
+        """
+        mpl Axes3D.plot_wireframe：纯网格线框曲面（不填充）。
+        """
+        ...
+
     def scatter3d(self, x, y, z, color = None, sizes = None) -> typing.Any:
         """
         mpl Axes3D.scatter（scatter3D）：3D 散点。
         """
         ...
 
-    def set_title(self, t) -> None:
+    def set_projection(self, elev, azim) -> typing.Any:
+        """
+        直接设置视角（单位为度，mpl 语义）。
+        """
+        ...
+
+    def set_title(self, t, fontsize = None) -> None:
         ...
 
     def set_xlabel(self, t) -> None:
@@ -1497,7 +1536,8 @@ class Axes3D:
 
     def view_init(self, elev, azim) -> typing.Any:
         """
-        mpl Axes3D.view_init(elev, azim)：设置视角。
+        mpl Axes3D.view_init(elev, azim)：设置视角（单位为度，与 mpl 一致；
+        自定义投影管线直接消费 elev/azim）。
         """
         ...
 
@@ -1930,9 +1970,13 @@ class ColorbarHandle:
         """
         ...
 
-    def set_label(self, label) -> typing.Any:
+    def set_label(self, label, loc = None, fontsize = None, color = None, labelpad = None, rotation = None) -> typing.Any:
         """
-        mpl Colorbar.set_label（spec.label——loc 参数未接线，记录）。
+        mpl Colorbar.set_label（colorbar.py:981——label/loc/**kwargs 中
+        fontsize/color/labelpad/rotation 接线；loc 未接线记录）。
+        rotation：None=方向默认（竖直 270° 自下而上/水平 0°）；Some=任意角
+        （glyph_cache 逐像素旋转——FontTransform 90° 倍数限制绕过）。
+        labelpad：标签与刻度外侧的额外间距（font_scale 像素）。
         """
         ...
 
@@ -1976,11 +2020,11 @@ class Figure:
     def add_subplot(self, *args, **kwargs) -> Axes:
         ...
 
-    def add_subplot_3d(self, ) -> typing.Any:
+    def add_subplot_3d(self, nrows = 1, ncols = 1, index = 1) -> typing.Any:
         """
         添加子图
         创建 3D 子图（projection='3d' 路由）。
-        子集：3D 轴占满整个 figure 区域（多 3D 子图布局未接线——记录）。
+        (nrows, ncols, index) 指定子图网格位置；缺省 (1,1,1) 占满 figure。
         """
         ...
 
@@ -2019,6 +2063,12 @@ class Figure:
         """
         ...
 
+    def get_size_inches(self, ) -> typing.Any:
+        """
+        mpl Figure.get_size_inches：返回 (width_in, height_in)（dpi 换算）。
+        """
+        ...
+
     def height_ratios(self, ) -> typing.Any:
         """
         获取行高比例
@@ -2053,41 +2103,25 @@ class Figure:
         """
         ...
 
-    def savefig(self, filename, dpi = None, facecolor = None, format = None, quality = None, transparent = None) -> None:
+    def savefig(self, filename, dpi = None, facecolor = None, format = None, quality = None, transparent = None, bbox_inches = None) -> None:
         """
         保存图形到文件
-
+        
         参数:
-            filename: 文件名, 支持 .png/.jpg/.svg（PathLike 亦可）
+            filename: 文件名, 支持 .png/.jpg/.svg（PathLike 亦可）；文件对象（io.BytesIO 等 write 协议——2026-12-18，mpl savefig 同款）渲染到内存后单次 write()，格式需显式 format=（无扩展名可推断）
             dpi: 可选分辨率, 默认与创建时一致
             facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）
             format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'——覆盖 filename 扩展名推断，mpl savefig format 参数）
-            quality: JPEG 编码质量 1-100（默认 90——mpl jpeg 默认一致；仅 JPEG 输出生效）
-            transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略
+            quality: JPEG 编码质量 1-100（默认 90——mpl jpeg 默认一致）
+            transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）
+            bbox_inches: 'tight' → 渲染后按内容边界裁剪（+12px pad——mpl tight 语义，
+                2026-12-19 接线：此前仅 tight_layout 不裁剪——固定 cell 边距致图四周
+                留白 12-16% 远大于 mpl ~2%）；None/'standard' → 原样；数值裁剪框暂未
+                支持（plt.savefig 层告警忽略）
         """
         ...
 
-    def get_size_inches(self) -> tuple:
-        """
-        mpl Figure.get_size_inches：返回 (width_in, height_in)（dpi 换算）。
-        """
-        ...
-
-    def set_size_inches(self, w, h = None, forward = True) -> None:
-        """
-        mpl Figure.set_size_inches(w, h)：按英寸重设画布尺寸。
-        w/h 亦接受单序列参数 ((w, h) tuple/list——mpl 双形态同款)。
-        forward 参数接受但不生效（无 canvas 交互模型——子集记录）。
-        """
-        ...
-
-    dpi: float
-    """mpl Figure.dpi 属性（只读访问）。"""
-
-    figsize: tuple
-    """mpl Figure.figsize property：(width_in, height_in) 元组（dpi 换算）。"""
-
-    def savefig_impl(self, filename, dpi) -> typing.Any:
+    def savefig_impl(self, filename, dpi, format, quality, tight_crop) -> typing.Any:
         ...
 
     def set_constrained_layout(self, on) -> typing.Any:
@@ -2112,6 +2146,14 @@ class Figure:
     def set_size(self, width, height) -> typing.Any:
         """
         设置图形像素尺寸
+        """
+        ...
+
+    def set_size_inches(self, w, h = None, forward = True) -> typing.Any:
+        """
+        mpl Figure.set_size_inches(w, h, forward=True)：按英寸重设画布尺寸。
+        forward 参数接受但不生效（无 canvas 交互模型——子集记录）；w/h 亦接受
+        单序列参数（(w, h) tuple/list——mpl set_size_inches 双形态同款）。
         """
         ...
 
@@ -2167,7 +2209,14 @@ class Figure:
         """
         ...
 
-    def suptitle(self, text, pad = 5.0) -> None:
+    def suptitle(self, text, pad = 5.0, fontweight = None, fontstyle = None, variant = None) -> None:
+        ...
+
+    def sync_figsize(self, ) -> typing.Any:
+        """
+        figsize 字段同步（width/height/dpi → figsize inches——全部写点调用；
+        单一事实来源不变量守卫见 testing/ 探针）。
+        """
         ...
 
     def text(self, x, y, s, fontsize = None, color = None, ha = None, va = None, family = None) -> None:
@@ -2784,7 +2833,7 @@ def auto_locator() -> typing.Any:
     """
     ...
 
-def axhline(color = None, linestyle = None, linewidth = None, xmin = None, xmax = None) -> typing.Any:
+def axhline(color = None, linestyle = None, linewidth = None, xmin = None, xmax = None, alpha = None) -> typing.Any:
     ...
 
 def axhspan(ymax, color = None, alpha = 0.3, label = None) -> typing.Any:
@@ -2793,7 +2842,7 @@ def axhspan(ymax, color = None, alpha = 0.3, label = None) -> typing.Any:
 def axline(xy2 = None, slope = None, color = None, linestyle = None, linewidth = None) -> typing.Any:
     ...
 
-def axvline(color = None, linestyle = None, linewidth = None, ymin = None, ymax = None) -> typing.Any:
+def axvline(color = None, linestyle = None, linewidth = None, ymin = None, ymax = None, alpha = None) -> typing.Any:
     ...
 
 def axvspan(xmax, color = None, alpha = 0.3, label = None) -> typing.Any:
@@ -2864,6 +2913,16 @@ def debug_select_family() -> typing.Any:
     """
     ...
 
+def delaxes(ax) -> typing.Any:
+    """
+    mpl plt.delaxes(ax)：从图形移除坐标区（2026-12-13 gap 修复——此前缺失）。
+    
+    ax 必须属于该图的 axes_list（指针同一性——close 同款判别）；不在册 → ValueError
+    （mpl delaxes 对非本图 axes 抛 ValueError）。移除后 current_axes_index 收敛到
+    剩余列表（clamp——子集：mpl 的 canvas 重绘/交互失效无对应）。
+    """
+    ...
+
 def errorbar(y, yerr = None, xerr = None, fmt = '', color = None, label = None, capsize = 3.0, ecolor = None, elinewidth = None, capthick = None, lolims = False, uplims = False, xlolims = False, xuplims = False) -> typing.Any:
     ...
 
@@ -2921,7 +2980,7 @@ def glyph_supported() -> typing.Any:
     """
     ...
 
-def grid(c = None, ls = None, lw = None, axis = None, which = None) -> None:
+def grid(c = None, ls = None, lw = None, axis = None, which = None, linestyle = None, alpha = None) -> None:
     ...
 
 def gridspec_from_subplotspec(ncols, _subplot_spec = None, left = None, bottom = None, right = None, top = None, wspace = None, hspace = None, width_ratios = None, height_ratios = None) -> typing.Any:
@@ -2963,7 +3022,7 @@ def imsave(arr, cmap = 'viridis', vmin = None, vmax = None, origin = None, forma
 def imshow(cmap = 'viridis', aspect = 'equal', vmin = None, vmax = None, alpha = None, origin = None, interpolation = None, norm = None, extent = None) -> ScalarFormatter:
     ...
 
-def legend(facecolor = None, framealpha = None, edgecolor = None, fontsize = None, ncol = None, frameon = None, shadow = None, title = None, title_fontsize = None, labelcolor = None, borderpad = None, labelspacing = None, handlelength = None, handletextpad = None, columnspacing = None) -> None:
+def legend(facecolor = None, framealpha = None, edgecolor = None, fontsize = None, ncol = None, frameon = None, shadow = None, title = None, title_fontsize = None, labelcolor = None, borderpad = None, labelspacing = None, handlelength = None, handletextpad = None, columnspacing = None, bbox_to_anchor = None) -> None:
     ...
 
 def margins(x = None, y = None, tight = None) -> typing.Any:
@@ -3017,9 +3076,17 @@ def resolve_font_path() -> typing.Any:
     """
     ...
 
-def savefig(dpi = None, facecolor = None) -> None:
+def savefig(dpi = None, facecolor = None, format = None, quality = None, transparent = None, bbox_inches = None) -> None:
     """
-    plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式）。
+    plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式；
+    format= 显式格式覆盖扩展名推断——mpl savefig format 参数，2026-12-13）。
+    
+    2026-12-18：filename 改 Bound 透传——文件对象（io.BytesIO 等 write 协议）
+    亦可达 Figure.savefig（此前 &str 提取拒非字符串——vswr_analyze.py
+    savefig(buf, format='png') 断点）。
+    
+    2026-12-19：bbox_inches 直通 Figure.savefig（'tight' → 内容裁剪——mpl
+    savefig tight 语义；此前 plt 层仅 tight_layout 不裁剪）。
     
     示例:
         >>> plt.savefig("output.png", dpi=200)
@@ -3105,13 +3172,13 @@ def subplots(ncols = 1, figsize = None, dpi = None, width_ratios = None, height_
     """
     ...
 
-def text(y, text, fontsize = None, color = None, c = None, family = None, ha = None, va = None, rotation = None, dx = None, dy = None, bbox = None) -> None:
+def text(y, text, fontsize = None, color = None, c = None, family = None, ha = None, va = None, rotation = None, dx = None, dy = None, bbox = None, fontweight = None, fontstyle = None, variant = None) -> None:
     ...
 
 def tight_layout() -> typing.Any:
     ...
 
-def title(color = None, fontsize = None, family = None, loc = None, pad = None, y = None) -> typing.Any:
+def title(color = None, fontsize = None, family = None, loc = None, pad = None, y = None, fontweight = None, fontstyle = None, variant = None) -> typing.Any:
     ...
 
 def twinx() -> Axes:
@@ -3126,7 +3193,7 @@ def use_() -> typing.Any:
 def vlines(ymin = None, ymax = None, color = None, linestyle = None, linewidth = None) -> typing.Any:
     ...
 
-def xlabel(color = None, fontsize = None, family = None, loc = None) -> None:
+def xlabel(color = None, fontsize = None, family = None, loc = None, fontweight = None, fontstyle = None, variant = None) -> None:
     ...
 
 def xlim(right = None) -> typing.Any:
@@ -3138,7 +3205,7 @@ def xscale(linthresh = None, base = None, linscale = None) -> typing.Any:
 def xticks(labels = None, rotation = None, labelpad = None) -> typing.Any:
     ...
 
-def ylabel(color = None, fontsize = None, family = None, loc = None) -> None:
+def ylabel(color = None, fontsize = None, family = None, loc = None, fontweight = None, fontstyle = None, variant = None) -> None:
     ...
 
 def ylim(top = None) -> typing.Any:

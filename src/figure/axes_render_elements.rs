@@ -177,6 +177,42 @@ where
     Ok(())
 }
 
+/// draw_single_line 的透明度变体（2026-12-18——axhline/axvline alpha= 接线：
+/// mpl **kwargs→Line2D alpha 子集）。alpha>=1.0 委托原路径（零变化）；否则
+/// `mix(alpha).stroke_width`——plotters BitMapBackend/RgbBufferBackend 原生
+/// 混合（marker.rs 描边同款模式）。独立函数而非扩参：既有 ~15 调用方零改动。
+/// SVG 分支 MixedColor 行为与 marker 一致（plotters SVGBackend 处理——记录）。
+pub fn draw_single_line_alpha<DB: DrawingBackend>(
+    chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    color: RgbColor,
+    lw: f64,
+    font_scale: f64,
+    alpha: f64,
+) -> PyResult<()>
+where
+    DB::ErrorType: 'static,
+{
+    if alpha >= 1.0 {
+        return draw_single_line(chart, x1, y1, x2, y2, color, lw, font_scale);
+    }
+    let rgb = to_plotters_color(color);
+    // 线宽换算同 draw_single_line（points → stroke 像素）
+    let lw_px = (lw * font_scale).max(1.0).round() as u32;
+    let stroke_w = (lw_px as i32 - 1).max(1) as u32;
+    let style = rgb.mix(alpha).stroke_width(stroke_w);
+    chart
+        .draw_series(std::iter::once(PathElement::new(
+            vec![(x1, y1), (x2, y2)],
+            style,
+        )))
+        .map_err(|e| PyRuntimeError::new_err(format!("Line (alpha): {}", e)))?;
+    Ok(())
+}
+
 /// 绘制单个箭头头部（花式箭头端点）。
 ///
 /// `tip`/`dir`/`perp` 为像素坐标：`tip` 为尖端，`dir` 为指向尖端的单位向量，
@@ -2418,7 +2454,9 @@ where
                         // 'linear' 同款）；线宽 1.5、颜色随箱体（mpl Quantiles 子集）
                         if !quantiles.is_empty() {
                             let mut sorted = dataset.clone();
-                            sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                            sorted.sort_by(|a, b| {
+                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                            });
                             let n = sorted.len();
                             let q_style = rgb.stroke_width(1);
                             for &q in quantiles.iter() {
@@ -2432,9 +2470,7 @@ where
                                 let (x1, x2) = (pos - half_width, pos + half_width);
                                 let q_line = vec![to_xy(x1, q_val), to_xy(x2, q_val)];
                                 chart
-                                    .draw_series(std::iter::once(PathElement::new(
-                                        q_line, q_style.clone(),
-                                    )))
+                                    .draw_series(std::iter::once(PathElement::new(q_line, q_style)))
                                     .map_err(|e| {
                                         PyRuntimeError::new_err(format!(
                                             "Failed to draw violin quantile: {}",
@@ -2515,6 +2551,7 @@ where
                 color,
                 linewidth,
                 color_idx,
+                alpha,
                 ..
             } => {
                 let tyv = ty(*y);
@@ -2540,7 +2577,9 @@ where
                     }
                     _ => (x_min, x_max),
                 };
-                draw_single_line(chart, cx0, tyv, cx1, tyv, col, *linewidth, font_scale)?;
+                draw_single_line_alpha(
+                    chart, cx0, tyv, cx1, tyv, col, *linewidth, font_scale, *alpha,
+                )?;
             }
             PlotElement::VLine {
                 x,
@@ -2550,6 +2589,7 @@ where
                 color,
                 linewidth,
                 color_idx,
+                alpha,
                 ..
             } => {
                 let txv = tx(*x);
@@ -2572,7 +2612,9 @@ where
                     }
                     _ => (y_min, y_max),
                 };
-                draw_single_line(chart, txv, cy0, txv, cy1, col, *linewidth, font_scale)?;
+                draw_single_line_alpha(
+                    chart, txv, cy0, txv, cy1, col, *linewidth, font_scale, *alpha,
+                )?;
             }
             PlotElement::HSpan {
                 y1,
@@ -2733,6 +2775,7 @@ where
                 edge,
                 linewidth,
                 alpha,
+                linestyle,
             } => {
                 if vertices.len() < 2 {
                     continue;
@@ -2764,14 +2807,102 @@ where
                             PyRuntimeError::new_err(format!("Failed to draw patch fill: {}", e))
                         })?;
                 }
-                // 描边：逐边 draw_single_line（收 crate RgbColor，与 AxLine 一致；闭合回起点）
+                // 描边：2026-12-19 item 4+5 重写——此前逐边 draw_single_line
+                // （plotters 原生粗线，短边 Z 形/星形/粗细不均——Circle 100 段
+                // 多边形每段短斜线尤甚）+ linestyle 字段被忽略恒实线。现统一
+                // 走 Line 臂同款高质量路径：闭合多边形拼成单条 closed polyline
+                // → render_polyline（位图 AA 等宽 / SVG 原生描边）；linestyle
+                // '--'/':'/'-.'/'dashes=' → compute_dash_segments 逐段切分
+                // （图案与 Line 臂完全一致——同串同外观）。
                 if let Some(e) = edge {
-                    let n = pts.len();
-                    let segs = if *closed && n >= 3 { n } else { n - 1 };
-                    for i in 0..segs {
-                        let (x1, y1) = pts[i];
-                        let (x2, y2) = pts[(i + 1) % n];
-                        draw_single_line(chart, x1, y1, x2, y2, *e, *linewidth, font_scale)?;
+                    let rgb_e = to_plotters_color(*e);
+                    let lw_px = ((*linewidth) * font_scale).max(1.0).round() as u32;
+                    let width_px = (lw_px as i32 - 1).max(1) as f64;
+                    // 闭合 → 首尾拼接成单条 polyline（render_polyline 不自动闭合）
+                    let outline: Vec<(f64, f64)> = if *closed && pts.len() >= 3 {
+                        let mut v = pts.clone();
+                        v.push(pts[0]);
+                        v
+                    } else {
+                        pts.clone()
+                    };
+                    // dash 图案解析（Line 臂 1821-1843 同款——named + dashes= 编码）
+                    let (pw_d, ph_d) = {
+                        let dim = chart.plotting_area().dim_in_pixel();
+                        (dim.0 as f64, dim.1 as f64)
+                    };
+                    let x_per_pix = if pw_d > 0.0 {
+                        (x_max - x_min) / pw_d
+                    } else {
+                        1.0
+                    };
+                    let y_per_pix = if ph_d > 0.0 {
+                        (y_max - y_min) / ph_d
+                    } else {
+                        1.0
+                    };
+                    let lw_nominal = (*linewidth).max(0.1);
+                    let ds = lw_nominal * font_scale;
+                    let (dash_pattern, dash_offset_px): (Option<Vec<(f64, bool)>>, f64) =
+                        if let Some(rest) = linestyle.strip_prefix("dashes=") {
+                            match parse_dash_encoding(rest, ds) {
+                                Some((off, pat)) => (Some(pat), off),
+                                None => (None, 0.0),
+                            }
+                        } else {
+                            let p = match linestyle.as_str() {
+                                "--" => Some(vec![(3.7 * ds, true), (3.2 * ds, false)]),
+                                ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
+                                "-." => Some(vec![
+                                    (6.4 * ds, true),
+                                    (1.6 * ds, false),
+                                    (1.0 * ds, true),
+                                    (1.6 * ds, false),
+                                ]),
+                                _ => None,
+                            };
+                            (p, 0.0)
+                        };
+                    if let Some(pattern) = &dash_pattern {
+                        if bitmap {
+                            // 位图：按像素图案切分逐段 AA 渲染（butt 端帽——
+                            // matplotlib 默认 dash_capstyle）
+                            let dashes = compute_dash_segments(
+                                &outline,
+                                pattern,
+                                x_per_pix,
+                                y_per_pix,
+                                dash_offset_px,
+                            );
+                            for dash in &dashes {
+                                render_polyline(
+                                    chart, dash, &rgb_e, width_px, "butt", bitmap, x_min, x_max,
+                                    y_min, y_max, *alpha,
+                                )?;
+                            }
+                        } else {
+                            // SVG：整条连续 polyline + stroke-dasharray 注入
+                            // （Line 臂 1863-1885 同款机制）
+                            render_polyline(
+                                chart, &outline, &rgb_e, width_px, "butt", bitmap, x_min, x_max,
+                                y_min, y_max, *alpha,
+                            )?;
+                            let (x0, y0) = chart.backend_coord(&outline[0]);
+                            let color_hex =
+                                format!("#{:02X}{:02X}{:02X}", rgb_e.0, rgb_e.1, rgb_e.2);
+                            let dasharray = pattern
+                                .iter()
+                                .map(|(len, _)| format!("{:.2}", len))
+                                .collect::<Vec<_>>()
+                                .join(",");
+                            push_svg_dash_inject(color_hex, x0, y0, dasharray);
+                        }
+                    } else {
+                        // 实线：AA 等宽 polyline（item 4——消逐边短斜线粗细不均）
+                        render_polyline(
+                            chart, &outline, &rgb_e, width_px, "round", bitmap, x_min, x_max,
+                            y_min, y_max, *alpha,
+                        )?;
                     }
                 }
             }
@@ -3090,7 +3221,10 @@ where
                     let (ty_lo, ty_hi) = match (pick(yerr_lo.as_ref()), pick(yerr_hi.as_ref())) {
                         (Some(lo_e), Some(hi_e)) => (ty(yv - lo_e), ty(yv + hi_e)),
                         _ => {
-                            let ye = yerr.as_ref().and_then(|vec| vec.get(i).copied()).unwrap_or(0.0);
+                            let ye = yerr
+                                .as_ref()
+                                .and_then(|vec| vec.get(i).copied())
+                                .unwrap_or(0.0);
                             let lo_i = lolims.get(i).copied().unwrap_or(false);
                             let hi_i = uplims.get(i).copied().unwrap_or(false);
                             (
@@ -3102,7 +3236,10 @@ where
                     let (tx_lo, tx_hi) = match (pick(xerr_lo.as_ref()), pick(xerr_hi.as_ref())) {
                         (Some(lo_e), Some(hi_e)) => (tx(xv - lo_e), tx(xv + hi_e)),
                         _ => {
-                            let xe = xerr.as_ref().and_then(|vec| vec.get(i).copied()).unwrap_or(0.0);
+                            let xe = xerr
+                                .as_ref()
+                                .and_then(|vec| vec.get(i).copied())
+                                .unwrap_or(0.0);
                             let xlo_i = xlolims.get(i).copied().unwrap_or(false);
                             let xhi_i = xuplims.get(i).copied().unwrap_or(false);
                             (
@@ -3112,62 +3249,60 @@ where
                         }
                     };
                     // y 误差棒（ty_lo≠ty_hi 即有延伸——对称 ye=0 与 (n,2) 两臂相等均跳过）
-                    if (ty_lo - ty_hi).abs() > f64::EPSILON {
-                        if ty_lo.is_finite() && ty_hi.is_finite() {
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(txv, ty_lo), (txv, ty_hi)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar line: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(txv - cap_half, ty_lo), (txv + cap_half, ty_lo)],
-                                    cap_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar cap: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(txv - cap_half, ty_hi), (txv + cap_half, ty_hi)],
-                                    cap_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar cap: {}", e))
-                                })?;
-                        }
+                    if (ty_lo - ty_hi).abs() > f64::EPSILON
+                        && ty_lo.is_finite()
+                        && ty_hi.is_finite()
+                    {
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(txv, ty_lo), (txv, ty_hi)],
+                                line_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar line: {}", e))
+                            })?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(txv - cap_half, ty_lo), (txv + cap_half, ty_lo)],
+                                cap_style,
+                            )))
+                            .map_err(|e| PyRuntimeError::new_err(format!("ErrorBar cap: {}", e)))?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(txv - cap_half, ty_hi), (txv + cap_half, ty_hi)],
+                                cap_style,
+                            )))
+                            .map_err(|e| PyRuntimeError::new_err(format!("ErrorBar cap: {}", e)))?;
                     }
                     // x 误差棒（同型）
-                    if (tx_lo - tx_hi).abs() > f64::EPSILON {
-                        if tx_lo.is_finite() && tx_hi.is_finite() {
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(tx_lo, tyv), (tx_hi, tyv)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar xline: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(tx_lo, tyv - cap_half), (tx_lo, tyv + cap_half)],
-                                    cap_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(tx_hi, tyv - cap_half), (tx_hi, tyv + cap_half)],
-                                    cap_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
-                                })?;
-                        }
+                    if (tx_lo - tx_hi).abs() > f64::EPSILON
+                        && tx_lo.is_finite()
+                        && tx_hi.is_finite()
+                    {
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(tx_lo, tyv), (tx_hi, tyv)],
+                                line_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar xline: {}", e))
+                            })?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(tx_lo, tyv - cap_half), (tx_lo, tyv + cap_half)],
+                                cap_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
+                            })?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(tx_hi, tyv - cap_half), (tx_hi, tyv + cap_half)],
+                                cap_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
+                            })?;
                     }
                     if !fmt.is_empty() {
                         let marker_name = fmt;

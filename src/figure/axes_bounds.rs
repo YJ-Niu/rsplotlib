@@ -304,7 +304,12 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::Image { img_w, img_h, extent, .. } => {
+            PlotElement::Image {
+                img_w,
+                img_h,
+                extent,
+                ..
+            } => {
                 if *img_w == 0 || *img_h == 0 {
                     continue;
                 }
@@ -560,7 +565,14 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::ErrorBar { x, y, yerr, yerr_lo, yerr_hi, .. } => {
+            PlotElement::ErrorBar {
+                x,
+                y,
+                yerr,
+                yerr_lo,
+                yerr_hi,
+                ..
+            } => {
                 for &v in x {
                     let tv = tx(v);
                     if tv > f64::NEG_INFINITY && tv < x_min {

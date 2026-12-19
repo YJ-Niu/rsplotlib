@@ -342,9 +342,9 @@ impl Axis {
         let family = family.or(fd_family);
         self.axes_result_mut(py, move |ax| {
             if self.which == "x" {
-                ax.set_xlabel(py, label, color, fontsize, family, None);
+                let _ = ax.set_xlabel(py, label, color, fontsize, family, None, None, None, None);
             } else {
-                ax.set_ylabel(py, label, color, fontsize, family, None);
+                let _ = ax.set_ylabel(py, label, color, fontsize, family, None, None, None, None);
             }
         })
     }
@@ -509,7 +509,7 @@ impl Axis {
         self.axes_result_mut(py, move |ax| {
             if reset {
                 // 样式字段恢复默认（tick_labelsize 共享——影响双轴，子集记录）
-                ax.tick_labelsize = crate::figure::axes::DEFAULT_FONT_SCALE * 12.0;
+                ax.tick_labelsize = crate::figure::axes::DEFAULT_FONT_SCALE * 10.0;
                 ax.x_tick_rotation = None;
                 ax.y_tick_rotation = None;
                 ax.x_tick_labelpad = None;
@@ -750,22 +750,24 @@ impl Axis {
                         .ok()
                 })
             };
+            // 步长自适应小数位（mpl 对齐——从 locs 序列推导步长）
+            let step = crate::figure::axes_mesh::tick_step(locs);
             locs.iter()
                 .enumerate()
                 .map(|(i, v)| {
                     if let Some(fl) = &fmt_labels {
                         fl.get(i)
                             .cloned()
-                            .unwrap_or_else(|| format_tick_value(&scale, *v))
+                            .unwrap_or_else(|| format_tick_value(&scale, *v, step))
                     } else if !scale.is_linear() {
-                        format_tick_value(&scale, *v)
+                        format_tick_value(&scale, *v, step)
                     } else if let Some((_, l)) =
                         label_map.iter().find(|(t, _)| (t - *v).abs() < 1e-6)
                     {
                         crate::utils::mathtext::to_plain(l)
                     } else {
-                        // Linear 臂 = format_linear_tick（scale.rs）
-                        format_tick_value(&scale, *v)
+                        // Linear 臂 = format_linear_tick_step（scale.rs）
+                        format_tick_value(&scale, *v, step)
                     }
                 })
                 .collect()

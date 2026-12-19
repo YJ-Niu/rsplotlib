@@ -5,9 +5,9 @@
 //! 子集（记录）：3D 轴占满整个 figure（多 3D 子图布局未接线）、
 //! scatter 渲染为小十字线段、plot_surface 渲染为网格线框（wireframe）。
 
+use crate::utils::mathtext::{HAlign, VAlign};
 use plotters::coord::Shift;
 use plotters::prelude::*;
-use crate::utils::mathtext::{HAlign, VAlign};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 
@@ -388,16 +388,26 @@ impl Axes3D {
             }
             fill_quad(root, q, pane_color).map_err(to_pyerr)?;
             for k in 0..4 {
-                stroke_px(root, q[k], q[(k + 1) % 4], ShapeStyle::from(&grid_color).stroke_width(1))
-                    .map_err(to_pyerr)?;
+                stroke_px(
+                    root,
+                    q[k],
+                    q[(k + 1) % 4],
+                    ShapeStyle::from(&grid_color).stroke_width(1),
+                )
+                .map_err(to_pyerr)?;
             }
         }
         // 网格线：各背面上刻度位置的横/竖线（mpl light_grid）
         let grid_line = |a: (f64, f64, f64), b: (f64, f64, f64)| {
             let (pa, qa, _) = ppx(a);
             let (pb, qb, _) = ppx(b);
-            stroke_px(root, (pa, qa), (pb, qb), ShapeStyle::from(&grid_color).stroke_width(1))
-                .map_err(to_pyerr)
+            stroke_px(
+                root,
+                (pa, qa),
+                (pb, qb),
+                ShapeStyle::from(&grid_color).stroke_width(1),
+            )
+            .map_err(to_pyerr)
         };
         for t in &zticks {
             grid_line((xb, y0, *t), (xb, y1, *t))?;
@@ -427,7 +437,11 @@ impl Axes3D {
             if *filled {
                 // surface：每面片按 4 角平均 z 经 cmap 着色（mpl plot_surface 同款）
                 let zmin = zz.iter().flatten().cloned().fold(f64::INFINITY, f64::min);
-                let zmax = zz.iter().flatten().cloned().fold(f64::NEG_INFINITY, f64::max);
+                let zmax = zz
+                    .iter()
+                    .flatten()
+                    .cloned()
+                    .fold(f64::NEG_INFINITY, f64::max);
                 let zspan = (zmax - zmin).abs().max(1e-12);
                 for j in 0..zz.len().saturating_sub(1) {
                     for i in 0..gx.len().saturating_sub(1) {
@@ -495,7 +509,10 @@ impl Axes3D {
                 q.push((px, py));
                 dsum += depth_of(*p);
             }
-            prims.push((dsum / pts.len().max(1) as f64, Prim::Line(q, c, lw * font_scale)));
+            prims.push((
+                dsum / pts.len().max(1) as f64,
+                Prim::Line(q, c, lw * font_scale),
+            ));
         }
 
         // scatters：3D 散点（mpl scatter 默认 s=lines.markersize²=36 → 半径 px = sqrt(s/π)*font_scale）
@@ -537,10 +554,10 @@ impl Axes3D {
 
         // ============ 轴脊线（黑色，前面角三边）+ 刻度线 + 刻度数字 ============
         // 字号统一走 2D 同款 scale_font 体系（含 figsize 自适应因子：小图字小、大图字大；
-        // 0.8 系数与 ×2.0 基准加成已内含）——基准 pt 对齐 2D：标题 9.6/轴标签 11/刻度 10
-        //（mpl 3D 刻度用相对 small 档 ~8.3pt，略小于轴标签）。
+        // 0.8 系数与 DEFAULT_FONT_SCALE 加成已内含）——基准 pt 对齐 2D：标题 12/轴标签
+        // 12/刻度 10（2026-12-19 对齐 mpl 默认——此前标题 9.6 为特有缩小档）。
         let f_title = crate::figure::axes::scale_font(
-            self.title_fontsize.unwrap_or(9.6) * crate::figure::axes::DEFAULT_FONT_SCALE,
+            self.title_fontsize.unwrap_or(12.0) * crate::figure::axes::DEFAULT_FONT_SCALE,
             font_scale,
         );
         // 基准 pt 对齐 2D 实测带高（dpi100 默认图：标题 16px/轴标签 ~15px/刻度 ~12px；
@@ -619,8 +636,13 @@ impl Axes3D {
         ] {
             let (pa, qa, _) = ppx(a);
             let (pb, qb, _) = ppx(b);
-            stroke_px(root, (pa, qa), (pb, qb), ShapeStyle::from(&black).stroke_width(spine_w))
-                .map_err(to_pyerr)?;
+            stroke_px(
+                root,
+                (pa, qa),
+                (pb, qb),
+                ShapeStyle::from(&black).stroke_width(spine_w),
+            )
+            .map_err(to_pyerr)?;
         }
         // 刻度线 + 刻度数字：向外屏幕方向 = 3D  outward 向量投影；数字按轴对齐在刻度外侧
         // fs = 该轴自适应字号（密度收缩后）
@@ -662,6 +684,7 @@ impl Axes3D {
                     None,
                     hal,
                     val,
+                    0.0,
                 )?;
             }
             Ok(())
@@ -722,30 +745,48 @@ impl Axes3D {
         };
         if let Some(t) = &self.xlabel {
             // x 标签：边 (yf,zb) 中点 + y/z 双轴 outward 偏移
-            let (lx, ly) = label_at(
-                ((x0 + x1) / 2.0, yf, zb),
-                (0.0, sy * oy, -sz * oz),
-            );
+            let (lx, ly) = label_at(((x0 + x1) / 2.0, yf, zb), (0.0, sy * oy, -sz * oz));
             let ang = if t.chars().count() > 4 { ang_x } else { 0.0 };
-            draw_axis_label(root, lx, ly, t, f_label, ang, HAlign::Center, VAlign::Center)?;
+            draw_axis_label(
+                root,
+                lx,
+                ly,
+                t,
+                f_label,
+                ang,
+                HAlign::Center,
+                VAlign::Center,
+            )?;
         }
         if let Some(t) = &self.ylabel {
             // y 标签：边 (xf,zb) 中点 + x/z 双轴 outward 偏移
-            let (lx, ly) = label_at(
-                (xf, (y0 + y1) / 2.0, zb),
-                (sx * ox, 0.0, -sz * oz),
-            );
+            let (lx, ly) = label_at((xf, (y0 + y1) / 2.0, zb), (sx * ox, 0.0, -sz * oz));
             let ang = if t.chars().count() > 4 { ang_y } else { 0.0 };
-            draw_axis_label(root, lx, ly, t, f_label, ang, HAlign::Center, VAlign::Center)?;
+            draw_axis_label(
+                root,
+                lx,
+                ly,
+                t,
+                f_label,
+                ang,
+                HAlign::Center,
+                VAlign::Center,
+            )?;
         }
         if let Some(t) = &self.zlabel {
             // z 标签：边 (xf,yb) 中点 + x/y 双轴 outward 偏移
-            let (lx, ly) = label_at(
-                (xf, yb, (z0 + z1) / 2.0),
-                (sx * ox, -sy * oy, 0.0),
-            );
+            let (lx, ly) = label_at((xf, yb, (z0 + z1) / 2.0), (sx * ox, -sy * oy, 0.0));
             let ang = if t.chars().count() > 4 { ang_z } else { 0.0 };
-            draw_axis_label(root, lx, ly, t, f_label, ang, HAlign::Center, VAlign::Center)?;
+            draw_axis_label(
+                root,
+                lx,
+                ly,
+                t,
+                f_label,
+                ang,
+                HAlign::Center,
+                VAlign::Center,
+            )?;
         }
 
         // 标题：axes 矩形顶边上方居中（mpl 标题在 axes 上方；字号走 scale_font 统一体系）
@@ -760,6 +801,7 @@ impl Axes3D {
                 None,
                 HAlign::Center,
                 VAlign::Bottom,
+                0.0,
             )?;
         }
 
@@ -807,6 +849,7 @@ impl Axes3D {
                     None,
                     HAlign::Left,
                     VAlign::Center,
+                    0.0,
                 )?;
             }
         }
@@ -841,7 +884,9 @@ where
         crate::utils::glyph_cache::set_current_rotation(angle_deg);
     }
     let _reset = ResetRotation;
-    crate::utils::mathtext::draw_math_area(area, x, y, s, size, RGBColor(0, 0, 0), None, h, v)
+    // rotation 0.0：本包装自带 glyph_cache guard（set_current_rotation +
+    // ResetRotation）——draw_math_area 内层 guard 传 0.0 不触发（避免双重设置）
+    crate::utils::mathtext::draw_math_area(area, x, y, s, size, RGBColor(0, 0, 0), None, h, v, 0.0)
 }
 
 /// 像素域凸四边形扫描线填充（逐行 draw_rect；mpl surface 面片等价物）。
@@ -850,8 +895,16 @@ fn fill_quad<B: DrawingBackend>(
     pts: [(f64, f64); 4],
     color: RGBColor,
 ) -> Result<(), plotters::drawing::DrawingAreaErrorKind<B::ErrorType>> {
-    let ymin = pts.iter().map(|p| p.1).fold(f64::INFINITY, f64::min).floor() as i32;
-    let ymax = pts.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max).ceil() as i32;
+    let ymin = pts
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::INFINITY, f64::min)
+        .floor() as i32;
+    let ymax = pts
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::NEG_INFINITY, f64::max)
+        .ceil() as i32;
     for y in ymin..=ymax {
         let yc = y as f64 + 0.5;
         let mut xs: Vec<f64> = Vec::new();
@@ -864,7 +917,7 @@ fn fill_quad<B: DrawingBackend>(
             }
         }
         xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        for pair in xs.chunks_exact(2) {
+        for pair in xs.as_chunks::<2>().0 {
             let x0 = pair[0].floor() as i32;
             let x1e = (pair[1].ceil() as i32).max(x0 + 1);
             area.draw(&plotters::element::Rectangle::new(
@@ -884,7 +937,10 @@ fn stroke_px<B: DrawingBackend>(
     style: ShapeStyle,
 ) -> Result<(), plotters::drawing::DrawingAreaErrorKind<B::ErrorType>> {
     area.draw(&plotters::element::PathElement::new(
-        vec![(a.0.round() as i32, a.1.round() as i32), (b.0.round() as i32, b.1.round() as i32)],
+        vec![
+            (a.0.round() as i32, a.1.round() as i32),
+            (b.0.round() as i32, b.1.round() as i32),
+        ],
         style,
     ))
 }
