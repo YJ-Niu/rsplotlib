@@ -1027,6 +1027,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                false,
             )?;
         }
 
@@ -1195,6 +1196,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                false,
             )?;
         }
 
@@ -1223,6 +1225,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                false,
             )?;
         }
     }

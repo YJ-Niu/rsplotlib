@@ -33,6 +33,39 @@ fn install_default_sans(font_data: Vec<u8>) -> bool {
     }
 }
 
+/// 注册 bold 字体到 ("sans-serif", FontStyle::Bold) 槽（2026-12-19——
+/// fontweight='bold' 显式加粗链路）。
+///
+/// 此前全链路仅注册 FontStyle::Normal（无 bold 变体）——fontweight 存储但
+/// 渲染恒 normal。现注册真实 bold 字体文件到 Bold 槽：渲染端 fontweight
+/// 判定 bold 后 `FontDesc::style(FontStyle::Bold)`，glyph_cache 镜像表按
+/// (family, "bold") 命中真实 bold 字形；plotters 内置路径（mesh desc 等）
+/// 同走 fontdb Bold 槽。Bold 槽缺失时 lookup 回退 Normal（默认不加粗天然
+/// 保持——仅显式 bold 且文件存在才加粗）。
+///
+/// 依次尝试候选路径（与默认 sans 同家族优先——视觉一致），注册第一个
+/// 可读取且可解析的字体。返回是否成功。
+fn install_default_bold(candidates: &[&str]) -> Option<Vec<u8>> {
+    for path in candidates {
+        let Ok(font_data) = std::fs::read(path) else {
+            continue;
+        };
+        let font_ref: &'static [u8] = Box::leak(font_data.clone().into_boxed_slice());
+        if register_font("sans-serif", plotters::style::FontStyle::Bold, font_ref).is_ok() {
+            crate::utils::glyph_cache::register_ab_glyph(
+                "sans-serif",
+                plotters::style::FontStyle::Bold,
+                font_ref,
+            );
+            // 2026-12-19 family 失配根因修复：记录全局 bold 二进制——push_font
+            // 推入实际 family（如 "Helvetica"）时同步注册其 Bold 槽
+            crate::utils::font_stack::set_bold_font(font_data.clone());
+            return Some(font_data);
+        }
+    }
+    None
+}
+
 /// 注册数学字母回退字体（覆盖 SMP「Mathematical Alphanumeric Symbols」块），
 /// 供 `\mathcal`/`\mathbb`/`\mathfrak`/`\mathsf`/`\mathtt` 等花体/黑板体字母渲染。
 ///
@@ -207,6 +240,25 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
             "/System/Library/Fonts/Supplemental/STIXGeneral.otf",
             "/Library/Fonts/STIXTwoMath.otf",
         ]);
+        // bold 字体（fontweight='bold' 显式加粗链路，2026-12-19）：Arial Bold
+        // 与默认 sans（Arial Unicode MS 同 Arial 家族）视觉一致；mpl 自带
+        // DejaVuSans-Bold 回退（拉丁-only——CJK bold 缺字形时 glyph_cache
+        // lookup 回退 Normal 槽）。候选按优先级：系统 Arial Bold → mpl 回退。
+        let mut bold_cands: Vec<&str> = vec![
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            "/Library/Fonts/Arial Bold.ttf",
+        ];
+        if let Some(p) = mpl_font_fallback(
+            "lib/python3.13/site-packages/matplotlib/mpl-data/fonts/ttf/DejaVuSans-Bold.ttf",
+        ) {
+            bold_cands.push(Box::leak(p.into_boxed_str()));
+        }
+        install_default_bold(&bold_cands);
+        // 2026-12-19 family 失配根因修复：启动期把 bold 注册到字体栈全部
+        // 已有 family（push_font 推入的 "Helvetica" 等——select_family 返回
+        // 的实际 family 需命中 (family, Bold) 才渲染真实 bold 字形）。
+        // push_font 增量同步（BOLD_FONT 已设时新 family 自动注册）覆盖后续。
+        crate::utils::font_stack::sync_existing_families();
         // 通用族 monospace / serif：优先 matplotlib 自带 DejaVu，再回退系统 TTF
         // （避免 .ttc 集合——ab_glyph 不支持）。
         install_generic_families(

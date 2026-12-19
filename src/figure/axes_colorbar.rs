@@ -259,6 +259,9 @@ where
     let border = RGBColor(60, 60, 60);
     let text_color = RGBColor(0, 0, 0);
     let font_size = scale_font(10.0 * DEFAULT_FONT_SCALE, font_scale);
+    // 2026-12-19：刻度值字号减 10%（用户「colorbar 刻度值文字大小减 10%」——
+    // 10.0→9.0；font_size 保持原值供标签默认字号（406）——仅刻度值缩小）
+    let tick_font_size = scale_font(9.0 * DEFAULT_FONT_SCALE, font_scale);
     let tick_len = colorbar_tick_len(ss);
     let cmap = spec.cmap.as_str();
     let (vmin, vmax) = (spec.vmin, spec.vmax);
@@ -374,10 +377,12 @@ where
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar tick: {}", e)))?;
 
         let fam = font_stack::select_family(label);
-        if let Ok((w, _)) = (fam.as_str(), font_size).into_font().box_size(label) {
+        // 2026-12-19：刻度值字号减 10%（tick_font_size——测量与绘制同源，
+        // 与 figure.rs cb_font 预算同步防重叠）
+        if let Ok((w, _)) = (fam.as_str(), tick_font_size).into_font().box_size(label) {
             tick_label_w = tick_label_w.max(w as f64);
         }
-        let style: TextStyle = (fam.as_str(), font_size)
+        let style: TextStyle = (fam.as_str(), tick_font_size)
             .into_font()
             .color(&text_color)
             .pos(Pos::new(hpos, VPos::Center));
@@ -440,8 +445,15 @@ where
             // 文本块沿竖直展开 block_h——重心落在锚点下方，需锚点上移。
             let (dy_off, _block_h) =
                 mathtext::rotated_label_dy_offset(&spec.label, label_fs, Some(fam.as_str()));
-            let style: TextStyle = (fam.as_str(), label_fs)
-                .into_font()
+            // 2026-12-19：fontweight='bold' 显式加粗（FontDesc.style 在 .color()
+            // 前应用——TextStyle 无 style 方法）
+            let font = (fam.as_str(), label_fs).into_font();
+            let font = if mathtext::is_bold_weight(spec.label_font_weight.as_deref()) {
+                font.style(plotters::style::FontStyle::Bold)
+            } else {
+                font
+            };
+            let style: TextStyle = font
                 .color(&to_plotters_color(label_col))
                 .transform(FontTransform::Rotate90)
                 .pos(Pos::new(HPos::Left, VPos::Center));
@@ -469,6 +481,7 @@ where
                 mathtext::HAlign::Center,
                 mathtext::VAlign::Center,
                 rot,
+                mathtext::is_bold_weight(spec.label_font_weight.as_deref()),
             )?;
         }
     }
@@ -498,6 +511,8 @@ where
     let border = RGBColor(60, 60, 60);
     let text_color = RGBColor(0, 0, 0);
     let font_size = scale_font(10.0 * DEFAULT_FONT_SCALE, font_scale);
+    // 2026-12-19：刻度值字号减 10%（同竖直臂——仅刻度值，标签默认字号不变）
+    let tick_font_size = scale_font(9.0 * DEFAULT_FONT_SCALE, font_scale);
     let tick_len = colorbar_tick_len(ss);
     let cmap = spec.cmap.as_str();
     let (vmin, vmax) = (spec.vmin, spec.vmax);
@@ -612,7 +627,8 @@ where
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw colorbar tick: {}", e)))?;
 
         let fam = font_stack::select_family(label);
-        let style: TextStyle = (fam.as_str(), font_size)
+        // 2026-12-19：刻度值字号减 10%（tick_font_size——同竖直臂）
+        let style: TextStyle = (fam.as_str(), tick_font_size)
             .into_font()
             .color(&text_color)
             .pos(Pos::new(HPos::Center, vpos));
@@ -651,8 +667,15 @@ where
             let (dy_off, _block_h) =
                 mathtext::rotated_label_dy_offset(&spec.label, label_fs, Some(fam.as_str()));
             let dy_signed = if is_270 { dy_off } else { -dy_off };
-            let style: TextStyle = (fam.as_str(), label_fs)
-                .into_font()
+            // 2026-12-19：fontweight='bold' 显式加粗（FontDesc.style 在 .color()
+            // 前应用——TextStyle 无 style 方法）
+            let font = (fam.as_str(), label_fs).into_font();
+            let font = if mathtext::is_bold_weight(spec.label_font_weight.as_deref()) {
+                font.style(plotters::style::FontStyle::Bold)
+            } else {
+                font
+            };
+            let style: TextStyle = font
                 .color(&to_plotters_color(label_col))
                 .transform(if is_270 {
                     FontTransform::Rotate270
@@ -680,6 +703,7 @@ where
                 mathtext::HAlign::Center,
                 mathtext::VAlign::Center,
                 rot,
+                mathtext::is_bold_weight(spec.label_font_weight.as_deref()),
             )?;
         }
     }

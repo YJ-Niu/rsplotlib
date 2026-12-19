@@ -50,6 +50,12 @@ pub fn register_ab_glyph(name: &str, style: FontStyle, bytes: &'static [u8]) {
     let Ok(font) = FontRef::try_from_slice(bytes) else {
         return;
     };
+    register_ab_glyph_raw(name, style, font);
+}
+
+/// 已解析 FontRef 直接记入镜像表（2026-12-19——bold family 同步注册：
+/// font_stack 持有 bold 字节副本，避免 &'static 生命周期约束）。
+pub fn register_ab_glyph_raw(name: &str, style: FontStyle, font: FontRef<'static>) {
     let mut m = mirror().write().unwrap();
     let id = m.next_id;
     m.next_id += 1;
@@ -184,8 +190,9 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
             return self.inner.draw_text(text, style, pos);
         }
         // 镜像表缺该 family/style → 回退默认实现。
-        let Some((font_id, font_ref)) = lookup(style.family().as_str(), style.style().as_str())
-        else {
+        let style_enum = style.style();
+        let style_key = style_enum.as_str();
+        let Some((font_id, font_ref)) = lookup(style.family().as_str(), style_key) else {
             return self.inner.draw_text(text, style, pos);
         };
         // layout_box 出错 → 回退默认实现（与默认对错误的处理一致地退让）。

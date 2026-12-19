@@ -25,6 +25,20 @@ ConnectionStyle/_Path: 箭头连接样式。
 import math
 
 
+def _maybe_darken_gray(c):
+    """仅 gray/grey 加深 30%（2026-12-19——用户「先把颜色还原为原设定
+    就是不加 20%，仅 gray 加深 30%」）。
+
+    其他颜色（含 hex/red 等具名色）一律原样返回——还原此前「所有颜色
+    加深 20%」行为。gray/grey = (128,128,128) → ×0.7 = (90,90,90) = #5a5a5a。
+    """
+    if not isinstance(c, str):
+        return c
+    if c.strip().lower() in ("gray", "grey"):
+        return "#5a5a5a"
+    return c
+
+
 class FancyArrowPatch:
     def __init__(self, posA, posB, arrowstyle=None, connectionstyle=None,
                  color=None, linestyle=None, linewidth=None, mutation_scale=None,
@@ -92,8 +106,12 @@ class _PatchStyleMixin:
         color = kwargs.get("color")
         if color is not None:
             # mpl：color 同时设置填充与描边（优先于 facecolor/edgecolor）
-            self.facecolor = color
-            self.edgecolor = color
+            # 2026-12-19：仅 gray 加深 30%（用户「颜色还原为原设定，仅
+            # gray 加深 30%」——其他颜色原样；facecolor/edgecolor 显式
+            # 指定不经此函数）
+            dc = _maybe_darken_gray(color)
+            self.facecolor = dc
+            self.edgecolor = dc
         else:
             self.facecolor = kwargs.get("facecolor", kwargs.get("fc"))
             self.edgecolor = kwargs.get("edgecolor", kwargs.get("ec"))

@@ -685,6 +685,7 @@ impl Axes3D {
                     hal,
                     val,
                     0.0,
+                    false,
                 )?;
             }
             Ok(())
@@ -802,6 +803,7 @@ impl Axes3D {
                 HAlign::Center,
                 VAlign::Bottom,
                 0.0,
+                false,
             )?;
         }
 
@@ -850,6 +852,7 @@ impl Axes3D {
                     HAlign::Left,
                     VAlign::Center,
                     0.0,
+                    false,
                 )?;
             }
         }
@@ -886,7 +889,19 @@ where
     let _reset = ResetRotation;
     // rotation 0.0：本包装自带 glyph_cache guard（set_current_rotation +
     // ResetRotation）——draw_math_area 内层 guard 传 0.0 不触发（避免双重设置）
-    crate::utils::mathtext::draw_math_area(area, x, y, s, size, RGBColor(0, 0, 0), None, h, v, 0.0)
+    crate::utils::mathtext::draw_math_area(
+        area,
+        x,
+        y,
+        s,
+        size,
+        RGBColor(0, 0, 0),
+        None,
+        h,
+        v,
+        0.0,
+        false,
+    )
 }
 
 /// 像素域凸四边形扫描线填充（逐行 draw_rect；mpl surface 面片等价物）。

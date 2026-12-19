@@ -196,6 +196,9 @@ pub enum PlotElement {
         fontsize: f64,
         color: RgbColor,
         font_family: Option<String>,
+        /// fontweight 存储（2026-12-19——fontweight='bold' 显式加粗链路；
+        /// None/'normal' = 不加粗，渲染消费 is_bold_weight 判定）
+        font_weight: Option<String>,
         ha: String,
         va: String,
         rotation: f64,
