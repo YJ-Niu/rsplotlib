@@ -27,10 +27,10 @@ def _round_float_for_display(value):
     return value
 
 
-def _patch_rsnumpy_repr():
-    """优化 rsnumpy.ndarray 的显示格式，使其输出更简洁易读。"""
+def _patch_rsarray_repr():
+    """优化 rsarray.ndarray 的显示格式，使其输出更简洁易读。"""
     try:
-        import rsnumpy as np
+        import rsarray as np
         ndarray_cls = np.ndarray
         
         original_repr = ndarray_cls.__repr__
@@ -86,7 +86,7 @@ def _patch_rsnumpy_repr():
         pass
 
 
-_patch_rsnumpy_repr()
+_patch_rsarray_repr()
 
 
 __all__ = list(_api_all) + [

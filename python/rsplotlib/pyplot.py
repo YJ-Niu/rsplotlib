@@ -1941,7 +1941,7 @@ def imread(fname, format=None):
     [0,255] 的整数数组。
     """
     from PIL import Image
-    import rsnumpy as np
+    import rsarray as np
 
     img = Image.open(fname)
     arr = np.array(img)

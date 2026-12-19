@@ -2997,7 +2997,7 @@ def hlines(xmin = None, xmax = None, color = None, linestyle = None, linewidth =
 
 def imread(format = None) -> typing.Any:
     """
-    matplotlib.pyplot.imread 兼容：从图像文件读取像素数据，返回 rsnumpy ndarray。
+    matplotlib.pyplot.imread 兼容：从图像文件读取像素数据，返回 rsarray ndarray。
     
     形状约定：灰度图为 2D `(nrows, ncols)`；彩色图为 3D `(nrows, ncols, nchannels)`，
     nchannels 为 3 (RGB) 或 4 (RGBA)。数值约定：PNG 归一化为 [0,1] 浮点，其余格式

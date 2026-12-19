@@ -6,7 +6,7 @@ Python list/sequence → 行箱（asanyarray 逐元素 = 1 箱——sequence 语
 1D ndarray → [X] 单箱；>2D → ValueError。rsplotlib 旧行箱对 2D ndarray 为
 偏差——修复 = boxplot 入口 type-based 转置（array_interface_flat shape[2]
 判别——py_to_vec_vec_f64 零改动——list 行箱现状零变化守卫）。
-- .venv 无 numpy/rsnumpy（探针实证）——FakeArray 手工 __array_interface__
+- .venv 无 numpy/rsarray（探针实证）——FakeArray 手工 __array_interface__
   （array_interface_flat 183-191：shape/typestr '<f8'/data PyBytes 路径）
   构造 2D/1D 数组输入。
 - ragged list ValueError（mpl sequence 语义支持——另 gap 顺延记录——不钉
