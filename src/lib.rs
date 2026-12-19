@@ -310,6 +310,23 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
             "/usr/share/fonts/stix/STIXTwoMath-Regular.otf",
             "/usr/share/fonts/OTF/STIXTwoMath-Regular.otf",
         ]);
+        // bold 字体（fontweight='bold' 显式加粗链路，2026-12-19——跨平台接线，
+        // 与 macOS 同款）：候选按优先级——系统 DejaVu Sans Bold / Liberation Sans
+        // Bold → mpl 自带 DejaVuSans-Bold 回退。
+        let mut bold_cands: Vec<&str> = vec![
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
+        ];
+        if let Some(p) = mpl_font_fallback(
+            "lib/python3.13/site-packages/matplotlib/mpl-data/fonts/ttf/DejaVuSans-Bold.ttf",
+        ) {
+            bold_cands.push(Box::leak(p.into_boxed_str()));
+        }
+        install_default_bold(&bold_cands);
+        // family 失配根因修复：启动期把 bold 注册到字体栈全部已有 family。
+        crate::utils::font_stack::sync_existing_families();
         // 通用族 monospace / serif：优先 matplotlib 自带 DejaVu，再回退系统 TTF。
         install_generic_families(
             &[
@@ -363,6 +380,21 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
             "C:/Windows/Fonts/cambria.ttc",
             "C:/Windows/Fonts/STIXTwoMath-Regular.otf",
         ]);
+        // bold 字体（fontweight='bold' 显式加粗链路，2026-12-19——跨平台接线，
+        // 与 macOS/Linux 同款）：候选按优先级——系统 Arial Bold / Segoe UI Bold
+        // → mpl 自带 DejaVuSans-Bold 回退。
+        let mut bold_cands: Vec<&str> = vec![
+            "C:/Windows/Fonts/aribld.ttf",
+            "C:/Windows/Fonts/segoeuib.ttf",
+        ];
+        if let Some(p) =
+            mpl_font_fallback("Lib/site-packages/rsplotlib/mpl-data/fonts/ttf/DejaVuSans-Bold.ttf")
+        {
+            bold_cands.push(Box::leak(p.into_boxed_str()));
+        }
+        install_default_bold(&bold_cands);
+        // family 失配根因修复：启动期把 bold 注册到字体栈全部已有 family。
+        crate::utils::font_stack::sync_existing_families();
         // 通用族 monospace / serif：优先 matplotlib 自带 DejaVu，再回退系统 TTF。
         install_generic_families(
             &["C:/Windows/Fonts/consola.ttf", "C:/Windows/Fonts/cour.ttf"],
