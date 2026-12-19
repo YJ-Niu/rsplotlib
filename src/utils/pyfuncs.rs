@@ -704,7 +704,7 @@ pub fn imsave(
     Ok(())
 }
 
-/// matplotlib.pyplot.imread 兼容：从图像文件读取像素数据，返回 rsnumpy ndarray。
+/// matplotlib.pyplot.imread 兼容：从图像文件读取像素数据，返回 rsarray ndarray。
 ///
 /// 形状约定：灰度图为 2D `(nrows, ncols)`；彩色图为 3D `(nrows, ncols, nchannels)`，
 /// nchannels 为 3 (RGB) 或 4 (RGBA)。数值约定：PNG 归一化为 [0,1] 浮点，其余格式
@@ -799,11 +799,11 @@ pub fn imread<'py>(
     }
 
     let np = py
-        .import("rsnumpy")
-        .map_err(|e| PyRuntimeError::new_err(format!("imread: cannot import rsnumpy: {}", e)))?;
+        .import("rsarray")
+        .map_err(|e| PyRuntimeError::new_err(format!("imread: cannot import rsarray: {}", e)))?;
 
     // 构造 ndarray：灰度 -> 2D，彩色 -> 3D。PNG 归一化为 [0,1] 浮点；其余格式
-    // (JPEG 等) 保留 [0,255] 整数，与 matplotlib 一致。通过 rsnumpy 的
+    // (JPEG 等) 保留 [0,255] 整数，与 matplotlib 一致。通过 rsarray 的
     // `_core.from_buffer_typed` 从紧凑字节缓冲区直接构造，避免嵌套 Python 列表
     // 产生的百万级对象开销（大图 imread 的主要瓶颈）。
     let shape = if channels == 1 {
@@ -840,7 +840,7 @@ pub fn imread<'py>(
     }
 }
 
-/// 用 rsnumpy 的 `_core.from_buffer_typed` + `ndarray._wrap`，从一段紧凑（C 序）
+/// 用 rsarray 的 `_core.from_buffer_typed` + `ndarray._wrap`，从一段紧凑（C 序）
 /// 原始字节缓冲区直接构造 ndarray，避免嵌套 Python 列表产生的百万级对象开销。
 ///
 /// - `typestr`: numpy 风格类型串（如 `<f8`、`|u1`），描述 `data` 中每个元素的编码；

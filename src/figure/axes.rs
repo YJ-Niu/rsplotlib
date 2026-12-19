@@ -152,9 +152,9 @@ fn bytes_to_f64_vec(typestr: &str, data: &[u8]) -> Option<Vec<f64>> {
 /// 通过 PEP 3118 缓冲协议零拷贝读取 float64 数组（C 序连续），避免
 /// `__array_interface__` 触发整块缓冲区序列化成 bytes 的开销。
 ///
-/// 仅当对象暴露与 f64 兼容的缓冲区（rsnumpy 的 float64 数组经 PEP 688 `__buffer__`、
+/// 仅当对象暴露与 f64 兼容的缓冲区（rsarray 的 float64 数组经 PEP 688 `__buffer__`、
 /// 真 numpy 的 float64 数组、Python 3.12+ 识别）且为 C 序连续时返回
-/// `Some((shape, flat_c_order))`。int/bool/datetime 数组（rsnumpy 只对 float64 暴露
+/// `Some((shape, flat_c_order))`。int/bool/datetime 数组（rsarray 只对 float64 暴露
 /// 缓冲）、Python list、非连续缓冲、Python ≤ 3.11 下 `get` 均失败，返回 None，由调用方
 /// 回退到 `__array_interface__` bytes 路径（其 `bytes_to_f64_vec` 覆盖 int/bool 等 dtype）。
 fn buffer_flat_f64(obj: &Bound<'_, PyAny>) -> Option<(Vec<usize>, Vec<f64>)> {
