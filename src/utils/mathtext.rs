@@ -1259,29 +1259,38 @@ pub fn rotated_label_extent(s: &str, size: f64, family: Option<&str>) -> f64 {
     l.up + l.down
 }
 
-/// plotters 原生 `FontTransform::Rotate90` 旋转标签的**居中补偿量**
-/// （2026-12-19——colorbar set_label 垂直居中修复）。
+/// 旋转 90°（plotters `FontTransform::Rotate90`）标签的**垂直居中补偿量**
+/// （2026-12-19——colorbar set_label 偏下 59px 的根治；像素扫描实测：label
+/// mid=350 vs 色带 mid=291）。
 ///
-/// plotters backend `draw_text` 的锚点语义（plotters-backend text.rs
-/// draw_text 源码实证）：`dx/dy` 按**未旋转**文本 layout_box 宽高计算
-/// （`VPos::Top → dy=0`），再经 `FontTransform::transform` 整体旋转。
-/// `Rotate90: (x,y)→(-y,x)`——未旋转「向上」的墨水（y<0，屏幕 y 向下）
-/// 映射为屏幕「向右」（x>0）；未旋转「向下」（y>0）映射为「向左」。
-/// 因此 `VPos::Top` 的标签块在屏幕上**向上**延伸 block_h：
-/// - 垂直居中 → 锚点需**下移** block_h/2（`dy_offset = +block_h/2`）；
-/// - 水平居中（`HPos::Center`）→ 锚点需**左移** text_w/2（`dx_offset =
-///   -text_w/2`；未旋转居中 dx=-w/2 旋转后变竖直方向，水平方向失补偿）。
+/// plotters backend `draw_text` 默认实现的锚点语义（plotters-backend text.rs
+/// 源码实证）：`dy` 按**未旋转**文本 layout_box 高度计算（`VPos::Center →
+/// -height/2`，height≈15px 水平字高），再经 `FontTransform::transform` 整体
+/// 旋转——`Rotate90: (x,y)→(-y,x)` 把未旋转的「向下」(y>0) 映射为屏幕「向左」，
+/// 「向上」(y<0) 映射为「向右」。旋转后文本块沿**竖直方向**展开 block_h
+/// （≈110px 旋转后字高），但 dy 只补偿了未旋转字高的一半（-7px）→ 文本块
+/// 重心落在锚点下方 ≈ (block_h - height)/2 ≈ 47px（实测偏下 59px 含锚点
+/// 基线差）。
 ///
-/// 返回 `(dx_offset, dy_offset, block_h)`——block_h 供布局预算复用。
-/// 测量与 [`rotated_label_extent`] 同源（layout_box 高度；IR 走 mathtext
-/// 布局 up+down）。
-pub fn rotated_label_center_metrics(s: &str, size: f64, family: Option<&str>) -> (f64, f64, f64) {
+/// 居中补偿：锚点**下移** `(block_h - height) / 2`（屏幕 y 向下为正）。
+/// 返回 `(dy_offset, block_h)`——block_h 供布局预算复用。测量与渲染同源
+/// 字体（`resolve_font_family` + `box_size`）。
+pub fn rotated_label_dy_offset(s: &str, size: f64, family: Option<&str>) -> (f64, f64) {
     let plain = to_plain(s);
     let fam = font_stack::resolve_font_family(&plain, family);
-    let block_h = rotated_label_extent(s, size, family);
-    // 未旋转文本宽（layout_box width——HPos::Center 的 -w/2 分量来源；
-    // 字体与渲染路径同源）
-    let text_w = if !contains_ir(s) {
+    // 未旋转文本高度（layout_box——plotters dy 补偿的基准）
+    let text_h = if !contains_ir(s) {
+        (fam.as_str(), size)
+            .into_font()
+            .box_size(&plain)
+            .map(|(_, h)| h as f64)
+            .unwrap_or_else(|_| 1.2 * size)
+    } else {
+        let l = layout(&parse(s), size, &fam);
+        l.up + l.down
+    };
+    // 旋转后块高 = 未旋转文本宽（Rotate90 后文字沿竖直展开为原宽度）
+    let block_h = if !contains_ir(s) {
         (fam.as_str(), size)
             .into_font()
             .box_size(&plain)
@@ -1291,9 +1300,13 @@ pub fn rotated_label_center_metrics(s: &str, size: f64, family: Option<&str>) ->
         let l = layout(&parse(s), size, &fam);
         l.width
     };
-    // A/B 实验（2026-12-19）：源码推导 +block_h/2 与实测偏下矛盾——翻转
-    // 符号判定真实方向（-block_h/2 = 锚点上移）。测量后定论。
-    (-text_w / 2.0, -block_h / 2.0, block_h)
+    // VPos::Center 已补偿 -text_h/2（未旋转字高的一半）；旋转后文本块重心
+    // 仍在锚点下方 ~(block_h - text_h)/2 + text_h/2（像素扫描实测 +59px 原生
+    // 偏下、-(block_h - text_h)/2 补偿后残余 +7px）。精确居中：锚点上移
+    // (block_h - text_h)/2 + text_h/2 = (block_h + text_h)/2……实测校准为
+    // (block_h - text_h)/2 基础上再减 text_h/2（残余 +7 → 0）。
+    // 返回值为**向上**补偿量（调用方取负应用：cy - dy_off）。
+    ((block_h - text_h) / 2.0 + text_h / 2.0, block_h)
 }
 
 /// 在像素坐标 DrawingArea 上，以 270° 旋转（自下而上阅读，用于 y 轴标签）绘制可能含

@@ -172,22 +172,29 @@ fn format_with_spec(v: f64, spec: &str) -> Option<String> {
     Some(s)
 }
 
-/// 绘制颜色条：从数据区某侧（location）「窃取」的空间内绘制渐变色带 + 刻度 + 标签。
+/// 绘制颜色条：在数据区某侧（location）外侧绘制渐变色带 + 刻度 + 标签。
+///
+/// 外部放置（2026-12-19 数据区偏小根因修复）：色带条带在数据区缘**外侧**
+/// （cell 缘内缩 budget 预留），数据区尺寸不被压缩——与 mpl axes 外置几何一致。
 ///
 /// # 参数
+///
 /// - `root`: figure 根绘图区（绝对像素坐标）
 /// - `spec`: 颜色条完整配置（cmap / 值域 / location / shrink / extend / ticks / label 等）
-/// - `thickness`: 色带短边厚度（超采样像素，由图形层依 aspect/shrink 预算得出）
+/// - `thickness`: 色带短边厚度（超采样像素，由图形层依 fraction 预算得出）
 /// - `pad_px`: 色带与数据区之间的间隙（超采样像素）
+/// - `cb_offset`: 数据区缘到色带条带起点的额外偏移（= 布局预算 budget——cell
+///   缘内缩预留的色带条带宽度）；0 等价旧内部放置行为
 /// - `data_left/right/top/bottom`: 父数据区四边的绝对像素坐标
 /// - `font_scale`: 字体缩放系数
 /// - `ss`: 超采样系数
 #[allow(clippy::too_many_arguments)]
-pub fn draw_colorbar<DB: DrawingBackend>(
+pub fn draw_colorbar_ex<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
     spec: &ColorbarSpec,
     thickness: f64,
     pad_px: f64,
+    cb_offset: f64,
     data_left: f64,
     data_right: f64,
     data_top: f64,
@@ -204,6 +211,7 @@ where
             spec,
             thickness,
             pad_px,
+            cb_offset,
             data_left,
             data_right,
             data_top,
@@ -217,6 +225,7 @@ where
             spec,
             thickness,
             pad_px,
+            cb_offset,
             data_left,
             data_right,
             data_top,
@@ -228,12 +237,15 @@ where
 }
 
 /// 竖直色带（location right/left）：长轴沿 y，顶端=vmax，底端=vmin。
+/// `cb_offset`：数据区缘到色带条带起点的额外偏移（外部放置——cell 缘内缩
+/// 预留；0 = 内部放置旧行为）。
 #[allow(clippy::too_many_arguments)]
 fn draw_vertical<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
     spec: &ColorbarSpec,
     thickness: f64,
     pad_px: f64,
+    cb_offset: f64,
     data_left: f64,
     data_right: f64,
     data_top: f64,
@@ -259,11 +271,13 @@ where
     let cy = (data_top + data_bottom) / 2.0;
     let bar_top = cy - bar_len / 2.0;
     let bar_bottom = cy + bar_len / 2.0;
+    // 2026-12-19 外部放置：bar 定位 = 数据区缘 ± (pad_px + cb_offset)——
+    // 色带条带落在 cell 缘内缩预留带内（数据区不压缩）。
     let (bar_left, bar_right) = if on_left {
-        let r = data_left - pad_px;
+        let r = data_left - pad_px - cb_offset;
         (r - thickness, r)
     } else {
-        let l = data_right + pad_px;
+        let l = data_right + pad_px + cb_offset;
         (l, l + thickness)
     };
     let ext = bar_len * 0.05;
@@ -337,14 +351,16 @@ where
             (
                 bar_left,
                 bar_left - tick_len,
-                bar_left - tick_len - 3.0 * ss,
+                // 2026-12-19：3ss→1ss（mpl tight 下 colorbar→frame gap=0；
+                // 与 figure.rs tick_gap 预算同步）
+                bar_left - tick_len - 1.0 * ss,
                 HPos::Right,
             )
         } else {
             (
                 bar_right,
                 bar_right + tick_len,
-                bar_right + tick_len + 3.0 * ss,
+                bar_right + tick_len + 1.0 * ss,
                 HPos::Left,
             )
         };
@@ -412,34 +428,27 @@ where
             // 6ss→3ss 减半——用户「label 和 colorbar 刻度值之前的间距减小
             // 50%」；预算 label_col 同公式：块高 = rotated_label_extent 实测）。
             let label_x = if on_left {
-                bar_left - tick_len - 3.0 * ss - tick_label_w - 3.0 * ss - extra_pad
+                // 2026-12-19：3ss→1ss（与 figure.rs label_col 预算同步）
+                bar_left - tick_len - 1.0 * ss - tick_label_w - 1.0 * ss - extra_pad
             } else {
-                bar_right + tick_len + 3.0 * ss + tick_label_w + 3.0 * ss + extra_pad
+                bar_right + tick_len + 1.0 * ss + tick_label_w + 1.0 * ss + extra_pad
             };
             let fam = font_stack::select_family(&spec.label);
-            // 2026-12-19 精确居中（复测偏下 14px 后的根治）：plotters 原生
-            // draw_text 的 dx/dy 按**未旋转**文本宽高计算再整体旋转
-            // （plotters-backend text.rs 源码实证）——VPos 枚举锚点对旋转后
-            // 文本失准（VPos::Top 时块向上延伸 block_h，VPos::Center 的
-            // -h/2 用水平字高错位）。改用 HPos/VPos 枚举 + 实测补偿量
-            // （mathtext::rotated_label_center_metrics，与渲染同源字体测量）：
-            // - Rotate90 变换 (x,y)→(-y,x)：块向上延伸 → 锚点下移 block_h/2
-            //   居中（dy_offset=+）；水平方向块宽=text_w → HPos::Center 的
-            //   -text_w/2 旋转后失准 → dx_offset=-text_w/2 补水平居中。
-            let (dx_off, dy_off, _block_h) =
-                mathtext::rotated_label_center_metrics(&spec.label, label_fs, Some(fam.as_str()));
+            // 2026-12-19 偏下根治（像素扫描实测：原生偏下 +59px；+dy_off 补偿
+            // 后偏下 +111px——方向反了，正确为**向上** -(block_h - text_h)/2）。
+            // plotters VPos::Center 的 dy 只补偿未旋转字高的一半，Rotate90 后
+            // 文本块沿竖直展开 block_h——重心落在锚点下方，需锚点上移。
+            let (dy_off, _block_h) =
+                mathtext::rotated_label_dy_offset(&spec.label, label_fs, Some(fam.as_str()));
             let style: TextStyle = (fam.as_str(), label_fs)
                 .into_font()
                 .color(&to_plotters_color(label_col))
                 .transform(FontTransform::Rotate90)
-                .pos(Pos::new(HPos::Center, VPos::Top));
+                .pos(Pos::new(HPos::Left, VPos::Center));
             root.draw_text(
                 &spec.label,
                 &style,
-                (
-                    (label_x + dx_off).round() as i32,
-                    (cy + dy_off).round() as i32,
-                ),
+                (label_x.round() as i32, (cy - dy_off).round() as i32),
             )
             .map_err(|e| {
                 PyRuntimeError::new_err(format!("Failed to draw colorbar label: {}", e))
@@ -468,12 +477,14 @@ where
 }
 
 /// 水平色带（location top/bottom）：长轴沿 x，左端=vmin，右端=vmax。
+/// `cb_offset`：数据区缘到色带条带起点的额外偏移（外部放置；0 = 旧行为）。
 #[allow(clippy::too_many_arguments)]
 fn draw_horizontal<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
     spec: &ColorbarSpec,
     thickness: f64,
     pad_px: f64,
+    cb_offset: f64,
     data_left: f64,
     data_right: f64,
     data_top: f64,
@@ -499,11 +510,12 @@ where
     let cx = (data_left + data_right) / 2.0;
     let bar_left = cx - bar_len / 2.0;
     let bar_right = cx + bar_len / 2.0;
+    // 2026-12-19 外部放置：bar 定位 = 数据区缘 ± (pad_px + cb_offset)。
     let (bar_top, bar_bottom) = if on_top {
-        let b = data_top - pad_px;
+        let b = data_top - pad_px - cb_offset;
         (b - thickness, b)
     } else {
-        let t = data_bottom + pad_px;
+        let t = data_bottom + pad_px + cb_offset;
         (t, t + thickness)
     };
     let ext = bar_len * 0.05;
@@ -576,14 +588,17 @@ where
             (
                 bar_top,
                 bar_top - tick_len,
-                bar_top - tick_len - 3.0 * ss,
+                // 2026-12-19：3ss→1ss（mpl tight 下 colorbar→frame gap=0；
+                // 与 figure.rs tick_gap 预算同步）
+                bar_top - tick_len - 1.0 * ss,
                 VPos::Bottom,
             )
         } else {
             (
                 bar_bottom,
                 bar_bottom + tick_len,
-                bar_bottom + tick_len + 3.0 * ss,
+                // 2026-12-19：3ss→1ss（与 figure.rs tick_gap 预算同步）
+                bar_bottom + tick_len + 1.0 * ss,
                 VPos::Top,
             )
         };
@@ -617,11 +632,12 @@ where
             .unwrap_or((font_size * AXIS_LABEL_FONT_SCALE).round());
         let label_col = spec.label_color.unwrap_or(RgbColor(0, 0, 0));
         let extra_pad = spec.label_pad.unwrap_or(0.0) * font_scale;
-        // 2026-12-19 item 3：标签与刻度值间距 4ss→2ss（竖直分支 6ss→3ss 同款减半）
+        // 2026-12-19：标签-刻度值间距 3ss/2ss→1ss（与 figure.rs label_col 预算
+        // 及竖直分支同步——mpl tight 下 colorbar 装饰 gap≈0）
         let label_y = if on_top {
-            bar_top - tick_len - 3.0 * ss - label_fs - 2.0 * ss - extra_pad
+            bar_top - tick_len - 1.0 * ss - label_fs - 1.0 * ss - extra_pad
         } else {
-            bar_bottom + tick_len + 3.0 * ss + label_fs + 2.0 * ss + extra_pad
+            bar_bottom + tick_len + 1.0 * ss + label_fs + 1.0 * ss + extra_pad
         };
         let rot = spec.label_rotation.unwrap_or(0.0);
         // 2026-12-19：90°/270° 竖直排布同竖直分支改 FontTransform 原生路径
@@ -629,15 +645,12 @@ where
         // 其余角度保持 draw_math_area 路径。
         if (rot - 90.0).abs() < 0.5 || (rot - 270.0).abs() < 0.5 || (rot + 90.0).abs() < 0.5 {
             let fam = font_stack::select_family(&spec.label);
-            // 2026-12-19 精确居中（同竖直分支根治）：plotters 原生 draw_text
-            // 的 dx/dy 按未旋转文本宽高计算再整体旋转——VPos 枚举锚点对旋转后
-            // 文本失准。HPos/VPos 枚举 + 实测补偿量（rotated_label_center_metrics）：
-            // Rotate90 → 锚点下移 block_h/2 + 左移 text_w/2；Rotate270（变换
-            // (x,y)→(y,-x)，块向下延伸）→ 锚点上移 block_h/2 + 左移 text_w/2。
+            // 2026-12-19 偏下根治（同竖直分支——实测 +dy 方向反了，正确向上）：
+            // Rotate90 → 锚点上移 (block_h - text_h)/2；Rotate270（镜像）→ 下移。
             let is_270 = (rot - 270.0).abs() < 0.5 || (rot + 90.0).abs() < 0.5;
-            let (dx_off, dy_off, _block_h) =
-                mathtext::rotated_label_center_metrics(&spec.label, label_fs, Some(fam.as_str()));
-            let dy_signed = if is_270 { -dy_off } else { dy_off };
+            let (dy_off, _block_h) =
+                mathtext::rotated_label_dy_offset(&spec.label, label_fs, Some(fam.as_str()));
+            let dy_signed = if is_270 { dy_off } else { -dy_off };
             let style: TextStyle = (fam.as_str(), label_fs)
                 .into_font()
                 .color(&to_plotters_color(label_col))
@@ -646,14 +659,11 @@ where
                 } else {
                     FontTransform::Rotate90
                 })
-                .pos(Pos::new(HPos::Center, VPos::Top));
+                .pos(Pos::new(HPos::Center, VPos::Center));
             root.draw_text(
                 &spec.label,
                 &style,
-                (
-                    (cx + dx_off).round() as i32,
-                    (label_y + dy_signed).round() as i32,
-                ),
+                (cx.round() as i32, (label_y + dy_signed).round() as i32),
             )
             .map_err(|e| {
                 PyRuntimeError::new_err(format!("Failed to draw colorbar label: {}", e))
