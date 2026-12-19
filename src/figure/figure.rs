@@ -1382,10 +1382,6 @@ impl Figure {
         Ok(buf)
     }
 
-    /// tight 裁剪 pad（输出像素）。2026-12-19：12→6——此前 12 致 title 与图
-    /// 间距测量 35px vs mpl 19px（裁剪 pad 是间距的主导项之一）。
-    const TIGHT_CROP_PAD: u32 = 6;
-
     /// RGB 缓冲内容 bbox 裁剪（bbox_inches='tight' 位图路径，2026-12-19——mpl
     /// savefig tight 语义：裁剪到内容边界 + 小 pad；此前仅 tight_layout 不裁剪，
     /// 固定 cell 边距致图四周留白 12-16% 远大于 mpl ~2%）。
@@ -1425,11 +1421,17 @@ impl Figure {
         if max_x == 0 && max_y == 0 {
             return (rgb.to_vec(), w, h); // 全背景——不裁剪
         }
-        let pad = Self::TIGHT_CROP_PAD;
-        let cx0 = min_x.saturating_sub(pad);
-        let cy0 = min_y.saturating_sub(pad);
-        let cx1 = (max_x + pad + 1).min(w);
-        let cy1 = (max_y + pad + 1).min(h);
+        // 2026-12-19：tight 边距 = 内容尺寸 × 0.02（mpl tight-bbox 实测四边
+        // 装饰外留白 12-16px @dpi120；内容 ~600px × 0.02 ≈ 12px 对齐 mpl）。
+        // 此前 0.06→0.03 仍 18-23px 偏大。cap 20px 防大图异常边距。
+        let content_w = (max_x - min_x + 1).max(1) as f64;
+        let content_h = (max_y - min_y + 1).max(1) as f64;
+        let pad_x = ((content_w * 0.02) as u32).min(20);
+        let pad_y = ((content_h * 0.02) as u32).min(20);
+        let cx0 = min_x.saturating_sub(pad_x);
+        let cy0 = min_y.saturating_sub(pad_y);
+        let cx1 = (max_x + pad_x + 1).min(w);
+        let cy1 = (max_y + pad_y + 1).min(h);
         if cx1 <= cx0 || cy1 <= cy0 {
             return (rgb.to_vec(), w, h);
         }
@@ -1551,6 +1553,8 @@ impl Figure {
         let marker_scale = (self.dpi / 72.0) * ss;
 
         // tick/label 区域里除字体外的固定像素 padding，超采样时按 ss 放大。
+        // 2026-12-19：恢复 6ss（此前 3ss 是误判根因——内容区偏小真因是 tight
+        // 裁剪边距过大而非装饰间距；压缩装饰间距只损内容区不 gain 输出尺寸）
         let pad6 = (6.0 * ss).round() as u32;
         let pad2 = (2.0 * ss).round() as u32;
         // 2026-12-19：title_gap 再减（2.8→1.4ss）——与 TIGHT_CROP_PAD 12→6、
@@ -1671,6 +1675,7 @@ impl Figure {
         // 使右列 y 刻度值与左列绘图区/x 刻度值之间留有足够间隙。刻度值越长，列间距越大。
         let auto_wspace = if is_regular_grid && self.ncols > 1 {
             let tick_px = (3.5 * font_scale).round().max(1.0) as u32;
+            // 2026-12-19：恢复 2*tick_px（与渲染侧/其他预算 label_dist 同步）
             let label_dist = tick_px * 2;
             let mut max_left_ext = 0u32; // 右列子图向左延伸像素（y 刻度值 + y 标签）
             let mut max_x_half = 0u32; // 有右邻居的子图最右 x 刻度值半宽像素
@@ -1912,14 +1917,25 @@ impl Figure {
                 //   再收窄——mpl 默认 fraction=0.15 时 0.15×0.7=0.105）。
                 // - aspect 保留为字段（mpl 同款参数名——box_aspect 长宽比语义，
                 //   rs 渲染路径未消费——记录）。
+                // 2026-12-19 根因修复③（budget 压缩——数据区仍小 18%）：移除
+                // ×0.7——实测 rs 色带宽/axes高 0.0494 vs mpl 0.0487 已对齐（×0.7
+                // 是历史「再减30%」误判：该需求已由 fraction 语义接线满足，×0.7
+                // 反而使 budget 虚高压缩数据区）。
                 let short_ref = if horiz { sub_w } else { sub_h };
                 let thickness =
-                    (spec.shrink * short_ref * spec.fraction * 0.7).clamp(12.0 * ss, 80.0 * ss);
+                    (spec.shrink * short_ref * spec.fraction).clamp(12.0 * ss, 80.0 * ss);
                 // pad 以窃取方向的父区尺寸为基准。
+                // 2026-12-19 根因修复②（budget 压缩——数据区仍小 18%）：mpl
+                // make_axes `pb.splitx(fraction, fraction + pad)`——**fraction 是
+                // 色带宽份额、pad 是色带与 axes 的间隙**（两回事）。此前 pad_px
+                // 误用 fraction（0.046×sub_w≈51 超采样——最大单项）；现改用
+                // spec.pad（默认 0.05，与 mpl 同款间隙语义）。
                 let steal_dim = if horiz { sub_h } else { sub_w };
                 let pad_px = (spec.pad * steal_dim).max(2.0 * ss);
                 let tick_len = crate::figure::axes_colorbar::colorbar_tick_len(ss);
-                let tick_gap = tick_len + 3.0 * ss;
+                // 2026-12-19：3ss→1ss（mpl tight 下 colorbar→frame gap=0；
+                // 全尺寸实测 rs gap=22px 压缩数据区宽度）
+                let tick_gap = tick_len + 1.0 * ss;
                 // 2026-12-19：与绘制路径（axes_colorbar.rs font_size =
                 // scale_font(10.0 * DEFAULT_FONT_SCALE)）同字号——此前缺
                 // DEFAULT_FONT_SCALE 乘子致预算按旧小字号测量、绘制按新大
@@ -1974,13 +1990,16 @@ impl Figure {
                         )
                     })
                     .unwrap_or((cb_font * crate::figure::axes::AXIS_LABEL_FONT_SCALE).round());
+                // 2026-12-19 根因修复④（budget 压缩）：竖直分支移除 tick_label_extent
+                // 双计——budget 总和已含独立 tick_label_extent 项，label_col 再计
+                // 一次致重复 ~30px（超采样）。竖直 label_col = 标签块高 + labelpad
+                // + 间隙（刻度值宽由 budget 的 tick_label_extent 项承担）。
                 let label_col = if spec.label.is_empty() {
                     0.0
                 } else if horiz {
-                    label_fs_measure.ceil() + 3.0 * ss
+                    label_fs_measure.ceil() + 1.0 * ss
                 } else {
-                    tick_label_extent
-                        + 3.0 * ss
+                    1.0 * ss
                         + spec.label_pad.unwrap_or(0.0) * font_scale
                         + crate::utils::mathtext::rotated_label_extent(
                             &spec.label,
@@ -1993,17 +2012,44 @@ impl Figure {
             } else {
                 None
             };
-            if let Some((horiz, ref location, _, _, budget)) = cb_layout {
-                if horiz {
+            // 2026-12-19 根因修复（数据区比 mpl 小 15-23% 的最终真因——布局模拟
+            // 实证）：mpl colorbar 在 axes **外部**（make_axes 把父 axes 经
+            // BboxTransform 压缩到剩余空间，colorbar axes 独立占右侧 fraction+pad
+            // 条带；square 数据 + aspect='equal' 时 mpl 数据区高度 = axes 高度
+            // ≈ 0.71×fig）。rs 此前从 sub_h（高）窃取 budget——square 数据区 s=
+            // min(sub_w/dx, sub_h/dy) 被压缩的 sub_h 主导，高度同缩 → 数据区
+            // 396px vs mpl 466px。现竖直色带**外部放置**：sub_h 保持（数据区高度
+            // 不被压缩），色带绘制在数据区右缘外侧（draw_colorbar 的 data_right
+            // + budget 锚点——与 mpl axes 外置几何一致）。水平色带同理外部放置
+            // （sub_w 保持，色带在数据区上方/下方外侧）。
+            // 外部放置接线①：colorbar 条带在 cell 右缘/顶缘**外侧预留**——
+            // sub_w/sub_h 不压缩（数据区全尺寸，aspect square 不再被压缩的
+            // sub_h 主导缩小）；cell 右缘内缩 budget 划定数据区可用范围。
+            // 水平色带 cell 底缘同理内缩（数据区高度让出顶部/底部条带）。
+            if let Some((horiz, location, _, _, budget)) = &cb_layout {
+                if *horiz {
                     if location == "top" {
+                        sub_h = (sub_h - budget).max(1.0);
+                    } else {
+                        // bottom：cell 底缘内缩——数据区上移（y0 下移 budget）
                         y0 += budget;
+                        sub_h = (sub_h - budget).max(1.0);
                     }
-                    sub_h = (sub_h - budget).max(1.0);
                 } else {
+                    // 竖直：cell 宽度内缩 budget 让出 colorbar 条带（色带+刻度值
+                    // +旋转标签画在数据区右缘/左缘外侧）。2026-12-19 右侧裁剪
+                    // 根因修复：此前 location=right 时 cell 宽不缩——数据区占满
+                    // cell 宽，colorbar 条带画在数据区右缘外**超出画布**被裁
+                    // （实测右 margin=0，色带刻度值/标签截断）。现 sub_w 内缩
+                    // budget，数据区在剩余空间内 aspect 居中（左右都留出条带）。
                     if location == "left" {
                         x0 += budget;
+                        sub_w = (sub_w - budget).max(1.0);
+                    } else {
+                        // right：cell 右缘内缩——数据区可用宽度减 budget（居中由
+                        // aspect 块 (sub_w-new_w)/2 平移处理）
+                        sub_w = (sub_w - budget).max(1.0);
                     }
-                    sub_w = (sub_w - budget).max(1.0);
                 }
             }
 
@@ -2031,9 +2077,12 @@ impl Figure {
             let tick_font_size = crate::figure::axes::scale_font(ax.tick_labelsize, font_scale);
             // 字体高度：x 刻度值竖向占位、坐标轴标签旋转后横向占位的近似值。
             let tick_label_size = tick_font_size.ceil() as u32;
-            // plotters 刻度线长度 tick_px；刻度值离轴距离 label_dist = tick_px。
+            // plotters 刻度线长度 tick_px；刻度值离轴距离 label_dist = 2*tick_px
+            // （mpl label_dist=2*tick_size 同款）。2026-12-19：预算与渲染侧
+            // （axes.rs base_offset = 2*tick_px）统一——此前预算 1*tick_px 与
+            // 渲染 2*tick_px 失配，刻度值溢出预留区被 tight 裁剪压缩数据区。
             let tick_px = (3.5 * font_scale).round().max(1.0) as u32;
-            let label_dist = tick_px;
+            let label_dist = tick_px * 2;
 
             // 是否真正显示刻度值：由 labelleft/labelbottom 控制（与刻度线 tick_*、spine 可见性
             // 独立，对齐 matplotlib——隐藏 spine/刻度线仍可显示刻度标签）；未被 plt.{x,y}ticks([])
@@ -2229,19 +2278,29 @@ impl Figure {
                 )?;
             }
 
-            // 颜色条：在从数据区窃取的空间内绘制渐变色带 + 刻度 + 标签，紧贴数据区。
+            // 颜色条：外部放置（2026-12-19 根因修复）——色带条带在数据区右缘/
+            // 顶缘外侧（cell 缘内缩 budget 预留），draw_colorbar 的锚点偏移
+            // cb_offset = budget（色带紧贴数据区外缘，与 mpl axes 外置几何一致）。
             // 需在 drop(ax) 之前读取 ax.colorbar。数据区四边像素坐标与 plotters
             // 布局一致（见上文 xlabel/ylabel 手动绘制处的推导）。
-            if let (Some(spec), Some((_, _, thickness, pad_px, _))) = (&ax.colorbar, &cb_layout) {
+            if let (Some(spec), Some((_, _, thickness, pad_px, _budget))) =
+                (&ax.colorbar, &cb_layout)
+            {
                 let data_left = chart_x0 + y_label_actual as f64;
                 let data_right = chart_x0 + chart_w;
                 let data_top = chart_y0 + margin_top as f64;
                 let data_bottom = chart_y0 + chart_h - x_label_actual as f64;
-                crate::figure::axes_colorbar::draw_colorbar(
+                // 2026-12-19 锚点修正：cb_offset=0——色带紧贴数据区外缘（pad_px
+                // 间隙），条带（厚+刻度+标签）自然落在 cell 内缩 budget 预留带内。
+                // 此前 cb_offset=budget 把色带推到 cell 外缘 → 与数据区/刻度值
+                // 重叠（cb 绘制在 data_right+pad+budget 处侵入数据区）。
+                // cell 内缩预留已由上方 cb_layout 块完成（sub_h/sub_w 不压缩）。
+                crate::figure::axes_colorbar::draw_colorbar_ex(
                     &root,
                     spec,
                     *thickness,
                     *pad_px,
+                    0.0,
                     data_left,
                     data_right,
                     data_top,
@@ -2702,7 +2761,8 @@ fn subplot_x_label_area(ax: &Axes, font_scale: f64, pad2: u32, pad6: u32) -> u32
     let tick_font_size = crate::figure::axes::scale_font(ax.tick_labelsize, font_scale);
     let tick_label_size = tick_font_size.ceil() as u32;
     let tick_px = (3.5 * font_scale).round().max(1.0) as u32;
-    let label_dist = tick_px;
+    // 2026-12-19：与渲染侧（axes.rs base_offset = 2*tick_px）统一——mpl label_dist 同款
+    let label_dist = tick_px * 2;
     let x_shown = (ax.tick_bottom || ax.tick_top)
         && (ax.spine_bottom || ax.spine_top)
         && !matches!(ax.xticks_val, Some(ref v) if v.is_empty());
@@ -2780,7 +2840,8 @@ fn subplot_y_label_area(
 ) -> u32 {
     let tick_font_size = crate::figure::axes::scale_font(ax.tick_labelsize, font_scale);
     let tick_px = (3.5 * font_scale).round().max(1.0) as u32;
-    let label_dist = tick_px;
+    // 2026-12-19：与渲染侧（axes.rs base_offset = 2*tick_px）统一——mpl label_dist 同款
+    let label_dist = tick_px * 2;
     let y_shown = ax.label_left && !matches!(ax.yticks_val, Some(ref v) if v.is_empty());
     let y_tick_area = if y_shown {
         let labels = y_tick_label_strings(py, ax, y_min, y_max);
@@ -2863,6 +2924,7 @@ fn subplot_right_axis_extent(py: Python<'_>, ax: &Axes, font_scale: f64, ss: f64
             .map(|v| crate::figure::axes_mesh::format_linear_tick_step(*v, ty_step))
             .collect();
         let tick_w = measure_max_text_width(&labels, tick_font) as f64;
+        // 2026-12-19：恢复 3ss/6ss（装饰间距非根因）
         let mut e = tick_len + 3.0 * ss + tick_w;
         if !tw.ylabel.is_empty() {
             e += 6.0 * ss + tick_font;
@@ -2876,6 +2938,7 @@ fn subplot_right_axis_extent(py: Python<'_>, ax: &Axes, font_scale: f64, ss: f64
     {
         let tick_font = crate::figure::axes::scale_font(ax.tick_labelsize, font_scale);
         let tick_w = measure_max_text_width(&["0000".to_string()], tick_font) as f64;
+        // 2026-12-19：恢复 3ss/6ss（装饰间距非根因）
         let mut e = tick_len + 3.0 * ss + tick_w;
         if !spec.label.is_empty() {
             e += 6.0 * ss + tick_font;

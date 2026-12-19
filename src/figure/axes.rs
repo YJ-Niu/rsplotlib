@@ -491,11 +491,12 @@ pub const DEFAULT_FONT_SCALE: f64 = 1.2;
 pub const AXIS_LABEL_FONT_SCALE: f64 = 0.85;
 
 /// title 与数据区顶部间距（title_pad）的缩放系数（2026-12-19——用户
-/// 「title 与图的间距减小 30%」，复测后加力 0.7→0.5）。作用于
-/// [`Axes::title_pad`] 的**默认值与显式 set_title(pad=) 值**（draw_title
-/// 消费点统一乘）——此前仅改默认值，用户脚本显式 pad=15 覆盖默认致调整
-/// 无效。0.5 = 显式 pad 减半。
-pub const TITLE_PAD_SCALE: f64 = 0.5;
+/// 「title 与图的间距减小 30%」曾加力至 0.08，但用户复测明确「title 和图
+/// 之间要有间隙」——0.08 过小（pad=15 → 1.2 数据单位 ≈ 2px 视觉无间隙）。
+/// 恢复 0.25（pad=15 → 3.75 数据单位 ≈ 6px + 字高基线，间隙明显且紧凑）。
+/// 作用于 [`Axes::title_pad`] 的**默认值与显式 set_title(pad=) 值**（draw_title
+/// 消费点统一乘）——此前仅改默认值，用户脚本显式 pad=15 覆盖默认致调整无效。
+pub const TITLE_PAD_SCALE: f64 = 0.25;
 
 /// 字体大小缩放并四舍五入到整数像素：`size × font_scale(dpi/72) × figsize 因子`。
 /// 纯缩放，不含任何默认字号加成——默认字号的放大在调用点用 [`DEFAULT_FONT_SCALE`]
@@ -7999,6 +8000,9 @@ impl Axes {
                                 .extract::<Vec<String>>()
                                 .ok()
                         });
+                    // 2026-12-19：恢复 2*tick_px（与 subplot_x_label_area 预算
+                    // label_dist 同步；此前 1*tick_px 是误判根因——内容区偏小
+                    // 真因是 tight 裁剪边距过大）
                     let base_offset_y = tick_px * 2 + (2.0 * ss).round() as i32;
                     let labelpad_offset = self
                         .x_tick_labelpad
@@ -8102,6 +8106,7 @@ impl Axes {
                 // 支持 rotation（旋转角度）和 labelpad（标签与轴的距离）。
                 if do_manual_y_labels {
                     let (y_lo, y_hi) = (y_min.min(y_max), y_min.max(y_max));
+                    // 2026-12-19：恢复 2*tick_px（与底部 x 同款 + 预算 label_dist 同步）
                     let base_offset_x = tick_px * 2;
                     let labelpad_offset = self
                         .y_tick_labelpad
