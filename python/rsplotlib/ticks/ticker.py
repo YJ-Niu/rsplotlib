@@ -69,14 +69,45 @@ class MaxNLocator(Locator):
         return f'MaxNLocator(nbins={self.nbins}, integer={self.integer})'
 
 
-class AutoLocator(MaxNLocator):
-    """自动定位器
+class AutoLocator(Locator):
+    """自动定位器（mpl AutoLocator 语义，2026-12-19 对齐）
 
-    底层实现: Rust MaxNLocator(nbins=10)
+    mpl 3.x AutoLocator（独立于 MaxNLocator——此前误继承 MaxNLocator(nbins=10)
+    + step_by(2) 稀释，语义不同）：
+    - nbins=9（目标区间数）
+    - steps=[1, 2, 2.5, 5, 10] × 10^k（此前 Rust nice_step 缺 2.5 档——
+      [-1.1,1.1] 取 0.5 而 mpl 取 0.25 的根因之一）
+    - 刻度锚定 0（k×step 序列）且**允许越界**（mpl 行为——渲染/布局消费点
+      已有界内过滤）；此前 floor 锚 + step_by(2) 稀释均不符
     """
 
     def __init__(self):
-        super().__init__(nbins=10)
+        self.nbins = 9
+
+    def tick_values(self, vmin, vmax):
+        if not (vmin < vmax):
+            return [vmin]
+        rng = vmax - vmin
+        rough = rng / self.nbins
+        import math
+        mag = 10.0 ** math.floor(math.log10(rough))
+        norm = rough / mag
+        # mpl AutoLocator steps 边界（2.25/3.75/7.5 分档——与 Rust
+        # axes_mesh::nice_ticks_with_intervals 一致）
+        if norm < 1.5:
+            step = mag
+        elif norm < 2.25:
+            step = 2.0 * mag
+        elif norm < 3.75:
+            step = 2.5 * mag
+        elif norm < 7.5:
+            step = 5.0 * mag
+        else:
+            step = 10.0 * mag
+        # 锚定 0 + 越界保留（mpl：k 从 floor(vmin/step) 到 ceil(vmax/step)）
+        k0 = math.floor(vmin / step)
+        k1 = math.ceil(vmax / step)
+        return [k * step for k in range(k0, k1 + 1)]
 
 
 class AutoMinorLocator(Locator):
@@ -417,5 +448,5 @@ class SymmetricalLogLocator(Locator):
 # ==================== 便捷函数 ====================
 
 def auto_locator():
-    """创建自动定位器"""
-    return MaxNLocator(nbins=10, integer=False)
+    """创建自动定位器（mpl AutoLocator 语义——nbins=9 + 2.5 步长档）"""
+    return AutoLocator()

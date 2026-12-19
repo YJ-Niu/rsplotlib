@@ -19,15 +19,10 @@ use pyo3::prelude::*;
 use crate::figure::axes::SecondaryAxisSpec;
 use crate::utils::font_stack;
 
-/// 将刻度数值格式化为简洁字符串（整数不带小数，否则保留至多两位小数）。
-fn fmt_tick(v: f64) -> String {
-    if (v - v.round()).abs() < 1e-6 {
-        format!("{}", v.round() as i64)
-    } else {
-        let s = format!("{:.2}", v);
-        let s = s.trim_end_matches('0').trim_end_matches('.');
-        s.to_string()
-    }
+/// 将刻度数值格式化为简洁字符串（步长自适应小数位——mpl 对齐，委托
+/// axes_mesh::format_linear_tick_step；`step` 由调用方从刻度序列推导）。
+fn fmt_tick(v: f64, step: Option<f64>) -> String {
+    crate::figure::axes_mesh::format_linear_tick_step(v, step)
 }
 
 /// 在 GIL 下调用 Python 变换函数（forward / inverse）计算标量映射，失败返回 None。
@@ -215,6 +210,7 @@ fn secondary_marks(
     }
     let (lo, hi) = (sec_lo.min(sec_hi), sec_lo.max(sec_hi));
     let ticks = crate::figure::axes_mesh::nice_ticks(lo, hi);
+    let step = crate::figure::axes_mesh::tick_step(&ticks);
     let mut marks = Vec::with_capacity(ticks.len());
     for &v in &ticks {
         let data_pos = match &spec.inverse {
@@ -232,7 +228,7 @@ fn secondary_marks(
             }
         };
         let frac = (data_pos - v_min) / span;
-        marks.push((frac, fmt_tick(v)));
+        marks.push((frac, fmt_tick(v, step)));
     }
     Some(marks)
 }
@@ -243,9 +239,11 @@ fn linear_marks(v_min: f64, v_max: f64) -> Vec<(f64, String)> {
     if span.abs() < 1e-12 {
         return Vec::new();
     }
-    crate::figure::axes_mesh::nice_ticks(v_min.min(v_max), v_min.max(v_max))
+    let ticks = crate::figure::axes_mesh::nice_ticks(v_min.min(v_max), v_min.max(v_max));
+    let step = crate::figure::axes_mesh::tick_step(&ticks);
+    ticks
         .into_iter()
-        .map(|v| ((v - v_min) / span, fmt_tick(v)))
+        .map(|v| ((v - v_min) / span, fmt_tick(v, step)))
         .collect()
 }
 

@@ -50,6 +50,12 @@ pub fn register_ab_glyph(name: &str, style: FontStyle, bytes: &'static [u8]) {
     let Ok(font) = FontRef::try_from_slice(bytes) else {
         return;
     };
+    register_ab_glyph_raw(name, style, font);
+}
+
+/// 已解析 FontRef 直接记入镜像表（2026-12-19——bold family 同步注册：
+/// font_stack 持有 bold 字节副本，避免 &'static 生命周期约束）。
+pub fn register_ab_glyph_raw(name: &str, style: FontStyle, font: FontRef<'static>) {
     let mut m = mirror().write().unwrap();
     let id = m.next_id;
     m.next_id += 1;
@@ -68,9 +74,14 @@ fn lookup(family: &str, style_key: &str) -> Option<(u32, FontRef<'static>)> {
         .cloned()
 }
 
-/// 单个字形的缓存：覆盖率像素（局部坐标, cov）+ px_bounds().min.y。
+/// 单个字形的缓存：覆盖率像素（局部坐标, cov）+ px_bounds 的 min.x/min.y。
+///
+/// min.x = 字形左轴承（lsb，墨水左缘相对笔位的偏移）：光栅位图以 (0,0) 为墨水
+/// 左上角，放置时必须加回 min.x，否则墨水整体左移 lsb——plotters 原实现水平方向
+/// 漏加 min.x（仅 y_shift 用了 min.y），是字距不均的根因。
 struct CachedGlyph {
     px: Vec<(i32, i32, f32)>,
+    rect_min_x: f32,
     rect_min_y: f32,
 }
 
@@ -179,8 +190,9 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
             return self.inner.draw_text(text, style, pos);
         }
         // 镜像表缺该 family/style → 回退默认实现。
-        let Some((font_id, font_ref)) = lookup(style.family().as_str(), style.style().as_str())
-        else {
+        let style_enum = style.style();
+        let style_key = style_enum.as_str();
+        let Some((font_id, font_ref)) = lookup(style.family().as_str(), style_key) else {
             return self.inner.draw_text(text, style, pos);
         };
         // layout_box 出错 → 回退默认实现（与默认对错误的处理一致地退让）。
@@ -224,6 +236,7 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     q.draw(|x, y, cov| px.push((x as i32, y as i32, cov)));
                     CachedGlyph {
                         px,
+                        rect_min_x: rect.min.x,
                         rect_min_y: rect.min.y,
                     }
                 })
@@ -231,7 +244,12 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
 
             if let Some(cg) = cached.as_ref() {
                 let y_shift = ((size as f32) / 2.0 + cg.rect_min_y) as i32;
-                let x_shift_i = x_shift as i32;
+                // 水平放置 = 笔位 + lsb（px_bounds.min.x）：光栅位图 (0,0) 为墨水
+                // 左上角，墨水左缘在笔位 + min.x 处。笔位与 lsb 合并一次取整（与
+                // mpl/FreeType 舍入笔位同级）；漏加 min.x 会使相邻字距退化为
+                // lsb_k+rsb_k 而非 rsb_k+lsb_{k+1}——'1'/'H' 等宽 lsb 字形间距
+                // 虚高、窄 lsb 相邻对收紧，字距节奏不均（plotters 原实现同漏）。
+                let x_pen_i = (x_shift + cg.rect_min_x).round() as i32;
                 let angle = get_current_rotation();
                 if angle.abs() > 0.5 {
                     // 应用任意角度旋转
@@ -241,7 +259,7 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     let anchor_x = pos.0 + dx;
                     let anchor_y = pos.1 + dy;
                     for &(gx, gy, cov) in &cg.px {
-                        let rel_x = (gx + x_shift_i - min_x) as f64;
+                        let rel_x = (gx + x_pen_i - min_x) as f64;
                         let rel_y = (gy + y_shift - min_y) as f64;
                         let rot_x = rel_x * cos_a - rel_y * sin_a;
                         let rot_y = rel_x * sin_a + rel_y * cos_a;
@@ -253,7 +271,7 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     }
                 } else {
                     for &(gx, gy, cov) in &cg.px {
-                        let fx = pos.0 + gx + x_shift_i + dx - min_x;
+                        let fx = pos.0 + gx + x_pen_i + dx - min_x;
                         let fy = pos.1 + gy + y_shift + dy - min_y;
                         if fx >= 0 && fx < w as i32 && fy >= 0 && fy < h as i32 {
                             self.inner.draw_pixel((fx, fy), color.mix(cov as f64))?;
@@ -261,8 +279,10 @@ impl<B: DrawingBackend> DrawingBackend for GlyphCacheBackend<B> {
                     }
                 }
             }
+            // 字体真实 advance（mpl/plotters 同款——旧 ' ' ×1.2 hack 系间距
+            // 不均根因：空格比字体度量宽 20%——词隙与字隙节奏不一致——移除；
+            // 诊断验证：无空格文本 cache 与 plotters 字节一致——hack 为唯一差异）。
             let advance = scaled.h_advance(gid);
-            let advance = if c == ' ' { advance * 1.2 } else { advance };
             x_shift += advance;
         }
         Ok(())

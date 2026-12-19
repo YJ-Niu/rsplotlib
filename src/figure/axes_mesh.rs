@@ -16,9 +16,13 @@ use pyo3::prelude::*;
 
 use crate::core::colors::{RgbColor, parse_color};
 
-/// matplotlib 兼容的"漂亮"主刻度算法（默认约 7 个区间）
+/// matplotlib 兼容的"漂亮"主刻度算法（默认 nbins=9——mpl AutoLocator 默认）
+///
+/// 2026-12-19 对齐 mpl AutoLocator：目标区间 7→9、步长候选补 2.5×10^k 档
+/// （此前缺 2.5 致 [-1.1,1.1] 取 0.5 而 mpl 取 0.25）。越界刻度保留（mpl
+/// 行为——渲染/布局消费点已有界内过滤）。
 pub fn nice_ticks(min: f64, max: f64) -> Vec<f64> {
-    nice_ticks_with_intervals(min, max, 7.0)
+    nice_ticks_with_intervals(min, max, 9.0)
 }
 
 /// 按目标区间数生成"漂亮"主刻度。`target_intervals` 越小步长越大、刻度越少。
@@ -31,15 +35,17 @@ fn nice_ticks_with_intervals(min: f64, max: f64, target_intervals: f64) -> Vec<f
     if range <= 0.0 {
         return vec![min];
     }
-    // 选择合适的步长（matplotlib 的 MaxNLocator 简化版）
+    // 选择合适的步长（mpl AutoLocator steps=[1,2,2.5,5,10] × 10^k）
     let rough = range / target_intervals.max(1.0);
     let mag = 10f64.powf(rough.log10().floor());
     let norm = rough / mag;
     let step = if norm < 1.5 {
         mag
-    } else if norm < 3.0 {
+    } else if norm < 2.25 {
         2.0 * mag
-    } else if norm < 7.0 {
+    } else if norm < 3.75 {
+        2.5 * mag
+    } else if norm < 7.5 {
         5.0 * mag
     } else {
         10.0 * mag
@@ -57,6 +63,37 @@ fn nice_ticks_with_intervals(min: f64, max: f64, target_intervals: f64) -> Vec<f
         ticks.push(min);
     }
     ticks
+}
+
+/// 刻度步长（从刻度值序列推导：首两差绝对值）。单刻度/空序列 → None。
+/// 标签格式化按步长定小数位（mpl TickLib 语义——`format_linear_tick_step`）。
+pub fn tick_step(ticks: &[f64]) -> Option<f64> {
+    if ticks.len() >= 2 {
+        let d = (ticks[1] - ticks[0]).abs();
+        if d.is_finite() && d > 0.0 {
+            return Some(d);
+        }
+    }
+    None
+}
+
+/// 步长 → 显示小数位（mpl TickLib 小数语义）：
+/// - 步长 ≥ 1：整数位 0（"2"/"20"/"2400"——mpl 0/10 刻度标签无小数）；
+/// - 10^-6 < 步长 < 1：`-floor(log10(step))`（0.5→1、0.2→1、0.25→2、0.1→1、
+///   0.02→2）；
+/// - 步长 ≤ 10^-6：3（科学计数阈值边界——防"0.00"退化标签）。
+pub fn decimals_of_step(step: f64) -> usize {
+    if !step.is_finite() || step <= 0.0 {
+        return 2;
+    }
+    if step >= 1.0 {
+        return 0;
+    }
+    if step > 1e-6 {
+        (-step.log10().floor()) as usize
+    } else {
+        3
+    }
 }
 
 /// 生成"漂亮"主刻度并保证刻度数量不超过 `max_ticks`：逐步减少目标区间数（增大步长）
@@ -102,8 +139,9 @@ fn thin_x_ticks(
     if ticks.len() <= 2 || plot_px_w < 1.0 || font_size <= 0.0 {
         return ticks;
     }
-    // P0-14：统一尺度标签格式化（linear/log/symlog）
-    let fmt = |v: f64| -> String { crate::figure::scale::format_tick_value(&xscale, v) };
+    // P0-14：统一尺度标签格式化（linear 步长自适应/log 幂/symlog）
+    let x_step = tick_step(&ticks);
+    let fmt = |v: f64| -> String { crate::figure::scale::format_tick_value(&xscale, v, x_step) };
     let max_w = ticks
         .iter()
         .map(|&v| measure_label_px(&fmt(v), font_size))
@@ -316,9 +354,13 @@ pub struct GridStyle {
     pub major_color: RgbColor,
     pub major_lw: f64,
     pub major_ls: Option<String>,
+    /// 2026-12-18：mpl grid alpha= 透明度（None=1.0——draw_grid_lines mix 消费）
+    pub major_alpha: Option<f64>,
     pub minor_color: RgbColor,
     pub minor_lw: f64,
     pub minor_ls: Option<String>,
+    /// 同 major_alpha（主/副网格共用单一 grid_alpha 字段——per-which 子集记录）
+    pub minor_alpha: Option<f64>,
 }
 
 /// 计算主/副网格线的颜色与线宽
@@ -326,6 +368,7 @@ pub fn compute_grid_style(
     grid_color: &Option<String>,
     grid_linewidth: Option<f64>,
     grid_linestyle: &Option<String>,
+    grid_alpha: Option<f64>,
     minor_grid_color: &Option<String>,
     minor_grid_linewidth: Option<f64>,
     minor_grid_linestyle: &Option<String>,
@@ -350,16 +393,27 @@ pub fn compute_grid_style(
         major_color,
         major_lw,
         major_ls: grid_linestyle.clone(),
+        major_alpha: grid_alpha,
         minor_color,
         minor_lw,
         minor_ls: minor_grid_linestyle.clone(),
+        // 主/副网格共用单一 grid_alpha（mpl per-which alpha 区分子集——记录）
+        minor_alpha: grid_alpha,
     }
 }
 
-/// 格式化线性刻度标签：整数显示为不带 ".0"，小数保留最多两位有效数字。
+/// 格式化线性刻度标签（无步长上下文——回退默认 2 位去尾零）。
+///
+/// 2026-12-19：主路径已迁移 `format_linear_tick_step`（mpl 步长自适应小数位）；
+/// 本函数保留为无步长场景回退（显式 ticks/locator 无步长推导等）。
 /// 大数字 (>= 1e5) 和极小数字 (< 1e-3) 使用科学计数法，避免标签过长挤压网格线。
 pub fn format_linear_tick(val: f64) -> String {
     let abs_val = val.abs();
+    // 浮点累积噪声（如 0.2 步进定位器算出的 0 刻度 = -5.6e-17）：近零直接显示
+    // "0"，否则 <1e-3 落进科学计数分支显示成 -5.6e-17 噪声值。
+    if abs_val < 1e-12 {
+        return "0".to_string();
+    }
     if abs_val >= 1e5 || (abs_val < 1e-3 && abs_val > 0.0) {
         format!("{:.1e}", val)
     } else if (val - val.round()).abs() < 1e-9 {
@@ -370,4 +424,57 @@ pub fn format_linear_tick(val: f64) -> String {
         let trimmed = s.trim_end_matches('0').trim_end_matches('.');
         trimmed.to_owned()
     }
+}
+
+/// 格式化线性刻度标签（步长自适应小数位——mpl TickLib 对齐，2026-12-19）：
+///
+/// - |v| ≥ 1e5 或 (0 < |v| < 1e-3)：科学计数 `{:.1e}`（沿用既有防长标签策略）；
+/// - 其余：固定 `decimals_of_step(step)` 位小数（**不去尾零**——mpl 同款：
+///   0.25 步 → "-1.00"/"-0.75"/"0.00"；2 步 → "0"/"2"；0.5 步 → "0.0"/"0.5"）。
+///
+/// `step` 为 None（单刻度/无法推导）时回退 `format_linear_tick`。
+pub fn format_linear_tick_step(val: f64, step: Option<f64>) -> String {
+    let Some(step) = step else {
+        return format_linear_tick(val);
+    };
+    let abs_val = val.abs();
+    if abs_val >= 1e5 || (abs_val < 1e-3 && abs_val > 0.0) {
+        return format!("{:.1e}", val);
+    }
+    // 浮点累积噪声归整（0.30000000000000004 按 step 位舍入后显示正确）
+    let d = decimals_of_step(step);
+    format!("{:.*}", d, val)
+}
+
+/// 对数轴刻度标签（10 的整数幂 → 上标 Unicode 幂——"10⁻³"/"10³"；非整幂回退
+/// 线性格式）。mpl log 轴用 mathtext 幂标签（`\mathdefault{10^{-3}}`），rsplotlib
+/// 渲染链无 mathtext 幂上标通道——Unicode 上标为视觉等价子集（记录）。
+pub fn format_log_tick(val: f64) -> String {
+    if !(val.is_finite()) || val <= 0.0 {
+        return format_linear_tick(val);
+    }
+    let e = val.log10().round() as i32;
+    if (10f64.powi(e) - val).abs() > val.abs() * 1e-9 {
+        return format_linear_tick(val);
+    }
+    if e == 0 {
+        return "1".to_string();
+    }
+    // Unicode 上标数字/符号（⁰¹²³⁴⁵⁶⁷⁸⁹⁻）
+    const SUP: [char; 11] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '⁻'];
+    let mut s = String::from("10");
+    let mut ev = e.unsigned_abs();
+    // 逆序收集上标数字再反转为正序（含负号前缀）
+    let mut digits: Vec<char> = Vec::new();
+    while ev > 0 {
+        digits.push(SUP[(ev % 10) as usize]);
+        ev /= 10;
+    }
+    if e < 0 {
+        s.push('⁻');
+    }
+    for c in digits.iter().rev() {
+        s.push(*c);
+    }
+    s
 }

@@ -98,12 +98,18 @@ pub fn compute_bounds(
                 }
             }
             PlotElement::Bar {
-                x, height, width, ..
+                x,
+                height,
+                widths,
+                bottoms,
+                bottom_explicit,
+                ..
             } => {
-                // 柱子居中于 x（align='center'），左右各延伸 width/2；用其真实边缘参与
-                // 自动缩放，使首/末柱不被裁切，x 轴范围也对称贴合定义的 x 位置。
-                let hw = *width / 2.0;
-                for &v in x {
+                // 柱子居中于 x（align='center'），左右各延伸 widths[i]/2；用其真实
+                // 边缘参与自动缩放，使首/末柱不被裁切，x 轴范围也对称贴合定义的
+                // x 位置。
+                for (i, &v) in x.iter().enumerate() {
+                    let hw = widths.get(i).copied().unwrap_or(0.8) / 2.0;
                     let tv = tx(v);
                     if tv > f64::NEG_INFINITY && tv - hw < x_min {
                         x_min = tv - hw;
@@ -112,25 +118,47 @@ pub fn compute_bounds(
                         x_max = tv + hw;
                     }
                 }
-                for &v in height {
-                    let tv = ty(v);
-                    if tv > f64::NEG_INFINITY && tv < y_min {
-                        y_min = tv;
+                // 第四批：显式 bottom → 基线参与 + 顶 = bottom + height；默认
+                //（隐含 0）→ height 贡献保持现状（sticky 基线零视觉变化）。
+                for (i, &v) in height.iter().enumerate() {
+                    let b = if *bottom_explicit {
+                        bottoms.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    if *bottom_explicit {
+                        let tv_b = ty(b);
+                        if tv_b > f64::NEG_INFINITY && tv_b < y_min {
+                            y_min = tv_b;
+                        }
+                        if tv_b > y_max {
+                            y_max = tv_b;
+                        }
                     }
-                    if tv > y_max {
-                        y_max = tv;
+                    let tv_top = ty(b + v);
+                    if tv_top > f64::NEG_INFINITY && tv_top < y_min {
+                        y_min = tv_top;
+                    }
+                    if tv_top > y_max {
+                        y_max = tv_top;
                     }
                 }
-                if !matches!(yscale, AxisScale::Log { .. }) && y_min > 0.0 {
+                // sticky 基线仅隐含 bottom 时（显式 bottom 从 mpl datalim，不 clamp 0）。
+                if !*bottom_explicit && !matches!(yscale, AxisScale::Log { .. }) && y_min > 0.0 {
                     y_min = 0.0;
                     y_sticky_min = true;
                 }
             }
             PlotElement::BarH {
-                y, width, height, ..
+                y,
+                width,
+                heights,
+                lefts,
+                left_explicit,
+                ..
             } => {
-                let hh = *height / 2.0;
-                for &v in y {
+                for (i, &v) in y.iter().enumerate() {
+                    let hh = heights.get(i).copied().unwrap_or(0.8) / 2.0;
                     let tv = ty(v);
                     if tv > f64::NEG_INFINITY && tv - hh < y_min {
                         y_min = tv - hh;
@@ -139,22 +167,33 @@ pub fn compute_bounds(
                         y_max = tv + hh;
                     }
                 }
-                for &v in width {
-                    let tv = tx(v);
-                    if tv > f64::NEG_INFINITY && tv < x_min {
-                        x_min = tv;
+                // 第四批：显式 left → 起点参与；默认 → width 贡献保持现状（原
+                // last_w 冗余块并入循环——tx(width) 已覆盖，行为零变化）。
+                for (i, &v) in width.iter().enumerate() {
+                    let start = if *left_explicit {
+                        lefts.get(i).copied().unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    if *left_explicit {
+                        let tv_s = tx(start);
+                        if tv_s > f64::NEG_INFINITY && tv_s < x_min {
+                            x_min = tv_s;
+                        }
+                        if tv_s > x_max {
+                            x_max = tv_s;
+                        }
                     }
-                    if tv > x_max {
-                        x_max = tv;
+                    let tv_r = tx(start + v);
+                    if tv_r > f64::NEG_INFINITY && tv_r < x_min {
+                        x_min = tv_r;
+                    }
+                    if tv_r > x_max {
+                        x_max = tv_r;
                     }
                 }
-                if !width.is_empty() {
-                    let last_w = tx(width[width.len() - 1]);
-                    if last_w > x_max {
-                        x_max = last_w;
-                    }
-                }
-                if !matches!(xscale, AxisScale::Log { .. }) && x_min > 0.0 {
+                // sticky 基线仅隐含 left 时（默认路径视觉零变化）。
+                if !*left_explicit && !matches!(xscale, AxisScale::Log { .. }) && x_min > 0.0 {
                     x_min = 0.0;
                     x_sticky_min = true;
                 }
@@ -265,14 +304,33 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::Image { img_w, img_h, .. } => {
+            PlotElement::Image {
+                img_w,
+                img_h,
+                extent,
+                ..
+            } => {
                 if *img_w == 0 || *img_h == 0 {
                     continue;
                 }
-                x_min = 0.0;
-                x_max = *img_w as f64;
-                y_min = 0.0;
-                y_max = *img_h as f64;
+                // mpl imshow extent：数据坐标范围覆盖（2026-12-13——此前 extent
+                // 接受但忽略，bounds 恒像素索引）。显式 xlim/ylim（imshow 创建期
+                // 已写入/用户 set_xlim）在尾部覆盖优先——此处 extent 仅为无显式
+                // limits 场景（imsave/tight_layout 直渲染）提供正确范围。
+                match extent {
+                    Some((ex0, ex1, ey0, ey1)) => {
+                        x_min = ex0.min(*ex1);
+                        x_max = ex0.max(*ex1);
+                        y_min = ey0.min(*ey1);
+                        y_max = ey0.max(*ey1);
+                    }
+                    None => {
+                        x_min = 0.0;
+                        x_max = *img_w as f64;
+                        y_min = 0.0;
+                        y_max = *img_h as f64;
+                    }
+                }
                 tight_image = true;
             }
             PlotElement::Text { x, y, .. } => {
@@ -382,18 +440,34 @@ pub fn compute_bounds(
                     y_fb_requested = true;
                 }
             }
-            PlotElement::Pie { .. } => {
-                if x_min > -1.5 {
-                    x_min = -1.5;
+            PlotElement::Pie {
+                radius,
+                center,
+                explode,
+                labeldistance,
+                ..
+            } => {
+                // 第五批：pie bounds = center ± extent——extent 覆盖
+                // radius × (1 + max_explode, labeldistance) + 边距；默认
+                //（radius=1、无 explode、labeldistance=1.3）→ max(1.0, 1.3)
+                // + 0.2 = 1.5 精确保持现状；显式 center/radius/explode 参与
+                //（此前恒 ±1.5——center=(2,0) 会令饼图落在视口外）。
+                let max_exp = explode.iter().cloned().fold(0.0f64, f64::max).max(0.0);
+                let extent = radius * (1.0 + max_exp).max(*labeldistance) + 0.2;
+                let (cx, cy) = *center;
+                // min 侧 = 最小化语义（x_min 初始化 +inf——候选更低才更新；
+                // max 侧 = 最大化（x_max 初始化 -inf）——方向勿反）。
+                if cx - extent < x_min {
+                    x_min = cx - extent;
                 }
-                if x_max < 1.5 {
-                    x_max = 1.5;
+                if cx + extent > x_max {
+                    x_max = cx + extent;
                 }
-                if y_min > -1.5 {
-                    y_min = -1.5;
+                if cy - extent < y_min {
+                    y_min = cy - extent;
                 }
-                if y_max < 1.5 {
-                    y_max = 1.5;
+                if cy + extent > y_max {
+                    y_max = cy + extent;
                 }
             }
             PlotElement::FillBetween {
@@ -491,7 +565,14 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::ErrorBar { x, y, yerr, .. } => {
+            PlotElement::ErrorBar {
+                x,
+                y,
+                yerr,
+                yerr_lo,
+                yerr_hi,
+                ..
+            } => {
                 for &v in x {
                     let tv = tx(v);
                     if tv > f64::NEG_INFINITY && tv < x_min {
@@ -510,7 +591,21 @@ pub fn compute_bounds(
                         y_max = tv;
                     }
                 }
-                if let Some(ye_vec) = yerr.as_ref() {
+                // (n,2) 形态优先（逐点 lo/hi 两臂——与渲染同源）；否则对称 ±err
+                if let (Some(lo_v), Some(hi_v)) = (yerr_lo.as_ref(), yerr_hi.as_ref()) {
+                    for (i, &yv) in y.iter().enumerate() {
+                        if let (Some(&lo_e), Some(&hi_e)) = (lo_v.get(i), hi_v.get(i)) {
+                            let tv_lo = ty(yv - lo_e);
+                            let tv_hi = ty(yv + hi_e);
+                            if tv_lo > f64::NEG_INFINITY && tv_lo < y_min {
+                                y_min = tv_lo;
+                            }
+                            if tv_hi > y_max {
+                                y_max = tv_hi;
+                            }
+                        }
+                    }
+                } else if let Some(ye_vec) = yerr.as_ref() {
                     for (i, &yv) in y.iter().enumerate() {
                         let ye = if i < ye_vec.len() { ye_vec[i] } else { 0.0_f64 };
                         let tv_lo = ty(yv - ye);
@@ -567,15 +662,35 @@ pub fn compute_bounds(
                     }
                 }
             }
-            PlotElement::BoxPlot { data, .. } => {
+            PlotElement::BoxPlot {
+                data,
+                vert,
+                positions,
+                widths,
+                ..
+            } => {
+                // 第六批：horizontal（vert=false）——值轴→x、位置轴→y（此前
+                // vert 被 `..` 吞掉恒竖直）；positions/widths 覆盖参与（默认
+                // 1..n/0.6 → 并集与现状一致——零视觉变化）。
+                let is_vert = *vert;
                 for series in data {
                     for &v in series {
-                        let tv = ty(v);
-                        if tv > f64::NEG_INFINITY && tv < y_min {
-                            y_min = tv;
-                        }
-                        if tv > y_max {
-                            y_max = tv;
+                        if is_vert {
+                            let tv = ty(v);
+                            if tv > f64::NEG_INFINITY && tv < y_min {
+                                y_min = tv;
+                            }
+                            if tv > y_max {
+                                y_max = tv;
+                            }
+                        } else {
+                            let tv = tx(v);
+                            if tv > f64::NEG_INFINITY && tv < x_min {
+                                x_min = tv;
+                            }
+                            if tv > x_max {
+                                x_max = tv;
+                            }
                         }
                     }
                 }
@@ -586,8 +701,37 @@ pub fn compute_bounds(
                     x_min = 0.0;
                 }
                 let n = data.len() as f64;
-                if n > x_max {
-                    x_max = n + 1.0;
+                if is_vert {
+                    // 竖直：位置轴 = x——现状 [0, n+1] 并集保持 + positions
+                    // 覆盖（min 侧 `<` / max 侧 `>`——第五批方向教训）。
+                    if n > x_max {
+                        x_max = n + 1.0;
+                    }
+                    for i in 0..data.len() {
+                        let pos = positions.get(i).copied().unwrap_or(1.0);
+                        let half_w = widths.get(i).copied().unwrap_or(0.6) / 2.0;
+                        if pos + half_w > x_max {
+                            x_max = pos + half_w;
+                        }
+                        if pos - half_w < x_min {
+                            x_min = pos - half_w;
+                        }
+                    }
+                } else {
+                    // 水平：位置轴 = y——与竖直同构，轴互换。
+                    if n > y_max {
+                        y_max = n + 1.0;
+                    }
+                    for i in 0..data.len() {
+                        let pos = positions.get(i).copied().unwrap_or(1.0);
+                        let half_w = widths.get(i).copied().unwrap_or(0.6) / 2.0;
+                        if pos + half_w > y_max {
+                            y_max = pos + half_w;
+                        }
+                        if pos - half_w < y_min {
+                            y_min = pos - half_w;
+                        }
+                    }
                 }
             }
             PlotElement::Annotate {

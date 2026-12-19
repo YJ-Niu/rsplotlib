@@ -78,6 +78,30 @@ fn push_svg_dash_inject(color_hex: String, x0: i32, y0: i32, dasharray: String) 
     SVG_DASH_INJECTS.with(|c| c.borrow_mut().push((color_hex, x0, y0, dasharray)));
 }
 
+thread_local! {
+    /// 第十九批：SVG Line alpha 注入表——镜像 SVG_DASH_INJECTS——每条记录
+    /// (stroke 颜色 hex, 首点像素坐标 x, y, alpha)，用于在 plotters 生成的
+    /// `<polyline .../>` 中精确定位对应折线并注入 stroke-opacity 属性
+    /// （P0-10 gap 修复——render_polyline SVG 分支记录）。
+    static SVG_ALPHA_INJECTS: RefCell<Vec<(String, i32, i32, f64)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 清空 SVG Line alpha 注入表（第十九批——每次 SVG 渲染前调用——镜像
+/// clear_svg_dash_injects）。
+pub fn clear_svg_alpha_injects() {
+    SVG_ALPHA_INJECTS.with(|c| c.borrow_mut().clear());
+}
+
+/// 取出并清空 SVG Line alpha 注入表（第十九批——SVG 渲染完成后调用——
+/// 镜像 take_svg_dash_injects）。
+pub fn take_svg_alpha_injects() -> Vec<(String, i32, i32, f64)> {
+    SVG_ALPHA_INJECTS.with(|c| std::mem::take(&mut *c.borrow_mut()))
+}
+
+fn push_svg_alpha_inject(color_hex: String, x0: i32, y0: i32, alpha: f64) {
+    SVG_ALPHA_INJECTS.with(|c| c.borrow_mut().push((color_hex, x0, y0, alpha)));
+}
+
 /// 无限长直线（方向 P1→P2）裁剪到图表矩形 [rx0,rx1]×[ry0,ry1]
 /// （Liang-Barsky 参数裁剪，t ∈ (-∞,+∞)；mpl axline "infinitely long
 /// straight line" 渲染原语）。返回裁剪后的两端点；平行边界且完全在外、
@@ -150,6 +174,42 @@ where
             style,
         )))
         .map_err(|e| PyRuntimeError::new_err(format!("Line: {}", e)))?;
+    Ok(())
+}
+
+/// draw_single_line 的透明度变体（2026-12-18——axhline/axvline alpha= 接线：
+/// mpl **kwargs→Line2D alpha 子集）。alpha>=1.0 委托原路径（零变化）；否则
+/// `mix(alpha).stroke_width`——plotters BitMapBackend/RgbBufferBackend 原生
+/// 混合（marker.rs 描边同款模式）。独立函数而非扩参：既有 ~15 调用方零改动。
+/// SVG 分支 MixedColor 行为与 marker 一致（plotters SVGBackend 处理——记录）。
+pub fn draw_single_line_alpha<DB: DrawingBackend>(
+    chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    color: RgbColor,
+    lw: f64,
+    font_scale: f64,
+    alpha: f64,
+) -> PyResult<()>
+where
+    DB::ErrorType: 'static,
+{
+    if alpha >= 1.0 {
+        return draw_single_line(chart, x1, y1, x2, y2, color, lw, font_scale);
+    }
+    let rgb = to_plotters_color(color);
+    // 线宽换算同 draw_single_line（points → stroke 像素）
+    let lw_px = (lw * font_scale).max(1.0).round() as u32;
+    let stroke_w = (lw_px as i32 - 1).max(1) as u32;
+    let style = rgb.mix(alpha).stroke_width(stroke_w);
+    chart
+        .draw_series(std::iter::once(PathElement::new(
+            vec![(x1, y1), (x2, y2)],
+            style,
+        )))
+        .map_err(|e| PyRuntimeError::new_err(format!("Line (alpha): {}", e)))?;
     Ok(())
 }
 
@@ -292,6 +352,28 @@ where
         return Ok(());
     }
 
+    // 第十四批：arc3 曲线采样（mpl Arc3@patches.py:3010——二次 Bézier；
+    // 控制点 C = 中点 + rad×剩余长×垂直——mpl 公式 + 像素 y 翻转补偿推导
+    // （perp = (-uy,ux) 既有约定——与 mpl 视觉曲线方向一致）。rad None/|rad|
+    // ≤1e-9 → None（现有直线路径字节一致）。N=24 采样端点精确。
+    let curve_samples: Option<Vec<(f64, f64)>> = spec.arc_rad.filter(|r| r.abs() > 1e-9).map(|r| {
+        let mid_x = (ax + bx) / 2.0;
+        let mid_y = (ay + by) / 2.0;
+        let c_x = mid_x + r * rem * perp_x;
+        let c_y = mid_y + r * rem * perp_y;
+        let n = 24usize;
+        (0..n)
+            .map(|i| {
+                let t = i as f64 / (n - 1) as f64;
+                let u = 1.0 - t;
+                (
+                    u * u * ax + 2.0 * u * t * c_x + t * t * bx,
+                    u * u * ay + 2.0 * u * t * c_y + t * t * by,
+                )
+            })
+            .collect()
+    });
+
     let stroke_rgb = parse_color(&spec.color, 0).unwrap_or(text_color);
     let fill_rgb = match &spec.face_color {
         Some(fc) => parse_color(fc, 0).unwrap_or(stroke_rgb),
@@ -303,11 +385,70 @@ where
 
     if is_simple {
         // 实心多边形箭头：矩形杆 + 三角头，尖端在 B。
+        // 第十四批：arc3 曲线 = 曲线偏移带多边形 + 切线头三角（双多边形
+        // 叠加——同填充色接缝不可见）；rad None/0 = 现有直线多边形
+        // （字节一致守卫）。
         let w = (spec.width * font_scale).max(1.0);
         let hwid = (spec.head_width * font_scale).max(w);
         let hlen = (spec.head_length * font_scale).max(1.0).min(rem * 0.98);
-        let neck = (bx - ux * hlen, by - uy * hlen); // 杆与头的分界
         let (hw2, hh2) = (w / 2.0, hwid / 2.0);
+        let fill_style = to_plotters_color(fill_rgb).mix(spec.alpha).filled();
+        if let Some(samples) = &curve_samples {
+            let n = samples.len();
+            // 曲线带：逐采样数值切线 → 垂直偏移 ±w/2（上行正 + 下行反
+            // 闭合带）。
+            let mut upper: Vec<(f64, f64)> = Vec::with_capacity(n);
+            let mut lower: Vec<(f64, f64)> = Vec::with_capacity(n);
+            for i in 0..n {
+                let (t_dx, t_dy) = if i == 0 {
+                    (samples[1].0 - samples[0].0, samples[1].1 - samples[0].1)
+                } else if i == n - 1 {
+                    (
+                        samples[n - 1].0 - samples[n - 2].0,
+                        samples[n - 1].1 - samples[n - 2].1,
+                    )
+                } else {
+                    (
+                        samples[i + 1].0 - samples[i - 1].0,
+                        samples[i + 1].1 - samples[i - 1].1,
+                    )
+                };
+                let tl = (t_dx * t_dx + t_dy * t_dy).sqrt().max(1e-9);
+                let (nx, ny) = (-t_dy / tl, t_dx / tl);
+                upper.push((samples[i].0 + nx * hw2, samples[i].1 + ny * hw2));
+                lower.push((samples[i].0 - nx * hw2, samples[i].1 - ny * hw2));
+            }
+            let mut band: Vec<(f64, f64)> = upper;
+            band.extend(lower.into_iter().rev());
+            let band_data: Vec<(f64, f64)> = band.iter().map(|&(x, y)| to_data(x, y)).collect();
+            chart
+                .draw_series(std::iter::once(Polygon::new(band_data, fill_style)))
+                .map_err(|e| {
+                    PyRuntimeError::new_err(format!("annotate arrow curve band: {}", e))
+                })?;
+            // 切线头三角：neck = B - tangent_B×hlen（尖端 B——与直线款同款）。
+            let (ex, ey) = (
+                samples[n - 1].0 - samples[n - 2].0,
+                samples[n - 1].1 - samples[n - 2].1,
+            );
+            let el = (ex * ex + ey * ey).sqrt().max(1e-9);
+            let (tbx, tby) = (ex / el, ey / el);
+            let (pbx, pby) = (-tby, tbx);
+            let neck_c = (bx - tbx * hlen, by - tby * hlen);
+            let head_px = [
+                (neck_c.0 + pbx * hh2, neck_c.1 + pby * hh2),
+                (bx, by),
+                (neck_c.0 - pbx * hh2, neck_c.1 - pby * hh2),
+            ];
+            let head_data: Vec<(f64, f64)> = head_px.iter().map(|&(x, y)| to_data(x, y)).collect();
+            chart
+                .draw_series(std::iter::once(Polygon::new(head_data, fill_style)))
+                .map_err(|e| {
+                    PyRuntimeError::new_err(format!("annotate arrow curve head: {}", e))
+                })?;
+            return Ok(());
+        }
+        let neck = (bx - ux * hlen, by - uy * hlen); // 杆与头的分界
         let poly_px = [
             (ax + perp_x * hw2, ay + perp_y * hw2),
             (neck.0 + perp_x * hw2, neck.1 + perp_y * hw2),
@@ -318,14 +459,13 @@ where
             (ax - perp_x * hw2, ay - perp_y * hw2),
         ];
         let poly: Vec<(f64, f64)> = poly_px.iter().map(|&(x, y)| to_data(x, y)).collect();
-        let fill_style = to_plotters_color(fill_rgb).mix(spec.alpha).filled();
         chart
             .draw_series(std::iter::once(Polygon::new(poly, fill_style)))
             .map_err(|e| PyRuntimeError::new_err(format!("annotate arrow: {}", e)))?;
         return Ok(());
     }
 
-    // 「花式」箭头：直杆 + 端点头。
+    // 「花式」箭头：杆（直线/arc3 曲线采样）+ 端点头（切线）。
     let head_len = (spec.mutation_scale * font_scale * 0.5).clamp(4.0, rem * 0.6);
     let head_half = head_len * 0.5;
     let start_open = style == "<-" || style == "<->";
@@ -333,22 +473,56 @@ where
     let start_fill = style == "<|-" || style == "<|-|>";
     let end_fill = style == "-|>" || style == "<|-|>";
 
-    let (adx, ady) = to_data(ax, ay);
-    let (bdx, bdy) = to_data(bx, by);
-    draw_single_line(
-        chart,
-        adx,
-        ady,
-        bdx,
-        bdy,
-        stroke_rgb,
-        spec.linewidth,
-        font_scale,
-    )?;
+    if let Some(samples) = &curve_samples {
+        // 第十四批：曲线杆——Bézier 采样折线（PathElement 与
+        // draw_single_line 同原语——stroke 宽公式一致——数据坐标换算）。
+        let pts: Vec<(f64, f64)> = samples.iter().map(|&(px, py)| to_data(px, py)).collect();
+        let lw_px = (spec.linewidth * font_scale).max(1.0).round() as u32;
+        let stroke_w = (lw_px as i32 - 1).max(1) as u32;
+        let shaft_style = to_plotters_color(stroke_rgb).stroke_width(stroke_w);
+        chart
+            .draw_series(std::iter::once(PathElement::new(pts, shaft_style)))
+            .map_err(|e| PyRuntimeError::new_err(format!("annotate arrow curve shaft: {}", e)))?;
+    } else {
+        let (adx, ady) = to_data(ax, ay);
+        let (bdx, bdy) = to_data(bx, by);
+        draw_single_line(
+            chart,
+            adx,
+            ady,
+            bdx,
+            bdy,
+            stroke_rgb,
+            spec.linewidth,
+            font_scale,
+        )?;
+    }
 
-    let dir = (ux, uy);
-    let rdir = (-ux, -uy);
-    let perp = (perp_x, perp_y);
+    // 第十四批：头部方向——曲线端点切线（数值差分）；直线退化为既有
+    // (ux,uy)/(-ux,-uy)/(-uy,ux) 同款公式（字节一致守卫——perp 符号对
+    // 对称三角头无影响）。
+    let tangent_end: (f64, f64) = match &curve_samples {
+        Some(s) if s.len() >= 2 => {
+            let (dx, dy) = (
+                s[s.len() - 1].0 - s[s.len() - 2].0,
+                s[s.len() - 1].1 - s[s.len() - 2].1,
+            );
+            let len = (dx * dx + dy * dy).sqrt().max(1e-9);
+            (dx / len, dy / len)
+        }
+        _ => (ux, uy),
+    };
+    let tangent_start: (f64, f64) = match &curve_samples {
+        Some(s) if s.len() >= 2 => {
+            let (dx, dy) = (s[1].0 - s[0].0, s[1].1 - s[0].1);
+            let len = (dx * dx + dy * dy).sqrt().max(1e-9);
+            (dx / len, dy / len)
+        }
+        _ => (ux, uy),
+    };
+    let dir = tangent_end;
+    let rdir = (-tangent_start.0, -tangent_start.1);
+    let perp = (-dir.1, dir.0);
     if end_open {
         draw_arrow_head(
             chart,
@@ -1089,8 +1263,15 @@ where
             alpha,
         )
     } else {
-        // SVG 分支忽略线 alpha：plotters SVG 无 stroke-opacity 通道
-        //（子集限制，P0-10——位图路径完整支持 alpha）。
+        // 第十九批：SVG Line alpha injection（P0-10 gap 修复——旧注释
+        // "SVG 分支忽略线 alpha"——plotters SVG 无 stroke-opacity 通道 →
+        // 后处理注入镜像 dash injection：alpha<1 时记录 (stroke_hex, x0,
+        // y0, alpha)——render_svg_string 注入 stroke-opacity 属性）。
+        if alpha < 1.0 {
+            let (x0, y0) = chart.backend_coord(&points[0]);
+            let color_hex = format!("#{:02X}{:02X}{:02X}", rgb.0, rgb.1, rgb.2);
+            push_svg_alpha_inject(color_hex, x0, y0, alpha);
+        }
         let sw = width_px.round().max(1.0) as u32;
         let style_native: ShapeStyle = rgb.stroke_width(sw);
         chart
@@ -1224,6 +1405,7 @@ fn render_image_smooth<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    extent: Option<(f64, f64, f64, f64)>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1236,6 +1418,14 @@ where
         return Ok(());
     }
     let to_u8 = |v: f64| v.round().clamp(0.0, 255.0) as u8;
+    // extent 坐标映射（同 render_image_nearest_bitmap——None 单位映射零变化）：
+    // 像素 data_x/data_y（数据坐标）→ 像素索引空间 [0,n_cols]/[0,n_rows]
+    let (ex0, ex_span, ey0, ey_span) = match extent {
+        Some((a, b, c, d)) => (a, (b - a), c, (d - c)),
+        None => (0.0, n_cols as f64, 0.0, n_rows as f64),
+    };
+    let to_col = |v: f64| (v - ex0) / ex_span * n_cols as f64;
+    let to_row = |v: f64| (v - ey0) / ey_span * n_rows as f64;
 
     if bitmap {
         let x_per_pix = (x_max - x_min) / pw;
@@ -1263,16 +1453,18 @@ where
                 for local in 0..chunk_rows {
                     let yy = (yy0 + local) as i32;
                     let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-                    if data_y < 0.0 || data_y > n_rows as f64 {
+                    let row_f = to_row(data_y);
+                    if row_f < 0.0 || row_f > n_rows as f64 {
                         continue;
                     }
-                    let sr = (data_y - 0.5).clamp(0.0, max_r);
+                    let sr = (row_f - 0.5).clamp(0.0, max_r);
                     for xx in 0..pw_i {
                         let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                        if data_x < 0.0 || data_x > n_cols as f64 {
+                        let col_f = to_col(data_x);
+                        if col_f < 0.0 || col_f > n_cols as f64 {
                             continue;
                         }
-                        let sc = (data_x - 0.5).clamp(0.0, max_c);
+                        let sc = (col_f - 0.5).clamp(0.0, max_c);
                         let (r, g, b) = sample_image(pixels, n_cols, n_rows, sr, sc, bicubic);
                         crate::utils::rgb_backend::put_rgb_pixel(
                             chunk,
@@ -1299,16 +1491,18 @@ where
             for yy in 0..ph_i {
                 // 像素中心数据 y（y 翻转：像素行 0 对应 y_max 顶部）
                 let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-                if data_y < 0.0 || data_y > n_rows as f64 {
+                let row_f = to_row(data_y);
+                if row_f < 0.0 || row_f > n_rows as f64 {
                     continue;
                 }
-                let sr = (data_y - 0.5).clamp(0.0, max_r);
+                let sr = (row_f - 0.5).clamp(0.0, max_r);
                 for xx in 0..pw_i {
                     let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                    if data_x < 0.0 || data_x > n_cols as f64 {
+                    let col_f = to_col(data_x);
+                    if col_f < 0.0 || col_f > n_cols as f64 {
                         continue;
                     }
-                    let sc = (data_x - 0.5).clamp(0.0, max_c);
+                    let sc = (col_f - 0.5).clamp(0.0, max_c);
                     let (r, g, b) = sample_image(pixels, n_cols, n_rows, sr, sc, bicubic);
                     let color = plotters::style::RGBAColor(to_u8(r), to_u8(g), to_u8(b), alpha);
                     area.draw_pixel((xx, yy), &color).map_err(|e| {
@@ -1319,18 +1513,26 @@ where
         }
     } else {
         // SVG：上采样到目标网格（每维不超过 CAP），逐 cell 画矩形。
+        // extent 映射：目标网格在像素索引空间均分采样，矩形坐标逆映射回数据空间
+        //（None → 索引=数据恒等，零变化）。
         const CAP: usize = 200;
         let target_cols = (pw as usize).clamp(n_cols, CAP);
         let target_rows = (ph as usize).clamp(n_rows, CAP);
         let (max_r, max_c) = ((n_rows - 1) as f64, (n_cols - 1) as f64);
+        let inv_col = |v: f64| ex0 + v / n_cols as f64 * ex_span;
+        let inv_row = |v: f64| ey0 + v / n_rows as f64 * ey_span;
         for tj in 0..target_rows {
-            let y0 = tj as f64 / target_rows as f64 * n_rows as f64;
-            let y1 = (tj + 1) as f64 / target_rows as f64 * n_rows as f64;
-            let sr = ((y0 + y1) * 0.5 - 0.5).clamp(0.0, max_r);
+            let y0i = tj as f64 / target_rows as f64 * n_rows as f64;
+            let y1i = (tj + 1) as f64 / target_rows as f64 * n_rows as f64;
+            let sr = ((y0i + y1i) * 0.5 - 0.5).clamp(0.0, max_r);
+            let y0 = inv_row(y0i);
+            let y1 = inv_row(y1i);
             for ti in 0..target_cols {
-                let x0 = ti as f64 / target_cols as f64 * n_cols as f64;
-                let x1 = (ti + 1) as f64 / target_cols as f64 * n_cols as f64;
-                let sc = ((x0 + x1) * 0.5 - 0.5).clamp(0.0, max_c);
+                let x0i = ti as f64 / target_cols as f64 * n_cols as f64;
+                let x1i = (ti + 1) as f64 / target_cols as f64 * n_cols as f64;
+                let sc = ((x0i + x1i) * 0.5 - 0.5).clamp(0.0, max_c);
+                let x0 = inv_col(x0i);
+                let x1 = inv_col(x1i);
                 let (r, g, b) = sample_image(pixels, n_cols, n_rows, sr, sc, bicubic);
                 let style =
                     plotters::style::RGBAColor(to_u8(r), to_u8(g), to_u8(b), alpha).filled();
@@ -1360,6 +1562,7 @@ fn render_image_nearest_bitmap<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    extent: Option<(f64, f64, f64, f64)>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1376,6 +1579,17 @@ where
     if x_per_pix == 0.0 || y_per_pix == 0.0 {
         return Ok(());
     }
+    // extent 坐标映射（mpl imshow extent——2026-12-13）：data_x/data_y 是数据坐标
+    //（chart 范围 = extent 时为 [ex0,ex1]），须归一化到像素索引空间 [0,n_cols]/
+    // [0,n_rows] 再 floor 取 cell。None → 单位映射 [0,n_cols]（默认像素索引坐标，
+    // 零变化）；Some → (data-ex0)/(ex1-ex0)×n_cols。此前直接 floor(data_x) 当索引
+    // → extent 场景图像挤角落（视觉验证捕获）。
+    let (ex0, ex_span, ey0, ey_span) = match extent {
+        Some((a, b, c, d)) => (a, (b - a), c, (d - c)),
+        None => (0.0, n_cols as f64, 0.0, n_rows as f64),
+    };
+    let to_col = |v: f64| (v - ex0) / ex_span * n_cols as f64;
+    let to_row = |v: f64| (v - ey0) / ey_span * n_rows as f64;
     let area = chart.plotting_area().strip_coord_spec();
     let base = area.get_base_pixel();
     let (pw_i, ph_i) = (pw as i32, ph as i32);
@@ -1394,17 +1608,19 @@ where
             for local in 0..chunk_rows {
                 let yy = (yy0 + local) as i32;
                 let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-                if data_y < 0.0 || data_y > n_rows as f64 {
+                let row_f = to_row(data_y);
+                if row_f < 0.0 || row_f > n_rows as f64 {
                     continue;
                 }
-                let r = (data_y.floor() as isize).clamp(0, max_r) as usize;
+                let r = (row_f.floor() as isize).clamp(0, max_r) as usize;
                 let row_base = r * n_cols;
                 for xx in 0..pw_i {
                     let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                    if data_x < 0.0 || data_x > n_cols as f64 {
+                    let col_f = to_col(data_x);
+                    if col_f < 0.0 || col_f > n_cols as f64 {
                         continue;
                     }
-                    let c = (data_x.floor() as isize).clamp(0, max_c) as usize;
+                    let c = (col_f.floor() as isize).clamp(0, max_c) as usize;
                     let (pr, pg, pb) = pixels[row_base + c];
                     crate::utils::rgb_backend::put_rgb_pixel(
                         chunk,
@@ -1425,17 +1641,19 @@ where
         for yy in 0..ph_i {
             // 像素中心数据 y（y 翻转：像素行 0 对应 y_max 顶部）
             let data_y = y_max - (yy as f64 + 0.5) * y_per_pix;
-            if data_y < 0.0 || data_y > n_rows as f64 {
+            let row_f = to_row(data_y);
+            if row_f < 0.0 || row_f > n_rows as f64 {
                 continue;
             }
-            let r = (data_y.floor() as isize).clamp(0, max_r) as usize;
+            let r = (row_f.floor() as isize).clamp(0, max_r) as usize;
             let row_base = r * n_cols;
             for xx in 0..pw_i {
                 let data_x = x_min + (xx as f64 + 0.5) * x_per_pix;
-                if data_x < 0.0 || data_x > n_cols as f64 {
+                let col_f = to_col(data_x);
+                if col_f < 0.0 || col_f > n_cols as f64 {
                     continue;
                 }
-                let c = (data_x.floor() as isize).clamp(0, max_c) as usize;
+                let c = (col_f.floor() as isize).clamp(0, max_c) as usize;
                 let (pr, pg, pb) = pixels[row_base + c];
                 let color = plotters::style::RGBAColor(pr, pg, pb, alpha);
                 area.draw_pixel((xx, yy), &color)
@@ -1478,7 +1696,16 @@ where
     let tx = |v: f64| xscale.forward(v);
     let ty = |v: f64| yscale.forward(v);
 
+    // 相邻 fill-only Patch 的填充聚合缓冲：一次 draw_series 绘制全部
+    // （hexbin/quiver 场景——消除逐多边形的 draw_series per-call 开销）。
+    // flush 时机：非 Patch 元素前（保持 z 序）；带 edge 的 Patch 走原路径。
+    let mut pending: Vec<Polygon<(f64, f64)>> = Vec::new();
     for el in elements {
+        if !pending.is_empty() && !matches!(el, PlotElement::Patch { .. }) {
+            chart
+                .draw_series(pending.drain(..))
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw patches: {}", e)))?;
+        }
         if matches!(el, PlotElement::Text { .. }) {
             continue;
         }
@@ -1600,7 +1827,9 @@ where
                             } else {
                                 let p = match linestyle.as_str() {
                                     // dashed (lines.dashed_pattern): 划 3.7, 隙 1.6
-                                    "--" => Some(vec![(3.7 * ds, true), (3.2 * ds, false)]),
+                                    // 2026-12-19：dash/gap 各短 30%（用户「linestyle='--' 线短 30%，空白也短 30%」——
+                                    // 3.7/3.2 → 2.59/2.24；四处同表定义统一，Line/Patch/step 臂外观一致）
+                                    "--" => Some(vec![(2.59 * ds, true), (2.24 * ds, false)]),
                                     // dotted (lines.dotted_pattern): 点 1, 隙 1.65
                                     ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
                                     // dashdot (lines.dashdot_pattern): 划 6.4, 隙 1.6, 点 1, 隙 1.6
@@ -1757,7 +1986,9 @@ where
                     resolve_marker_edge(edgecolor, *linewidth, rgb, marker_scale, *color_idx);
                 // matplotlib: s 是 marker 面积 (points²)，故直径 = sqrt(s) points，
                 // 像素直径 = sqrt(s) * marker_scale；draw_marker 的 size 是半径。
-                let size = (s.sqrt() * marker_scale / 2.0).max(1.0);
+                // 2026-12-19：直径减 30% 后用户复测「原直径加 5%」——0.7→0.75
+                // （注意非面积 s 换算——直径乘子直接 ×0.75）
+                let size = (s.sqrt() * marker_scale / 2.0 * 0.75).max(1.0);
                 for (&xv, &yv) in x.iter().zip(y.iter()) {
                     let txv = tx(xv);
                     let tyv = ty(yv);
@@ -1823,7 +2054,10 @@ where
                         .unwrap_or(36.0)
                         .sqrt()
                         * marker_scale
-                        / 2.0)
+                        / 2.0
+                        // 2026-12-19：直径减 30% 后用户复测「原直径加 5%」——
+                        // 0.7→0.75，与 Scatter 臂同款
+                        * 0.75)
                         .max(1.0);
                     draw_marker(chart, marker, txv, tyv, size, rgb, edge_rgb, *alpha, edge_w)
                         .map_err(|e| {
@@ -1834,68 +2068,141 @@ where
             PlotElement::Bar {
                 x,
                 height,
-                width,
+                widths,
+                bottoms,
+                bottom_explicit,
+                edgecolors,
+                linewidths,
+                visible,
                 colors,
                 color_idx,
                 ..
             } => {
-                for (i, (&xv, &h)) in x.iter().zip(height.iter()).enumerate() {
-                    let col = match colors.get(i) {
-                        Some(s) if !s.is_empty() => {
-                            parse_color(s, *color_idx + i).unwrap_or(default_color(*color_idx + i))
+                if *visible {
+                    for (i, (&xv, &h)) in x.iter().zip(height.iter()).enumerate() {
+                        let col = match colors.get(i) {
+                            Some(s) if !s.is_empty() => parse_color(s, *color_idx + i)
+                                .unwrap_or(default_color(*color_idx + i)),
+                            _ => default_color(*color_idx),
+                        };
+                        let fill_style: ShapeStyle = to_plotters_color(col).filled();
+                        // 第四批：逐柱描边（edgecolor 非空 = 显式描边——填充层上
+                        // 叠加轮廓；默认空串 = 不描边，视觉零变化）
+                        let stroke_style: Option<ShapeStyle> = edgecolors.get(i).and_then(|s| {
+                            if s.is_empty() {
+                                None
+                            } else {
+                                let ec = parse_color(s, *color_idx + i)
+                                    .unwrap_or_else(|_| default_color(*color_idx + i));
+                                Some(to_plotters_color(ec).stroke_width(
+                                    (linewidths.get(i).copied().unwrap_or(1.0).round().max(1.0))
+                                        as u32,
+                                ))
+                            }
+                        });
+                        let txv = tx(xv);
+                        // 第四批：bottom 基线——显式 = bottoms[i]（无 sticky）；
+                        // 默认 = P0-14 sticky 逻辑（零视觉变化）
+                        let base = if *bottom_explicit {
+                            bottoms.get(i).copied().unwrap_or(0.0)
+                        } else {
+                            0.0
+                        };
+                        let y0 = if *bottom_explicit {
+                            ty(base)
+                        } else if matches!(yscale, crate::figure::scale::AxisScale::Log { .. }) {
+                            f64::NEG_INFINITY
+                        } else {
+                            0.0f64.max(y_min)
+                        };
+                        let th = ty(base + h); // 顶 = 基线 + 高度（默认 base=0 → ty(h) 兼容）
+                        if txv.is_finite() && th.is_finite() {
+                            let w = widths.get(i).copied().unwrap_or(0.8);
+                            let corners = [(txv - w / 2.0, y0), (txv + w / 2.0, th)];
+                            chart
+                                .draw_series(std::iter::once(Rectangle::new(corners, fill_style)))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("Failed to draw bar: {}", e))
+                                })?;
+                            if let Some(st) = &stroke_style {
+                                chart
+                                    .draw_series(std::iter::once(Rectangle::new(corners, *st)))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!(
+                                            "Failed to draw bar edge: {}",
+                                            e
+                                        ))
+                                    })?;
+                            }
                         }
-                        _ => default_color(*color_idx),
-                    };
-                    let fill_style: ShapeStyle = to_plotters_color(col).filled();
-                    let txv = tx(xv);
-                    let th = ty(h);
-                    // P0-14：bar 基线——Log 轴 0 不可表示（-inf 延伸到绘图区底，裁剪）；
-                    // Linear/symlog 0 可表示 → 粘附基线 0（clamp 到可见范围）
-                    let y0 = if matches!(yscale, crate::figure::scale::AxisScale::Log { .. }) {
-                        f64::NEG_INFINITY
-                    } else {
-                        0.0f64.max(y_min)
-                    };
-                    if txv.is_finite() && th.is_finite() {
-                        chart
-                            .draw_series(std::iter::once(Rectangle::new(
-                                [(txv - width / 2.0, y0), (txv + width / 2.0, th)],
-                                fill_style,
-                            )))
-                            .map_err(|e| {
-                                PyRuntimeError::new_err(format!("Failed to draw bar: {}", e))
-                            })?;
                     }
                 }
             }
             PlotElement::BarH {
                 y,
                 width,
-                height,
+                heights,
+                lefts,
+                left_explicit,
+                edgecolors,
+                linewidths,
+                visible,
                 colors,
                 color_idx,
                 ..
             } => {
-                for (i, (&yv, &wv)) in y.iter().zip(width.iter()).enumerate() {
-                    let col = match colors.get(i) {
-                        Some(s) if !s.is_empty() => {
-                            parse_color(s, *color_idx + i).unwrap_or(default_color(*color_idx + i))
+                if *visible {
+                    for (i, (&yv, &wv)) in y.iter().zip(width.iter()).enumerate() {
+                        let col = match colors.get(i) {
+                            Some(s) if !s.is_empty() => parse_color(s, *color_idx + i)
+                                .unwrap_or(default_color(*color_idx + i)),
+                            _ => default_color(*color_idx),
+                        };
+                        let fill_style: ShapeStyle = to_plotters_color(col).filled();
+                        // 第四批：逐柱描边（与 Bar 对称）
+                        let stroke_style: Option<ShapeStyle> = edgecolors.get(i).and_then(|s| {
+                            if s.is_empty() {
+                                None
+                            } else {
+                                let ec = parse_color(s, *color_idx + i)
+                                    .unwrap_or_else(|_| default_color(*color_idx + i));
+                                Some(to_plotters_color(ec).stroke_width(
+                                    (linewidths.get(i).copied().unwrap_or(1.0).round().max(1.0))
+                                        as u32,
+                                ))
+                            }
+                        });
+                        // 第四批：起点——显式 = lefts[i]；默认 = 0（sticky 基线
+                        // x——视觉零变化）
+                        let x0_data = if *left_explicit {
+                            lefts.get(i).copied().unwrap_or(0.0)
+                        } else {
+                            0.0
+                        };
+                        let h = heights.get(i).copied().unwrap_or(0.8);
+                        let tyv = ty(yv);
+                        // mpl：left..left+width（默认 x0=0 → tx(wv) 兼容）
+                        let tx0 = tx(x0_data);
+                        let tx1 = tx(x0_data + wv);
+                        let bar_y0 = tyv - h / 2.0;
+                        let bar_y1 = tyv + h / 2.0;
+                        let corners = [(tx0, bar_y0), (tx1, bar_y1)];
+                        chart
+                            .draw_series(std::iter::once(Rectangle::new(corners, fill_style)))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("Failed to draw barh: {}", e))
+                            })?;
+                        if let Some(st) = &stroke_style {
+                            chart
+                                .draw_series(std::iter::once(Rectangle::new(corners, *st)))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!(
+                                        "Failed to draw barh edge: {}",
+                                        e
+                                    ))
+                                })?;
                         }
-                        _ => default_color(*color_idx),
-                    };
-                    let fill_style: ShapeStyle = to_plotters_color(col).filled();
-                    let tyv = ty(yv);
-                    let twv = tx(wv);
-                    let bar_y0 = tyv - height / 2.0;
-                    let bar_y1 = tyv + height / 2.0;
-                    chart
-                        .draw_series(std::iter::once(Rectangle::new(
-                            [(0.0, bar_y0), (twv, bar_y1)],
-                            fill_style,
-                        )))
-                        .map_err(|e| {
-                            PyRuntimeError::new_err(format!("Failed to draw barh: {}", e))
-                        })?;
+                    }
                 }
             }
             PlotElement::Hist {
@@ -1975,6 +2282,8 @@ where
                 showmeans,
                 showmedians,
                 showextrema,
+                quantiles,
+                bw_method,
                 vert,
                 colors,
                 alpha: _,
@@ -2008,10 +2317,14 @@ where
                     let width = *widths.get(di).unwrap_or(&0.5) * 0.5;
 
                     let mean_val: f64 = dataset.iter().sum::<f64>() / dataset.len() as f64;
-                    let variance: f64 =
-                        dataset.iter().map(|&x| (x - mean_val).powi(2)).sum::<f64>()
-                            / dataset.len() as f64;
-                    let std_val = variance.sqrt();
+                    // bw_method 因子参与高斯核带宽（std×factor——mpl bw_method
+                    // 标量语义；1.0 = 默认现状零变化）
+                    let std_val = {
+                        let variance: f64 =
+                            dataset.iter().map(|&x| (x - mean_val).powi(2)).sum::<f64>()
+                                / dataset.len() as f64;
+                        variance.sqrt() * bw_method
+                    };
 
                     let min_val = *dataset
                         .iter()
@@ -2142,6 +2455,37 @@ where
                                     ))
                                 })?;
                         }
+
+                        // quantiles 分位线（ mpl violinplot quantiles=[...] 语义：
+                        // 每个分位数一条横线——排序后线性插值（np.percentile 默认
+                        // 'linear' 同款）；线宽 1.5、颜色随箱体（mpl Quantiles 子集）
+                        if !quantiles.is_empty() {
+                            let mut sorted = dataset.clone();
+                            sorted.sort_by(|a, b| {
+                                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+                            });
+                            let n = sorted.len();
+                            let q_style = rgb.stroke_width(1);
+                            for &q in quantiles.iter() {
+                                // linear 插值：h = q×(n-1)；lo=floor(h)、frac=h-lo
+                                let h = q * (n.saturating_sub(1)) as f64;
+                                let lo = (h.floor() as usize).min(n - 1);
+                                let hi = (lo + 1).min(n - 1);
+                                let frac = h - h.floor();
+                                let q_val = sorted[lo] * (1.0 - frac) + sorted[hi] * frac;
+                                let half_width = width * 0.5;
+                                let (x1, x2) = (pos - half_width, pos + half_width);
+                                let q_line = vec![to_xy(x1, q_val), to_xy(x2, q_val)];
+                                chart
+                                    .draw_series(std::iter::once(PathElement::new(q_line, q_style)))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!(
+                                            "Failed to draw violin quantile: {}",
+                                            e
+                                        ))
+                                    })?;
+                            }
+                        }
                     }
                 }
             }
@@ -2151,6 +2495,8 @@ where
                 img_h,
                 alpha,
                 interpolation,
+                raw: _,
+                extent,
             } => {
                 let (img_w, img_h) = (*img_w, *img_h);
                 if img_w == 0 || img_h == 0 {
@@ -2162,17 +2508,28 @@ where
                         // 开销与输出面积成正比（而非源像素数），大图快很多。
                         render_image_nearest_bitmap(
                             chart, pixels, img_w, img_h, *alpha, x_min, x_max, y_min, y_max,
+                            *extent,
                         )?;
                     } else {
                         // SVG 后端：每个源 cell 画一个矩形，块状、有明显分界线。
+                        // extent 映射：cell (c,r) 的索引空间角点逆映射回数据空间
+                        //（None → 恒等，零变化）——与 render_image_smooth SVG 分支同构。
+                        let (ex0, ex_span, ey0, ey_span) = match *extent {
+                            Some((a, b, c, d)) => (a, (b - a), c, (d - c)),
+                            None => (0.0, img_w as f64, 0.0, img_h as f64),
+                        };
                         for r in 0..img_h {
                             let row_base = r * img_w;
                             for c in 0..img_w {
                                 let (pr, pg, pb) = pixels[row_base + c];
                                 let style = plotters::style::RGBAColor(pr, pg, pb, *alpha).filled();
+                                let x0 = ex0 + c as f64 / img_w as f64 * ex_span;
+                                let x1 = ex0 + (c + 1) as f64 / img_w as f64 * ex_span;
+                                let y0 = ey0 + r as f64 / img_h as f64 * ey_span;
+                                let y1 = ey0 + (r + 1) as f64 / img_h as f64 * ey_span;
                                 chart
                                     .draw_series(std::iter::once(Rectangle::new(
-                                        [(c as f64, r as f64), ((c + 1) as f64, (r + 1) as f64)],
+                                        [(x0, y0), (x1, y1)],
                                         style,
                                     )))
                                     .map_err(|e| {
@@ -2189,7 +2546,7 @@ where
                     let bicubic = interpolation != "bilinear";
                     render_image_smooth(
                         chart, pixels, img_w, img_h, *alpha, bicubic, bitmap, x_min, x_max, y_min,
-                        y_max,
+                        y_max, *extent,
                     )?;
                 }
             }
@@ -2197,9 +2554,11 @@ where
                 y,
                 x_min: seg_x0,
                 x_max: seg_x1,
+                x_frac,
                 color,
                 linewidth,
                 color_idx,
+                alpha,
                 ..
             } => {
                 let tyv = ty(*y);
@@ -2207,11 +2566,16 @@ where
                     continue;
                 }
                 let col = parse_color(color, *color_idx).unwrap_or(RgbColor(0, 0, 0));
-                // 端点：None = 全幅（axhline）；Some = 数据坐标 → 图表
-                // 坐标（tx 变换）；log 轴非正端点 → mask 跳过（与 rsplotlib
-                // log 语义一致；mpl 默认 nonpositive='clip' 为 clip 到轴底）
-                let (cx0, cx1) = match (seg_x0, seg_x1) {
-                    (Some(x0), Some(x1)) => {
+                // 端点：x_frac（第十批——mpl axhline xmin/xmax axes
+                // fraction——渲染期 against bounds 解析——draw-time 语义）
+                // 优先；数据端点（Some）→ tx 变换；None = 全幅（axhline
+                // 现状）；log 轴非正端点 → mask 跳过（与 rsplotlib log 语义
+                // 一致；mpl 默认 nonpositive='clip' 为 clip 到轴底）
+                let (cx0, cx1) = match (x_frac, seg_x0, seg_x1) {
+                    (Some((f0, f1)), _, _) => {
+                        (x_min + f0 * (x_max - x_min), x_min + f1 * (x_max - x_min))
+                    }
+                    (_, Some(x0), Some(x1)) => {
                         let (tx0, tx1) = (tx(*x0), tx(*x1));
                         if !tx0.is_finite() || !tx1.is_finite() {
                             continue;
@@ -2220,15 +2584,19 @@ where
                     }
                     _ => (x_min, x_max),
                 };
-                draw_single_line(chart, cx0, tyv, cx1, tyv, col, *linewidth, font_scale)?;
+                draw_single_line_alpha(
+                    chart, cx0, tyv, cx1, tyv, col, *linewidth, font_scale, *alpha,
+                )?;
             }
             PlotElement::VLine {
                 x,
                 y_min: seg_y0,
                 y_max: seg_y1,
+                y_frac,
                 color,
                 linewidth,
                 color_idx,
+                alpha,
                 ..
             } => {
                 let txv = tx(*x);
@@ -2236,9 +2604,13 @@ where
                     continue;
                 }
                 let col = parse_color(color, *color_idx).unwrap_or(RgbColor(0, 0, 0));
-                // 端点语义同 HLine（ty 变换；None = 全幅 axvline）
-                let (cy0, cy1) = match (seg_y0, seg_y1) {
-                    (Some(y0), Some(y1)) => {
+                // 端点语义同 HLine（y_frac（第十批）优先；数据端点 ty 变换；
+                // None = 全幅 axvline 现状）
+                let (cy0, cy1) = match (y_frac, seg_y0, seg_y1) {
+                    (Some((f0, f1)), _, _) => {
+                        (y_min + f0 * (y_max - y_min), y_min + f1 * (y_max - y_min))
+                    }
+                    (_, Some(y0), Some(y1)) => {
                         let (ty0, ty1) = (ty(*y0), ty(*y1));
                         if !ty0.is_finite() || !ty1.is_finite() {
                             continue;
@@ -2247,7 +2619,9 @@ where
                     }
                     _ => (y_min, y_max),
                 };
-                draw_single_line(chart, txv, cy0, txv, cy1, col, *linewidth, font_scale)?;
+                draw_single_line_alpha(
+                    chart, txv, cy0, txv, cy1, col, *linewidth, font_scale, *alpha,
+                )?;
             }
             PlotElement::HSpan {
                 y1,
@@ -2336,9 +2710,72 @@ where
                 if let Some(((cx0, cy0), (cx1, cy1))) =
                     clip_infinite_line_to_rect((tx1, ty1), (tx2, ty2), (rx0, rx1, ry0, ry1))
                 {
-                    draw_single_line(chart, cx0, cy0, cx1, cy1, col, *linewidth, font_scale)?;
+                    // 第十五批：linestyle dash 接线（旧 `let _ = linestyle`
+                    // 显式丢弃——字段已存但渲染恒实线）——named 图案值与
+                    // Line 臂完全一致（同串同外观）+ "dashes=" 编码
+                    // （parse_dash_encoding 同文件）；直线单段切分
+                    // （compute_dash_segments 与 Line 同款）+ 逐段
+                    // draw_single_line——round 端帽微渗可接受（dash_capstyle
+                    // butt 语义——记录）；SVG 亦切分（直线单段相位一致——
+                    // 无需注入机制——记录）；"-"/未知 → 实线照旧（字节级
+                    // 守卫）。
+                    let (pw_d, ph_d) = {
+                        let dim = chart.plotting_area().dim_in_pixel();
+                        (dim.0 as f64, dim.1 as f64)
+                    };
+                    let xpp = if pw_d > 0.0 {
+                        (x_max - x_min) / pw_d
+                    } else {
+                        1.0
+                    };
+                    let ypp = if ph_d > 0.0 {
+                        (y_max - y_min) / ph_d
+                    } else {
+                        1.0
+                    };
+                    let ds = linewidth.max(0.1) * font_scale;
+                    let (dash_pat, dash_off): (Option<Vec<(f64, bool)>>, f64) =
+                        if let Some(rest) = linestyle.strip_prefix("dashes=") {
+                            match parse_dash_encoding(rest, ds) {
+                                Some((off, pat)) => (Some(pat), off),
+                                None => (None, 0.0),
+                            }
+                        } else {
+                            let p = match linestyle.as_str() {
+                                // 2026-12-19：dash/gap 各短 30%（用户「linestyle='--' 线短 30%，空白也短 30%」——
+                                // 3.7/3.2 → 2.59/2.24；四处同表定义统一，Line/Patch/step 臂外观一致）
+                                "--" => Some(vec![(2.59 * ds, true), (2.24 * ds, false)]),
+                                ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
+                                "-." => Some(vec![
+                                    (6.4 * ds, true),
+                                    (1.6 * ds, false),
+                                    (1.0 * ds, true),
+                                    (1.6 * ds, false),
+                                ]),
+                                _ => None,
+                            };
+                            (p, 0.0)
+                        };
+                    if let Some(pat) = &dash_pat {
+                        let dashes = compute_dash_segments(
+                            &[(cx0, cy0), (cx1, cy1)],
+                            pat,
+                            xpp,
+                            ypp,
+                            dash_off,
+                        );
+                        for d in &dashes {
+                            if d.len() >= 2 {
+                                draw_single_line(
+                                    chart, d[0].0, d[0].1, d[1].0, d[1].1, col, *linewidth,
+                                    font_scale,
+                                )?;
+                            }
+                        }
+                    } else {
+                        draw_single_line(chart, cx0, cy0, cx1, cy1, col, *linewidth, font_scale)?;
+                    }
                 }
-                let _ = linestyle;
             }
             PlotElement::Patch {
                 vertices,
@@ -2347,6 +2784,7 @@ where
                 edge,
                 linewidth,
                 alpha,
+                linestyle,
             } => {
                 if vertices.len() < 2 {
                     continue;
@@ -2360,9 +2798,15 @@ where
                 if pts.len() < 2 {
                     continue;
                 }
-                // 填充：plotters Polygon（与 pie 扇区填充同原语）；alpha 混合
+                // 填充：plotters Polygon（与 pie 扇区填充同原语）；alpha 混合。
+                // fill-only（无 edge）时聚合到批量缓冲，一次 draw_series 绘制；
+                // 带 edge 时先 flush 缓冲再走原路径（保持填充/描边的绘制顺序）。
                 if let Some(f) = face {
                     let rgb = to_plotters_color(*f);
+                    if edge.is_none() {
+                        pending.push(Polygon::new(pts.clone(), rgb.mix(*alpha).filled()));
+                        continue;
+                    }
                     chart
                         .draw_series(std::iter::once(Polygon::new(
                             pts.clone(),
@@ -2372,14 +2816,104 @@ where
                             PyRuntimeError::new_err(format!("Failed to draw patch fill: {}", e))
                         })?;
                 }
-                // 描边：逐边 draw_single_line（收 crate RgbColor，与 AxLine 一致；闭合回起点）
+                // 描边：2026-12-19 item 4+5 重写——此前逐边 draw_single_line
+                // （plotters 原生粗线，短边 Z 形/星形/粗细不均——Circle 100 段
+                // 多边形每段短斜线尤甚）+ linestyle 字段被忽略恒实线。现统一
+                // 走 Line 臂同款高质量路径：闭合多边形拼成单条 closed polyline
+                // → render_polyline（位图 AA 等宽 / SVG 原生描边）；linestyle
+                // '--'/':'/'-.'/'dashes=' → compute_dash_segments 逐段切分
+                // （图案与 Line 臂完全一致——同串同外观）。
                 if let Some(e) = edge {
-                    let n = pts.len();
-                    let segs = if *closed && n >= 3 { n } else { n - 1 };
-                    for i in 0..segs {
-                        let (x1, y1) = pts[i];
-                        let (x2, y2) = pts[(i + 1) % n];
-                        draw_single_line(chart, x1, y1, x2, y2, *e, *linewidth, font_scale)?;
+                    let rgb_e = to_plotters_color(*e);
+                    let lw_px = ((*linewidth) * font_scale).max(1.0).round() as u32;
+                    let width_px = (lw_px as i32 - 1).max(1) as f64;
+                    // 闭合 → 首尾拼接成单条 polyline（render_polyline 不自动闭合）
+                    let outline: Vec<(f64, f64)> = if *closed && pts.len() >= 3 {
+                        let mut v = pts.clone();
+                        v.push(pts[0]);
+                        v
+                    } else {
+                        pts.clone()
+                    };
+                    // dash 图案解析（Line 臂 1821-1843 同款——named + dashes= 编码）
+                    let (pw_d, ph_d) = {
+                        let dim = chart.plotting_area().dim_in_pixel();
+                        (dim.0 as f64, dim.1 as f64)
+                    };
+                    let x_per_pix = if pw_d > 0.0 {
+                        (x_max - x_min) / pw_d
+                    } else {
+                        1.0
+                    };
+                    let y_per_pix = if ph_d > 0.0 {
+                        (y_max - y_min) / ph_d
+                    } else {
+                        1.0
+                    };
+                    let lw_nominal = (*linewidth).max(0.1);
+                    let ds = lw_nominal * font_scale;
+                    let (dash_pattern, dash_offset_px): (Option<Vec<(f64, bool)>>, f64) =
+                        if let Some(rest) = linestyle.strip_prefix("dashes=") {
+                            match parse_dash_encoding(rest, ds) {
+                                Some((off, pat)) => (Some(pat), off),
+                                None => (None, 0.0),
+                            }
+                        } else {
+                            let p = match linestyle.as_str() {
+                                // 2026-12-19：dash/gap 各短 30%（用户「linestyle='--' 线短 30%，空白也短 30%」——
+                                // 3.7/3.2 → 2.59/2.24；四处同表定义统一，Line/Patch/step 臂外观一致）
+                                "--" => Some(vec![(2.59 * ds, true), (2.24 * ds, false)]),
+                                ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
+                                "-." => Some(vec![
+                                    (6.4 * ds, true),
+                                    (1.6 * ds, false),
+                                    (1.0 * ds, true),
+                                    (1.6 * ds, false),
+                                ]),
+                                _ => None,
+                            };
+                            (p, 0.0)
+                        };
+                    if let Some(pattern) = &dash_pattern {
+                        if bitmap {
+                            // 位图：按像素图案切分逐段 AA 渲染（butt 端帽——
+                            // matplotlib 默认 dash_capstyle）
+                            let dashes = compute_dash_segments(
+                                &outline,
+                                pattern,
+                                x_per_pix,
+                                y_per_pix,
+                                dash_offset_px,
+                            );
+                            for dash in &dashes {
+                                render_polyline(
+                                    chart, dash, &rgb_e, width_px, "butt", bitmap, x_min, x_max,
+                                    y_min, y_max, *alpha,
+                                )?;
+                            }
+                        } else {
+                            // SVG：整条连续 polyline + stroke-dasharray 注入
+                            // （Line 臂 1863-1885 同款机制）
+                            render_polyline(
+                                chart, &outline, &rgb_e, width_px, "butt", bitmap, x_min, x_max,
+                                y_min, y_max, *alpha,
+                            )?;
+                            let (x0, y0) = chart.backend_coord(&outline[0]);
+                            let color_hex =
+                                format!("#{:02X}{:02X}{:02X}", rgb_e.0, rgb_e.1, rgb_e.2);
+                            let dasharray = pattern
+                                .iter()
+                                .map(|(len, _)| format!("{:.2}", len))
+                                .collect::<Vec<_>>()
+                                .join(",");
+                            push_svg_dash_inject(color_hex, x0, y0, dasharray);
+                        }
+                    } else {
+                        // 实线：AA 等宽 polyline（item 4——消逐边短斜线粗细不均）
+                        render_polyline(
+                            chart, &outline, &rgb_e, width_px, "round", bitmap, x_min, x_max,
+                            y_min, y_max, *alpha,
+                        )?;
                     }
                 }
             }
@@ -2387,9 +2921,15 @@ where
                 x,
                 labels,
                 colors,
-                autopct,
+                autopct_labels,
                 startangle,
                 explode,
+                radius,
+                center,
+                counterclock,
+                pctdistance,
+                labeldistance,
+                wedge_visible,
             } => {
                 let total: f64 = x.iter().sum();
                 if total <= 0.0 {
@@ -2411,53 +2951,59 @@ where
                 let s = px_per_x.min(px_per_y);
                 let sx = if px_per_x > 0.0 { s / px_per_x } else { 1.0 };
                 let sy = if px_per_y > 0.0 { s / px_per_y } else { 1.0 };
+                // 第五批：counterclock（mpl counterclock——false = 顺时针）；
+                // center 数据坐标平移；radius 整体比例。
+                let dir = if *counterclock { 1.0 } else { -1.0 };
+                let (cx, cy) = *center;
                 let mut current_angle = startangle.to_radians();
-                let pie_colors = colors
-                    .as_ref()
-                    .map(|c| c.iter().map(|s| s.as_str()).collect::<Vec<_>>());
                 for (i, &val) in x.iter().enumerate() {
                     if val <= 0.0 {
                         continue;
                     }
                     let angle = (val / total) * 360.0_f64;
                     let angle_rad = angle.to_radians();
-                    let end_angle = current_angle + angle_rad;
-                    let mid_angle = current_angle + angle_rad / 2.0;
-                    // explode：沿扇形中线方向向外偏移 explode[i] 倍半径
-                    let exp = explode
-                        .as_ref()
-                        .and_then(|e| e.get(i))
-                        .copied()
-                        .unwrap_or(0.0);
-                    let ox = mid_angle.cos() * exp * sx;
-                    let oy = mid_angle.sin() * exp * sy;
-                    let col = if let Some(ref pc) = pie_colors {
-                        let ci =
-                            parse_color(pc.get(i).unwrap_or(&""), i).unwrap_or(default_color(i));
-                        to_plotters_color(ci)
-                    } else {
-                        to_plotters_color(default_color(i))
-                    };
-                    let steps = ((angle_rad / 0.05).ceil() as usize).max(3);
-                    let mut vertices = vec![(ox, oy)];
-                    for j in 0..=steps {
-                        let a = current_angle + (j as f64 / steps as f64) * angle_rad;
-                        vertices.push((a.cos() * sx + ox, a.sin() * sy + oy));
+                    let end_angle = current_angle + dir * angle_rad;
+                    let mid_angle = current_angle + dir * angle_rad / 2.0;
+                    // explode：沿扇形中线方向向外偏移 explode[i] 倍半径（mpl
+                    // explode = radius 的分数——第五批随 radius 比例）；center
+                    // 数据坐标平移。
+                    let exp = explode.get(i).copied().unwrap_or(0.0);
+                    let eox = mid_angle.cos() * exp * radius * sx;
+                    let eoy = mid_angle.sin() * exp * radius * sy;
+                    let wx = cx + eox; // wedge 中心（含 explode 偏移）
+                    let wy = cy + eoy;
+                    // colors 恒满长度 vec：空串 = 未设置——parse_color("") 宽松
+                    // 回退 default_color(i)，与原 None 分支视觉相同。
+                    let col = to_plotters_color(
+                        parse_color(colors.get(i).map(|s| s.as_str()).unwrap_or(""), i)
+                            .unwrap_or(default_color(i)),
+                    );
+                    // 逐 wedge 可见（第五批）：false 跳过多边形——label/autopct
+                    // 为独立艺术家（mpl 语义）仍绘制。
+                    if wedge_visible.get(i).copied().unwrap_or(true) {
+                        let steps = ((angle_rad / 0.05).ceil() as usize).max(3);
+                        let mut vertices = vec![(wx, wy)];
+                        for j in 0..=steps {
+                            let a = current_angle + dir * (j as f64 / steps as f64) * angle_rad;
+                            vertices.push((wx + a.cos() * radius * sx, wy + a.sin() * radius * sy));
+                        }
+                        chart
+                            .draw_series(std::iter::once(Polygon::new(
+                                vertices,
+                                col.mix(0.85).filled(),
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("Failed to draw pie: {}", e))
+                            })?;
                     }
-                    chart
-                        .draw_series(std::iter::once(Polygon::new(
-                            vertices,
-                            col.mix(0.85).filled(),
-                        )))
-                        .map_err(|e| {
-                            PyRuntimeError::new_err(format!("Failed to draw pie: {}", e))
-                        })?;
                     if let Some(lbls) = labels
                         && let Some(l) = lbls.get(i)
                     {
-                        let label_r = 1.3;
-                        let lx = mid_angle.cos() * label_r * sx + ox;
-                        let ly = mid_angle.sin() * label_r * sy + oy;
+                        // 第五批：labeldistance × radius（默认 1.3×1 与现状
+                        // 相同）；锚点 = wedge 中心（含 explode + center）。
+                        let label_r = labeldistance * radius;
+                        let lx = mid_angle.cos() * label_r * sx + wx;
+                        let ly = mid_angle.sin() * label_r * sy + wy;
                         // 使用 BLACK 让 font.color() 返回 TextStyle，再 .pos() 调整锚点
                         let pie_family = font_stack::select_family(l);
                         let pie_label_style: TextStyle = FontDesc::from((
@@ -2476,19 +3022,16 @@ where
                                 PyRuntimeError::new_err(format!("Failed to draw pie label: {}", e))
                             })?;
                     }
-                    if let Some(fmt) = autopct {
-                        let pct = val / total * 100.0;
-                        let text = if fmt == "%1.1f%%" || fmt.contains("%%") {
-                            format!("{:.1}%", pct)
-                        } else if fmt == "%d%%" {
-                            format!("{}%", pct as i32)
-                        } else {
-                            format!("{:.1}%", pct)
-                        };
-                        let text_r = 0.7;
-                        let tx = mid_angle.cos() * text_r * sx + ox;
-                        let ty = mid_angle.sin() * text_r * sy + oy;
-                        let autopct_family = font_stack::select_family(&text);
+                    // 第五批：autopct 预计算字符串（格式串启发式 / callable(pct)
+                    // ——创建期计算，PieTextHandle set_text 可写）；pctdistance ×
+                    // radius 径向位置（默认 0.7×1 与现状相同）。
+                    if let Some(al) = autopct_labels
+                        && let Some(text) = al.get(i)
+                    {
+                        let text_r = pctdistance * radius;
+                        let tx = mid_angle.cos() * text_r * sx + wx;
+                        let ty = mid_angle.sin() * text_r * sy + wy;
+                        let autopct_family = font_stack::select_family(text);
                         let autopct_style: TextStyle = FontDesc::from((
                             autopct_family.as_str(),
                             scale_font(11.0 * DEFAULT_FONT_SCALE, font_scale),
@@ -2497,7 +3040,7 @@ where
                         .pos(Pos::new(HPos::Center, VPos::Center));
                         chart
                             .draw_series(std::iter::once(plotters::element::Text::new(
-                                text,
+                                text.clone(),
                                 (tx, ty),
                                 autopct_style,
                             )))
@@ -2635,13 +3178,42 @@ where
                 xerr,
                 fmt,
                 color,
+                ecolor,
+                elinewidth,
+                capthick,
                 capsize,
+                lolims,
+                uplims,
+                xlolims,
+                xuplims,
+                yerr_lo,
+                yerr_hi,
+                xerr_lo,
+                xerr_hi,
                 ..
             } => {
                 let idx = 0;
                 let col = parse_color(color, idx).unwrap_or(default_color(idx));
                 let rgb = to_plotters_color(col);
-                let line_style: ShapeStyle = rgb.stroke_width(1);
+                // 第四批：误差棒色/线宽/端帽线宽（mpl ecolor/elinelinewidth/
+                // capthick；默认随原外观——color/1.0/1.0）。line_style 现为
+                // 误差线样式；marker 仍用主线色 rgb。
+                let err_rgb = match ecolor.as_ref() {
+                    Some(s) => to_plotters_color(
+                        parse_color(s, idx).unwrap_or_else(|_| default_color(idx)),
+                    ),
+                    None => to_plotters_color(col),
+                };
+                // 第十五批：elinewidth/capthick 回退 mpl 忠实——None →
+                // lines.linewidth 消费（fallback 1.5 = mpl rcParams 基础值
+                // ——plot 约定 2793 同款；旧 1.0 硬编码为偏差——视觉变化=
+                // 偏差修正）；capthick 级联（unwrap_or(elw)）。
+                let elw = elinewidth.unwrap_or_else(|| {
+                    crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5)
+                });
+                let line_style: ShapeStyle = err_rgb.stroke_width((elw.round().max(1.0)) as u32);
+                let cap_style: ShapeStyle =
+                    err_rgb.stroke_width((capthick.unwrap_or(elw).round().max(1.0)) as u32);
                 let cap_half = capsize / 2.0;
                 for (i, (&xv, &yv)) in x.iter().zip(y.iter()).enumerate() {
                     let txv = tx(xv);
@@ -2649,75 +3221,99 @@ where
                     if !txv.is_finite() || !tyv.is_finite() {
                         continue;
                     }
-                    let ye = if let Some(vec) = yerr.as_ref() {
-                        if i < vec.len() { vec[i] } else { 0.0_f64 }
-                    } else {
-                        0.0
+                    // 端点解析：(n,2) 形态（yerr_lo/hi[i] 逐点两臂——mpl
+                    // yerr=[[lo..],[hi..]]/[[lo,hi]逐点] 语义）优先；None 回退
+                    // 旧对称 ±err（ty(yv∓ye)——零变化）。单侧极限（lolims/
+                    // uplims）在对称形态下照旧；(n,2) 形态下两臂已是显式端点
+                    // （极限标志与之组合属边缘——子集：极限仅在对称形态生效）。
+                    let pick = |v: Option<&Vec<f64>>| -> Option<f64> {
+                        v.and_then(|vec| vec.get(i).copied())
                     };
-                    let xe = if let Some(vec) = xerr.as_ref() {
-                        if i < vec.len() { vec[i] } else { 0.0_f64 }
-                    } else {
-                        0.0
-                    };
-                    if ye != 0.0 {
-                        let ty_lo = ty(yv - ye);
-                        let ty_hi = ty(yv + ye);
-                        if ty_lo.is_finite() && ty_hi.is_finite() {
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(txv, ty_lo), (txv, ty_hi)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar line: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(txv - cap_half, ty_lo), (txv + cap_half, ty_lo)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar cap: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(txv - cap_half, ty_hi), (txv + cap_half, ty_hi)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar cap: {}", e))
-                                })?;
+                    let (ty_lo, ty_hi) = match (pick(yerr_lo.as_ref()), pick(yerr_hi.as_ref())) {
+                        (Some(lo_e), Some(hi_e)) => (ty(yv - lo_e), ty(yv + hi_e)),
+                        _ => {
+                            let ye = yerr
+                                .as_ref()
+                                .and_then(|vec| vec.get(i).copied())
+                                .unwrap_or(0.0);
+                            let lo_i = lolims.get(i).copied().unwrap_or(false);
+                            let hi_i = uplims.get(i).copied().unwrap_or(false);
+                            (
+                                if lo_i { ty(yv) } else { ty(yv - ye) },
+                                if hi_i { ty(yv) } else { ty(yv + ye) },
+                            )
                         }
+                    };
+                    let (tx_lo, tx_hi) = match (pick(xerr_lo.as_ref()), pick(xerr_hi.as_ref())) {
+                        (Some(lo_e), Some(hi_e)) => (tx(xv - lo_e), tx(xv + hi_e)),
+                        _ => {
+                            let xe = xerr
+                                .as_ref()
+                                .and_then(|vec| vec.get(i).copied())
+                                .unwrap_or(0.0);
+                            let xlo_i = xlolims.get(i).copied().unwrap_or(false);
+                            let xhi_i = xuplims.get(i).copied().unwrap_or(false);
+                            (
+                                if xlo_i { tx(xv) } else { tx(xv - xe) },
+                                if xhi_i { tx(xv) } else { tx(xv + xe) },
+                            )
+                        }
+                    };
+                    // y 误差棒（ty_lo≠ty_hi 即有延伸——对称 ye=0 与 (n,2) 两臂相等均跳过）
+                    if (ty_lo - ty_hi).abs() > f64::EPSILON
+                        && ty_lo.is_finite()
+                        && ty_hi.is_finite()
+                    {
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(txv, ty_lo), (txv, ty_hi)],
+                                line_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar line: {}", e))
+                            })?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(txv - cap_half, ty_lo), (txv + cap_half, ty_lo)],
+                                cap_style,
+                            )))
+                            .map_err(|e| PyRuntimeError::new_err(format!("ErrorBar cap: {}", e)))?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(txv - cap_half, ty_hi), (txv + cap_half, ty_hi)],
+                                cap_style,
+                            )))
+                            .map_err(|e| PyRuntimeError::new_err(format!("ErrorBar cap: {}", e)))?;
                     }
-                    if xe != 0.0 {
-                        let tx_lo = tx(xv - xe);
-                        let tx_hi = tx(xv + xe);
-                        if tx_lo.is_finite() && tx_hi.is_finite() {
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(tx_lo, tyv), (tx_hi, tyv)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar xline: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(tx_lo, tyv - cap_half), (tx_lo, tyv + cap_half)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
-                                })?;
-                            chart
-                                .draw_series(std::iter::once(PathElement::new(
-                                    vec![(tx_hi, tyv - cap_half), (tx_hi, tyv + cap_half)],
-                                    line_style,
-                                )))
-                                .map_err(|e| {
-                                    PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
-                                })?;
-                        }
+                    // x 误差棒（同型）
+                    if (tx_lo - tx_hi).abs() > f64::EPSILON
+                        && tx_lo.is_finite()
+                        && tx_hi.is_finite()
+                    {
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(tx_lo, tyv), (tx_hi, tyv)],
+                                line_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar xline: {}", e))
+                            })?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(tx_lo, tyv - cap_half), (tx_lo, tyv + cap_half)],
+                                cap_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
+                            })?;
+                        chart
+                            .draw_series(std::iter::once(PathElement::new(
+                                vec![(tx_hi, tyv - cap_half), (tx_hi, tyv + cap_half)],
+                                cap_style,
+                            )))
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("ErrorBar xcap: {}", e))
+                            })?;
                     }
                     if !fmt.is_empty() {
                         let marker_name = fmt;
@@ -2735,43 +3331,131 @@ where
                 markerfmt,
                 ..
             } => {
-                let col = RgbColor(0, 0, 200);
+                // 第十八批：mpl stem 忠实（_axes.py:3484-3532）——色硬编码
+                // 纯蓝 → default_color(0)（mpl linefmt 默认 "C0-"——循环色 0
+                // 固定——legend default_color(idx) cycle 不一致记录）+ linewidth
+                // 1.0 → lines.linewidth 消费（fallback 1.5——mpl vlines/plot
+                // 默认 rcParams 同款——渲染/legend 不一致既有修复）。
+                // 第二十二批：linefmt 复合解析（parse_fmt_string——axes.rs——
+                // plot fmt 同款解析器——mpl _process_plot_format 语义——'r--'→
+                // (None,"--","r")/'C0-'→(None,"-","C0")）——色覆盖（mpl linefmt
+                // color——默认 C0——'C0-' ≡ default_color(0) 决定性守卫）+
+                // linestyle dash（旧 else 分支 draw_single_line 恒实线——第十八
+                // 批顺延——本批接线）。marker 忽略（markers 经 markerfmt——mpl
+                // stem 语义——记录）。
+                let (_fmt_marker, fmt_ls, fmt_color) =
+                    crate::figure::axes::parse_fmt_string(linefmt).unwrap_or((None, None, None));
+                let col = match &fmt_color {
+                    Some(c) => parse_color(c, 0).unwrap_or(default_color(0)),
+                    None => default_color(0),
+                };
                 let rgb = to_plotters_color(col);
+                let lw_pt =
+                    crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5);
                 let baseline = ty(0.0);
-                if linefmt == "-" || linefmt.is_empty() {
-                    let lw_px = (1.0 * font_scale).round().max(1.0) as u32;
-                    let line_style: ShapeStyle = rgb.stroke_width(lw_px);
-                    for (&xv, &yv) in x.iter().zip(y.iter()) {
-                        let txv = tx(xv);
-                        let tyv = ty(yv);
-                        if !txv.is_finite() || !tyv.is_finite() || !baseline.is_finite() {
-                            continue;
+                // mpl 3530-3532 baseline 水平线补全（plot(min..max at bottom
+                // ——C3 循环色 3——rsplotlib 此前完全缺失——x 有限范围跨度；
+                // log 尺度 ty(0)=-inf 守卫跳过）。
+                let mut bx0 = f64::INFINITY;
+                let mut bx1 = f64::NEG_INFINITY;
+                let mut has_x = false;
+                for &xv in x.iter() {
+                    let txv = tx(xv);
+                    if txv.is_finite() {
+                        bx0 = bx0.min(txv);
+                        bx1 = bx1.max(txv);
+                        has_x = true;
+                    }
+                }
+                if has_x && baseline.is_finite() {
+                    let base_col = default_color(3);
+                    draw_single_line(
+                        chart, bx0, baseline, bx1, baseline, base_col, lw_pt, font_scale,
+                    )?;
+                }
+                // 第二十二批：linefmt linestyle dash——named pattern 与 Line
+                // 臂代码值同表（'--' 3.7/3.2——':' 1.0/1.65——'-.' 6.4/1.6/1.0/
+                // 1.6——注释「隙 1.6」与代码不符既有——同串同外观原则）——
+                // compute_dash_segments 逐茎线切分 + per-run 子段 draw_single_line
+                // （axline 第十五批同款先例——bitmap/SVG 双 works 无注入）；无
+                // pattern（'-'/未知/空）→ 既有 solid 双分支（字节级守卫）。
+                let ds_stem = lw_pt * font_scale;
+                let dash_pattern_stem: Option<Vec<(f64, bool)>> = match fmt_ls.as_deref() {
+                    Some("--") => Some(vec![(3.7 * ds_stem, true), (3.2 * ds_stem, false)]),
+                    Some(":") => Some(vec![(1.0 * ds_stem, true), (1.65 * ds_stem, false)]),
+                    Some("-.") => Some(vec![
+                        (6.4 * ds_stem, true),
+                        (1.6 * ds_stem, false),
+                        (1.0 * ds_stem, true),
+                        (1.6 * ds_stem, false),
+                    ]),
+                    _ => None,
+                };
+                // 第二十二批：per_pix 局部计算（Line 臂 1723 同款——chart.
+                // plotting_area().dim_in_pixel——x_min/x_max 函数参作用域）。
+                let (pw_dash, ph_dash) = {
+                    let dim = chart.plotting_area().dim_in_pixel();
+                    (dim.0 as f64, dim.1 as f64)
+                };
+                let x_per_pix = if pw_dash > 0.0 {
+                    (x_max - x_min) / pw_dash
+                } else {
+                    1.0
+                };
+                let y_per_pix = if ph_dash > 0.0 {
+                    (y_max - y_min) / ph_dash
+                } else {
+                    1.0
+                };
+                let lw_px = (lw_pt * font_scale).round().max(1.0) as u32;
+                let line_style: ShapeStyle = rgb.stroke_width(lw_px);
+                for (&xv, &yv) in x.iter().zip(y.iter()) {
+                    let txv = tx(xv);
+                    let tyv = ty(yv);
+                    if !txv.is_finite() || !tyv.is_finite() || !baseline.is_finite() {
+                        continue;
+                    }
+                    if let Some(pattern) = &dash_pattern_stem {
+                        // dash：竖直 2 点茎线 → compute_dash_segments 切分 →
+                        // per-run 子段 draw_single_line（windows(2) 处理多点
+                        // run）。
+                        let stem_pts = [(txv, baseline), (txv, tyv)];
+                        let dashes =
+                            compute_dash_segments(&stem_pts, pattern, x_per_pix, y_per_pix, 0.0);
+                        for dash in &dashes {
+                            for w in dash.windows(2) {
+                                draw_single_line(
+                                    chart, w[0].0, w[0].1, w[1].0, w[1].1, col, lw_pt, font_scale,
+                                )?;
+                            }
                         }
+                    } else if linefmt == "-" || linefmt.is_empty() {
+                        // solid（既有 PathElement 批量路径——'-'/''——字节守卫）。
                         chart
                             .draw_series(std::iter::once(PathElement::new(
                                 vec![(txv, baseline), (txv, tyv)],
                                 line_style,
                             )))
                             .map_err(|e| PyRuntimeError::new_err(format!("Stem line: {}", e)))?;
+                    } else {
+                        // solid（既有 draw_single_line 路径——'-'/未知/'C0-'
+                        // 等——字节守卫）。
+                        draw_single_line(chart, txv, baseline, txv, tyv, col, lw_pt, font_scale)?;
                     }
-                } else {
+                }
+                // 第十八批：mpl 3492-3493 markerfmt ''→' '→无标记（rsplotlib
+                // 旧 or-collapse ''→'o' 偏差——修复：pyplot 条件透传 + 渲染
+                // 守卫 ""/" " 跳过）。
+                if !markerfmt.is_empty() && markerfmt.as_str() != " " {
                     for (&xv, &yv) in x.iter().zip(y.iter()) {
                         let txv = tx(xv);
                         let tyv = ty(yv);
-                        if !txv.is_finite() || !tyv.is_finite() || !baseline.is_finite() {
+                        if !txv.is_finite() || !tyv.is_finite() {
                             continue;
                         }
-                        draw_single_line(chart, txv, baseline, txv, tyv, col, 1.0, font_scale)?;
+                        draw_marker(chart, markerfmt, txv, tyv, 5.0, rgb, rgb, 1.0, 0.0)
+                            .map_err(|e| PyRuntimeError::new_err(format!("Stem marker: {}", e)))?;
                     }
-                }
-                for (&xv, &yv) in x.iter().zip(y.iter()) {
-                    let txv = tx(xv);
-                    let tyv = ty(yv);
-                    if !txv.is_finite() || !tyv.is_finite() {
-                        continue;
-                    }
-                    draw_marker(chart, markerfmt, txv, tyv, 5.0, rgb, rgb, 1.0, 0.0)
-                        .map_err(|e| PyRuntimeError::new_err(format!("Stem marker: {}", e)))?;
                 }
             }
             PlotElement::Step {
@@ -2779,7 +3463,7 @@ where
                 y,
                 where_,
                 color,
-                linestyle: _,
+                linestyle,
                 linewidth,
                 ..
             } => {
@@ -2854,23 +3538,85 @@ where
                 if points.len() < 2 {
                     continue;
                 }
+                // 第二十二批：step linestyle dash 接线（旧 linestyle: _ 忽略
+                // ——named pattern 与 Line 臂代码值同表——compute_dash_segments
+                // 阶梯折线切分 + per-run 子段 draw_single_line——axline 同款先例
+                // ——bitmap/SVG 双 works）；无 pattern（'-'/未知）→ 既有 LineSeries
+                // 实线（字节级守卫）。
+                let ds_step = (*linewidth) * font_scale;
+                let dash_pattern_step: Option<Vec<(f64, bool)>> = match linestyle.as_str() {
+                    // 2026-12-19：dash/gap 各短 30%（同三处 ds 定义——统一外观）
+                    "--" => Some(vec![(2.59 * ds_step, true), (2.24 * ds_step, false)]),
+                    ":" => Some(vec![(1.0 * ds_step, true), (1.65 * ds_step, false)]),
+                    "-." => Some(vec![
+                        (6.4 * ds_step, true),
+                        (1.6 * ds_step, false),
+                        (1.0 * ds_step, true),
+                        (1.6 * ds_step, false),
+                    ]),
+                    _ => None,
+                };
+                // 第二十二批：per_pix 局部计算（Line 臂 1723 同款）。
+                let (pw_dash, ph_dash) = {
+                    let dim = chart.plotting_area().dim_in_pixel();
+                    (dim.0 as f64, dim.1 as f64)
+                };
+                let x_per_pix = if pw_dash > 0.0 {
+                    (x_max - x_min) / pw_dash
+                } else {
+                    1.0
+                };
+                let y_per_pix = if ph_dash > 0.0 {
+                    (y_max - y_min) / ph_dash
+                } else {
+                    1.0
+                };
                 let lw_px = ((*linewidth) * font_scale).round().max(1.0) as u32;
                 let style: ShapeStyle = to_plotters_color(col).stroke_width(lw_px);
-                chart
-                    .draw_series(LineSeries::new(points, style))
-                    .map_err(|e| PyRuntimeError::new_err(format!("Step draw: {}", e)))?;
+                if let Some(pattern) = &dash_pattern_step {
+                    let dashes = compute_dash_segments(&points, pattern, x_per_pix, y_per_pix, 0.0);
+                    for dash in &dashes {
+                        for w in dash.windows(2) {
+                            draw_single_line(
+                                chart, w[0].0, w[0].1, w[1].0, w[1].1, col, *linewidth, font_scale,
+                            )?;
+                        }
+                    }
+                } else {
+                    chart
+                        .draw_series(LineSeries::new(points, style))
+                        .map_err(|e| PyRuntimeError::new_err(format!("Step draw: {}", e)))?;
+                }
             }
-            PlotElement::BoxPlot { data, labels, .. } => {
-                let box_width = 0.6;
+            PlotElement::BoxPlot {
+                data,
+                labels,
+                vert,
+                positions,
+                widths,
+                whis,
+                show_fliers,
+                box_colors,
+                box_linewidths,
+                box_visible,
+                median_colors,
+                sym,
+                show_means,
+                mean_line,
+                notch,
+                patch_artist,
+            } => {
                 for (i, series) in data.iter().enumerate() {
                     if series.is_empty() {
                         continue;
                     }
+                    // Batch 6: box group visibility (mpl showbox semantics —
+                    // whiskers/caps/median/fliers are independent artists and
+                    // are still drawn).
+                    let box_vis = box_visible.get(i).copied().unwrap_or(true);
                     let mut sorted = series.clone();
                     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
                     let n = sorted.len();
-                    let min_val = sorted[0];
-                    let max_val = sorted[n - 1];
                     let q1 = if n % 2 == 0 {
                         let mid = n / 2;
                         median(&sorted[0..mid])
@@ -2885,67 +3631,310 @@ where
                     };
                     let med = median(&sorted);
                     let iqr = q3 - q1;
-                    let lower_whisker = (min_val).max(q1 - 1.5 * iqr);
-                    let upper_whisker = (max_val).min(q3 + 1.5 * iqr);
-                    let tq1 = ty(q1);
-                    let tq3 = ty(q3);
-                    let tmed = ty(med);
-                    let tlower = ty(lower_whisker);
-                    let tupper = ty(upper_whisker);
-                    if !tq1.is_finite()
-                        || !tq3.is_finite()
-                        || !tmed.is_finite()
-                        || !tlower.is_finite()
-                        || !tupper.is_finite()
+                    // 第二十三批：均值（mpl mean = np.mean(x——showmeans
+                    // 渲染消费——默认 False 不渲染）。
+                    let mean_val: f64 = sorted.iter().sum::<f64>() / n as f64;
+                    // Batch 6 whisker semantics fix: farthest data point within
+                    // fence (mpl — previously clamped min/max could place the
+                    // whisker at a position with no data); fence = Q ± whis×IQR.
+                    let fence_lo = q1 - whis * iqr;
+                    let fence_hi = q3 + whis * iqr;
+                    let lower_whisker = sorted
+                        .iter()
+                        .copied()
+                        .find(|&v| v >= fence_lo)
+                        .unwrap_or(fence_lo);
+                    let upper_whisker = sorted
+                        .iter()
+                        .rev()
+                        .copied()
+                        .find(|&v| v <= fence_hi)
+                        .unwrap_or(fence_hi);
+                    // fliers: data points outside the fence (mpl showfliers —
+                    // default true; previously completely missing).
+                    let fliers: Vec<f64> = if *show_fliers {
+                        sorted
+                            .iter()
+                            .copied()
+                            .filter(|&v| v < fence_lo || v > fence_hi)
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    // Batch 6: positions/widths + horizontal (vert=false —
+                    // hist swap precedent: value axis→x, position axis→y;
+                    // previously vert was swallowed by `..` and always vertical
+                    // (silent deviation fix)).
+                    let pos = positions.get(i).copied().unwrap_or(1.0);
+                    let bw = widths.get(i).copied().unwrap_or(0.6);
+                    let is_vert = *vert;
+                    let va1 = if is_vert { ty(q1) } else { tx(q1) };
+                    let va3 = if is_vert { ty(q3) } else { tx(q3) };
+                    let vamed = if is_vert { ty(med) } else { tx(med) };
+                    let valow = if is_vert {
+                        ty(lower_whisker)
+                    } else {
+                        tx(lower_whisker)
+                    };
+                    let vahi = if is_vert {
+                        ty(upper_whisker)
+                    } else {
+                        tx(upper_whisker)
+                    };
+                    if !va1.is_finite()
+                        || !va3.is_finite()
+                        || !vamed.is_finite()
+                        || !valow.is_finite()
+                        || !vahi.is_finite()
                     {
                         continue;
                     }
-                    let cx = (i + 1) as f64;
-                    let col = to_plotters_color(default_color(i));
-                    let fill_style: ShapeStyle = col.mix(0.3).filled();
-                    let line_style: ShapeStyle = col.stroke_width(2);
+                    // Point construction: vertical = (position raw, value ty);
+                    // horizontal = (value tx, position raw) — position raw is
+                    // consistent with the status quo.
+                    let pt =
+                        |vt: f64, p: f64| -> (f64, f64) { if is_vert { (p, vt) } else { (vt, p) } };
+                    // Per-box color (empty string = default_color(i) cycle —
+                    // consistent with the status quo).
+                    let col = match box_colors.get(i) {
+                        Some(s) if !s.is_empty() => parse_color(s, i).unwrap_or(default_color(i)),
+                        _ => default_color(i),
+                    };
+                    let rgb = to_plotters_color(col);
+                    let fill_style: ShapeStyle = rgb.mix(0.3).filled();
+                    // u32 cast (batch 4 lesson — stroke_width takes u32).
+                    let lw_px = (box_linewidths.get(i).copied().unwrap_or(2.0))
+                        .round()
+                        .max(1.0) as u32;
+                    let line_style: ShapeStyle = rgb.stroke_width(lw_px);
+                    // Median color——第二十四批对齐：空 → default_color(1)
+                    // （mpl medianprops.color C1——rcsetup 3407——旧 _ => col
+                    // box 色偏差修正——视觉变化记录；set_color 仍有效（非空
+                    // 走 parse））。
+                    let med_col = match median_colors.get(i) {
+                        Some(s) if !s.is_empty() => parse_color(s, i).unwrap_or(default_color(i)),
+                        _ => default_color(1),
+                    };
+                    let med_rgb = to_plotters_color(med_col);
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![(cx, tlower), (cx, tupper)],
+                            vec![pt(valow, pos), pt(vahi, pos)],
                             line_style,
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot whisker: {}", e)))?;
-                    chart
-                        .draw_series(std::iter::once(Rectangle::new(
-                            [(cx - box_width / 2.0, tq1), (cx + box_width / 2.0, tq3)],
-                            fill_style,
-                        )))
-                        .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot box: {}", e)))?;
-                    chart
-                        .draw_series(std::iter::once(Rectangle::new(
-                            [(cx - box_width / 2.0, tq1), (cx + box_width / 2.0, tq3)],
-                            line_style,
-                        )))
-                        .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot border: {}", e)))?;
+                    if box_vis {
+                        if *notch {
+                            // 第二十四批：notch 多边形——11 顶点（mpl 4988-
+                            // 4994 镜像——notch_left/right = pos±0.25×bw 内凹
+                            // （box 边 ±0.5）——CI = med±1.57×iqr/√n（cbook
+                            // 1253-1254 Gaussian 渐近）——pt 闭包映射——fill+
+                            // edge 双 PathElement（Rectangle 对同款——fill_style/
+                            // line_style 复用）——iqr=0 退化（ci_half=0——notch
+                            // med 处零宽——渲染不崩溃——mpl 同款）。
+                            let ci_half = 1.57 * iqr / (n as f64).sqrt();
+                            let v_cilo = if is_vert {
+                                ty(med - ci_half)
+                            } else {
+                                tx(med - ci_half)
+                            };
+                            let v_cihi = if is_vert {
+                                ty(med + ci_half)
+                            } else {
+                                tx(med + ci_half)
+                            };
+                            let notch_pts: Vec<(f64, f64)> = vec![
+                                pt(va1, pos - bw / 2.0),
+                                pt(va1, pos + bw / 2.0),
+                                pt(v_cilo, pos + bw / 2.0),
+                                pt(vamed, pos + bw * 0.25),
+                                pt(v_cihi, pos + bw / 2.0),
+                                pt(va3, pos + bw / 2.0),
+                                pt(va3, pos - bw / 2.0),
+                                pt(v_cihi, pos - bw / 2.0),
+                                pt(vamed, pos - bw * 0.25),
+                                pt(v_cilo, pos - bw / 2.0),
+                                pt(va1, pos - bw / 2.0),
+                            ];
+                            // 第二十八批：patch_artist gate——填充仅 True（mpl
+                            // do_patch）；False 默认→仅轮廓（do_plot 不填充——
+                            // 偏差修正）。
+                            if *patch_artist {
+                                chart
+                                    .draw_series(std::iter::once(PathElement::new(
+                                        notch_pts.clone(),
+                                        fill_style,
+                                    )))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!("BoxPlot notch: {}", e))
+                                    })?;
+                            }
+                            chart
+                                .draw_series(std::iter::once(PathElement::new(
+                                    notch_pts, line_style,
+                                )))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("BoxPlot notch border: {}", e))
+                                })?;
+                        } else {
+                            // notch=False → 既有 Rectangle 对（字节级守卫——
+                            // 零变化）。
+                            // 第二十八批：patch_artist gate——填充仅 True；False
+                            // 默认→仅轮廓 Rectangle 线（不填充——偏差修正）。
+                            if *patch_artist {
+                                chart
+                                    .draw_series(std::iter::once(Rectangle::new(
+                                        [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
+                                        fill_style,
+                                    )))
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!("BoxPlot box: {}", e))
+                                    })?;
+                            }
+                            chart
+                                .draw_series(std::iter::once(Rectangle::new(
+                                    [pt(va1, pos - bw / 2.0), pt(va3, pos + bw / 2.0)],
+                                    line_style,
+                                )))
+                                .map_err(|e| {
+                                    PyRuntimeError::new_err(format!("BoxPlot border: {}", e))
+                                })?;
+                        }
+                    }
+                    // 第二十四批：median 线 notch 宽度跨度（mpl 4995/5001——
+                    // notched = notch_left..notch_right（±0.25 宽）/ plain =
+                    // box_left..box_right（±0.5 宽）——med_span 条件）+ median
+                    // 宽对齐 1.0（rcsetup medianprops.linewidth 3409——旧 2
+                    // 偏差修正——raw 单位既有——视觉变化记录）。
+                    let med_span = if *notch { bw * 0.25 } else { bw / 2.0 };
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![(cx - box_width / 2.0, tmed), (cx + box_width / 2.0, tmed)],
-                            col.stroke_width(2).filled(),
+                            vec![pt(vamed, pos - med_span), pt(vamed, pos + med_span)],
+                            med_rgb.stroke_width(1).filled(),
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot median: {}", e)))?;
+                    // 第二十三批：mpl showmeans/meanline（4797-4801/4895-4898
+                    // ——showmeans=True → mean 点（'^'——meanprops.marker）或
+                    // 线段（meanline——'--' 虚线——meanprops.linestyle——C2 色
+                    // ——meanprops.color/markerfacecolor）；默认 False——rcParams
+                    // 消费顺延——记录）。mean 色 default_color(2)（mpl C2）；
+                    // size 5.0（rsplotlib marker 约定——mpl markersize 6.0 差异
+                    // 记录）；meanline 宽 1.0（mpl meanprops.linewidth）。
+                    if *show_means {
+                        let vamean = if is_vert { ty(mean_val) } else { tx(mean_val) };
+                        if vamean.is_finite() {
+                            let mean_col = default_color(2);
+                            if *mean_line {
+                                // meanline：'--' 虚线线段（median 线同位调用
+                                // ——compute_dash_segments 切分 + 逐段
+                                // draw_single_line——axline 同款先例——per_pix
+                                // 局部（Line 臂 1723 同款——BoxPlot 臂无此名））。
+                                let (pw_box, ph_box) = {
+                                    let dim = chart.plotting_area().dim_in_pixel();
+                                    (dim.0 as f64, dim.1 as f64)
+                                };
+                                let x_per_pix = if pw_box > 0.0 {
+                                    (x_max - x_min) / pw_box
+                                } else {
+                                    1.0
+                                };
+                                let y_per_pix = if ph_box > 0.0 {
+                                    (y_max - y_min) / ph_box
+                                } else {
+                                    1.0
+                                };
+                                let ds_mean = 1.0 * font_scale;
+                                let pattern_mean: Vec<(f64, bool)> =
+                                    vec![(3.7 * ds_mean, true), (3.2 * ds_mean, false)];
+                                let mline_pts =
+                                    [pt(vamean, pos - bw / 2.0), pt(vamean, pos + bw / 2.0)];
+                                let dashes = compute_dash_segments(
+                                    &mline_pts,
+                                    &pattern_mean,
+                                    x_per_pix,
+                                    y_per_pix,
+                                    0.0,
+                                );
+                                for dash in &dashes {
+                                    for w in dash.windows(2) {
+                                        draw_single_line(
+                                            chart, w[0].0, w[0].1, w[1].0, w[1].1, mean_col, 1.0,
+                                            font_scale,
+                                        )?;
+                                    }
+                                }
+                            } else {
+                                // mean 点：'^' marker（meanprops.marker——C2 色）。
+                                let mean_rgb = to_plotters_color(mean_col);
+                                let (fx, fy) = pt(vamean, pos);
+                                draw_marker(chart, "^", fx, fy, 5.0, mean_rgb, mean_rgb, 1.0, 0.0)
+                                    .map_err(|e| {
+                                        PyRuntimeError::new_err(format!("BoxPlot mean: {}", e))
+                                    })?;
+                            }
+                        }
+                    }
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![
-                                (cx - box_width / 4.0, tlower),
-                                (cx + box_width / 4.0, tlower),
-                            ],
+                            vec![pt(valow, pos - bw / 4.0), pt(valow, pos + bw / 4.0)],
                             line_style,
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot cap: {}", e)))?;
                     chart
                         .draw_series(std::iter::once(PathElement::new(
-                            vec![
-                                (cx - box_width / 4.0, tupper),
-                                (cx + box_width / 4.0, tupper),
-                            ],
+                            vec![pt(vahi, pos - bw / 4.0), pt(vahi, pos + bw / 4.0)],
                             line_style,
                         )))
                         .map_err(|e| PyRuntimeError::new_err(format!("BoxPlot cap: {}", e)))?;
+                    // 第二十三批：mpl sym 语义（4638-4662——sym=''→隐藏 fliers
+                    // （4642-4646）；sym 串→parse_fmt_string marker/color 独立
+                    // 覆盖（4651-4662——None 分量保持默认——marker 默认 'o'/
+                    // color 默认 box 循环色）；sym=None→现状 'o'+box 循环色
+                    // （第六批选择——rcsetup 默认 'o'/'black' 未填充环差异
+                    // 记录——零视觉变化）；size 3.0 保持（mpl markersize 6.0
+                    // 差异记录）。
+                    let sym_hide = sym.as_deref() == Some("");
+                    let (sym_marker_str, sym_color_opt): (String, Option<String>) =
+                        match sym.as_deref() {
+                            Some(s) if !s.is_empty() => {
+                                // 返回序 (marker, linestyle, color)——axes.rs
+                                // 2563（注意与 mpl _process_plot_format 的
+                                // (linestyle, marker, color) 序不同）。
+                                match crate::figure::axes::parse_fmt_string(s) {
+                                    Some((m, _ls, c)) => (m.unwrap_or_else(|| "o".to_string()), c),
+                                    None => ("o".to_string(), None),
+                                }
+                            }
+                            _ => ("o".to_string(), None),
+                        };
+                    if !sym_hide {
+                        // sym 默认色 = rgb（box 循环色——col 已被 med_col
+                        // `_ => col` 移动（3429）——rgb plotters Copy 可用）。
+                        let sym_rgb = match &sym_color_opt {
+                            Some(cs) => {
+                                let parsed = parse_color(cs, i).unwrap_or(default_color(i));
+                                to_plotters_color(parsed)
+                            }
+                            None => rgb,
+                        };
+                        for &fv in &fliers {
+                            let ft = if is_vert { ty(fv) } else { tx(fv) };
+                            let (fx, fy) = pt(ft, pos);
+                            draw_marker(
+                                chart,
+                                sym_marker_str.as_str(),
+                                fx,
+                                fy,
+                                3.0,
+                                sym_rgb,
+                                sym_rgb,
+                                1.0,
+                                0.0,
+                            )
+                            .map_err(|e| {
+                                PyRuntimeError::new_err(format!("BoxPlot flier: {}", e))
+                            })?;
+                        }
+                    }
                     if let Some(lbls) = labels
                         && let Some(l) = lbls.get(i)
                     {
@@ -2956,10 +3945,11 @@ where
                         ))
                         .color(&BLACK)
                         .pos(Pos::new(HPos::Center, VPos::Center));
+                        let (lx, ly) = if is_vert { (pos, -0.3) } else { (-0.3, pos) };
                         chart
                             .draw_series(std::iter::once(plotters::element::Text::new(
                                 l.to_string(),
-                                (cx, -0.3),
+                                (lx, ly),
                                 box_label_style,
                             )))
                             .map_err(|e| {
@@ -2979,7 +3969,13 @@ where
                 textcoords,
                 ha,
                 family,
+                visible,
             } => {
+                // 第八批：visible=false = 渲染跳过文本+箭头（bounds/legend
+                // 不受影响——Text P0-3 同款子集）。
+                if !*visible {
+                    continue;
+                }
                 let col = parse_color(color, 0).unwrap_or(RgbColor(0, 0, 0));
                 let rgb = to_plotters_color(col);
 
@@ -3086,6 +4082,7 @@ where
                     x_max,
                     y_min,
                     y_max,
+                    false,
                 )?;
             }
             PlotElement::Text { .. } => {}
@@ -3104,6 +4101,7 @@ where
                 fontsize,
                 color,
                 font_family,
+                font_weight,
                 ha,
                 va,
                 rotation,
@@ -3158,9 +4156,16 @@ where
                     x_max,
                     y_min,
                     y_max,
+                    mathtext::is_bold_weight(font_weight.as_deref()),
                 )?;
             }
         }
+    }
+    // 循环结束：flush 尾部聚合的 fill-only Patch
+    if !pending.is_empty() {
+        chart
+            .draw_series(pending.drain(..))
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw patches: {}", e)))?;
     }
     Ok(())
 }

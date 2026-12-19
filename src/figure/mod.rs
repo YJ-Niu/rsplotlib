@@ -1,4 +1,5 @@
 pub mod axes;
+pub mod axes3d;
 pub mod axes_bounds;
 pub mod axes_colorbar;
 pub mod axes_grid;
@@ -11,4 +12,5 @@ pub mod axes_title;
 pub mod axis;
 #[allow(clippy::module_inception)]
 pub mod figure;
+pub mod proj3d;
 pub mod scale;
