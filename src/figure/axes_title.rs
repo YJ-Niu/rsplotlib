@@ -31,6 +31,8 @@ use crate::utils::mathtext::{self, HAlign, VAlign};
 /// - `y_min`, `y_max`: Y 轴数据范围（用于计算标题垂直位置）
 /// - `title_y_frac`: 第十批——标题 y 位置（mpl set_title y——axes
 ///   fraction；None = y_max 现状）。
+/// - `bold`: 2026-12-19——fontweight='bold' 显式加粗（is_bold_weight 判定；
+///   默认 false 不加粗）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_title<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
@@ -46,6 +48,7 @@ pub fn draw_title<DB: DrawingBackend>(
     y_min: f64,
     y_max: f64,
     title_y_frac: Option<f64>,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -100,6 +103,7 @@ where
             x_max,
             y_min,
             y_max,
+            bold,
         )?;
     }
     Ok(())
@@ -121,6 +125,7 @@ where
 /// - `family`: 用户显式字体族（None 时按文本自动选择）
 /// - `data_left`, `data_right`: 数据区左右边缘的绝对像素 x 坐标
 /// - `anchor_y`: x 标签区底边的绝对像素 y 坐标
+/// - `bold`: 2026-12-19——fontweight='bold' 显式加粗（默认 false 不加粗）
 #[allow(clippy::too_many_arguments)]
 pub fn draw_xlabel_manual<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
@@ -133,6 +138,7 @@ pub fn draw_xlabel_manual<DB: DrawingBackend>(
     data_left: f64,
     data_right: f64,
     anchor_y: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -162,6 +168,7 @@ where
         h_align,
         VAlign::Bottom,
         0.0,
+        bold,
     )?;
     Ok(())
 }
@@ -177,6 +184,7 @@ where
 /// # 参数
 /// - `anchor_x`: y 标签区左缘的绝对像素 x 坐标
 /// - `data_top`, `data_bottom`: 数据区上下边缘的绝对像素 y 坐标
+/// - `bold`: 2026-12-19——fontweight='bold' 显式加粗（默认 false 不加粗）
 #[allow(clippy::too_many_arguments)]
 pub fn draw_ylabel_manual<DB: DrawingBackend>(
     root: &DrawingArea<DB, Shift>,
@@ -189,6 +197,7 @@ pub fn draw_ylabel_manual<DB: DrawingBackend>(
     anchor_x: f64,
     data_top: f64,
     data_bottom: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -220,12 +229,18 @@ where
             _ => VAlign::Center,
         };
         return mathtext::draw_math_area_rotated(
-            root, anchor_x, anchor_y, text, size, rgb, family, valign,
+            root, anchor_x, anchor_y, text, size, rgb, family, valign, bold,
         );
     }
     // 纯文本快路径：沿用 plotters 的单行 Rotate270 绘制。
     let fam = font_stack::resolve_font_family(text, family);
     let font: FontDesc = (fam.as_str(), size).into();
+    // 2026-12-19：fontweight='bold' 显式加粗（FontDesc.style 在 .color() 前应用）
+    let font = if bold {
+        font.style(plotters::style::FontStyle::Bold)
+    } else {
+        font
+    };
     // VPos::Top 使旋转后文字向右（朝向坐标轴）延伸，贴近 y 标签区左缘。
     let style: TextStyle = font
         .color(&rgb)

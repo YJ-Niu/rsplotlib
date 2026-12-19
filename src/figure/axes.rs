@@ -478,9 +478,9 @@ pub fn set_font_size_factor(factor: f64) {
 /// （刻度值、坐标轴标签、标题、图例、颜色条等），在传入 [`scale_font`] 之前先乘以
 /// 此系数。用户显式设置的字号不经此系数，按原值渲染。
 ///
-/// 2026-12-19：2.0 → 1.2（缩小 40%）——此前 ×2.0 放大致默认文字显著大于
-/// matplotlib（用户反馈「有点大，减小目前的 40%」）。1.2 = 2.0 × 0.6。
-pub const DEFAULT_FONT_SCALE: f64 = 1.2;
+/// 2026-12-19：2.0 → 1.2（缩小 40%）→ 1.14（再减 5%）——用户反馈「所有字体
+/// 再减小 5%，包括但不限于 title、label、刻度值」。1.14 = 1.2 × 0.95。
+pub const DEFAULT_FONT_SCALE: f64 = 1.14;
 
 /// 轴标签（xlabel/ylabel）与 Colorbar set_label 默认字号的额外缩小系数
 /// （2026-12-19——用户「xlabel、ylabel、set_label 字体大小减小 15%」）。
@@ -1352,7 +1352,7 @@ impl ColorbarHandle {
     /// rotation：None=方向默认（竖直 270° 自下而上/水平 0°）；Some=任意角
     /// （glyph_cache 逐像素旋转——FontTransform 90° 倍数限制绕过）。
     /// labelpad：标签与刻度外侧的额外间距（font_scale 像素）。
-    #[pyo3(signature = (label, loc=None, fontsize=None, color=None, labelpad=None, rotation=None))]
+    #[pyo3(signature = (label, loc=None, fontsize=None, color=None, labelpad=None, rotation=None, fontweight=None))]
     fn set_label(
         &self,
         py: Python<'_>,
@@ -1362,6 +1362,7 @@ impl ColorbarHandle {
         color: Option<String>,
         labelpad: Option<f64>,
         rotation: Option<f64>,
+        fontweight: Option<String>,
     ) -> PyResult<()> {
         if loc.is_some() {
             // loc（'top'/'bottom'/'right'/'left'/None 自动）未接线——显式告警
@@ -1374,12 +1375,17 @@ impl ColorbarHandle {
         }
         // color 解析（Rust 侧——parse_color 未知色 ValueError，mpl 同款严格）
         let label_color = color.map(|c| parse_color(&c, 0).unwrap_or(RgbColor(0, 0, 0)));
+        // 2026-12-19：fontweight='bold' 显式加粗链路（校验在闭包外——? 不可用）
+        if let Some(w) = &fontweight {
+            validate_font_style_kwargs(Some(w), None, None)?;
+        }
         self.with_cb(py, |spec| {
             spec.label = label.to_string();
             spec.label_pad = labelpad;
             spec.label_fontsize = fontsize;
             spec.label_color = label_color;
             spec.label_rotation = rotation;
+            spec.label_font_weight = fontweight;
         });
         Ok(())
     }
@@ -2267,6 +2273,30 @@ impl Text {
         });
     }
 
+    /// mpl Text.set_fontweight（2026-12-19——fontweight='bold' 显式加粗链路）：
+    /// 校验后存储（'normal'/'bold'/数值 [0,1000]——validate_font_style_kwargs
+    /// 同款语义）；渲染消费 is_bold_weight 判定。
+    #[pyo3(signature = (w))]
+    fn set_fontweight(&self, py: Python<'_>, w: &str) -> PyResult<()> {
+        validate_font_style_kwargs(Some(w), None, None)?;
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { font_weight, .. } = elem {
+                *font_weight = Some(w.to_string());
+            }
+        });
+        Ok(())
+    }
+
+    fn get_fontweight(&self, py: Python<'_>) -> Option<String> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { font_weight, .. } = elem {
+                out = font_weight.clone();
+            }
+        });
+        out
+    }
+
     /// mpl Artist.set_visible（Text 继承——P0-3 子集补齐）：false = 渲染时
     /// 不绘制。仅影响渲染；数据范围/图例行为不变（子集语义）。
     fn set_visible(&self, py: Python<'_>, b: bool) {
@@ -2356,6 +2386,9 @@ pub struct ColorbarSpec {
     pub label_fontsize: Option<f64>,
     pub label_color: Option<RgbColor>,
     pub label_rotation: Option<f64>,
+    /// fontweight 存储（2026-12-19——fontweight='bold' 显式加粗链路；
+    /// None/'normal' = 不加粗，渲染消费 is_bold_weight 判定）
+    pub label_font_weight: Option<String>,
     /// "neither" | "both" | "min" | "max"
     pub extend: String,
     pub ticks: Option<Vec<f64>>,
@@ -2402,6 +2435,7 @@ impl ColorbarSpec {
             label_fontsize: None,
             label_color: None,
             label_rotation: None,
+            label_font_weight: None,
             extend: "neither".to_string(),
             ticks: None,
             format: None,
@@ -4957,6 +4991,8 @@ impl Axes {
                 .unwrap_or(10.0),
             color: col,
             font_family,
+            // 2026-12-19：fontweight 显式加粗链路（None/'normal' = 不加粗）
+            font_weight: fontweight,
             ha: ha.unwrap_or_else(|| "left".to_string()),
             va: va.unwrap_or_else(|| "center".to_string()),
             rotation: rotation.unwrap_or(0.0),
@@ -7362,6 +7398,7 @@ impl Axes {
                 outer_r * 1.2,
                 -outer_r * 1.2,
                 outer_r * 1.2,
+                false,
             )
             .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw angle label: {}", e)))?;
         }
@@ -7388,6 +7425,7 @@ impl Axes {
                 max_r,
                 -max_r,
                 max_r,
+                false,
             )
             .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw radius label: {}", e)))?;
         }
@@ -7485,6 +7523,7 @@ impl Axes {
                     fontsize,
                     color,
                     font_family,
+                    font_weight,
                     ha,
                     va,
                     rotation,
@@ -7534,6 +7573,7 @@ impl Axes {
                         max_r,
                         -max_r,
                         max_r,
+                        crate::utils::mathtext::is_bold_weight(font_weight.as_deref()),
                     )
                     .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw text: {}", e)))?;
                 }
@@ -7684,26 +7724,32 @@ impl Axes {
                     || self.xlabel_fontsize > 0.0
                     || !(self.xlabel_color.0 == 0
                         && self.xlabel_color.1 == 0
-                        && self.xlabel_color.2 == 0);
+                        && self.xlabel_color.2 == 0)
+                    || crate::utils::mathtext::is_bold_weight(self.xlabel_fontweight.as_deref());
                 let y_has_custom = self.ylabel_family.is_some()
                     || self.ylabel_fontsize > 0.0
                     || !(self.ylabel_color.0 == 0
                         && self.ylabel_color.1 == 0
-                        && self.ylabel_color.2 == 0);
-                let (desc_family_opt, desc_fontsize, desc_color) = if x_has_custom {
+                        && self.ylabel_color.2 == 0)
+                    || crate::utils::mathtext::is_bold_weight(self.ylabel_fontweight.as_deref());
+                // 2026-12-19：desc_bold 与 family/size/color 同套选择（x 优先、
+                // y 次之）——fontweight='bold' 显式加粗接线内置 desc 路径
+                let (desc_family_opt, desc_fontsize, desc_color, desc_bold) = if x_has_custom {
                     (
                         self.xlabel_family.clone(),
                         self.xlabel_fontsize,
                         self.xlabel_color,
+                        crate::utils::mathtext::is_bold_weight(self.xlabel_fontweight.as_deref()),
                     )
                 } else if y_has_custom {
                     (
                         self.ylabel_family.clone(),
                         self.ylabel_fontsize,
                         self.ylabel_color,
+                        crate::utils::mathtext::is_bold_weight(self.ylabel_fontweight.as_deref()),
                     )
                 } else {
-                    (None, 0.0, RgbColor(0, 0, 0))
+                    (None, 0.0, RgbColor(0, 0, 0), false)
                 };
                 // family：显式指定优先，否则按标签文本自动选字（含 CJK 回退）。
                 let desc_text = if !self.xlabel.is_empty() {
@@ -7908,11 +7954,17 @@ impl Axes {
                 mesh_builder
                     .x_desc(x_desc_text)
                     .y_desc(y_desc_text)
-                    .axis_desc_style(
-                        (axis_desc_family.as_str(), axis_desc_size)
-                            .into_font()
-                            .color(&axis_desc_rgb),
-                    );
+                    .axis_desc_style({
+                        // 2026-12-19：fontweight='bold' 显式加粗（FontDesc.style
+                        // 在 .color() 前应用——TextStyle 无 style 方法）
+                        let font = (axis_desc_family.as_str(), axis_desc_size).into_font();
+                        let font = if desc_bold {
+                            font.style(plotters::style::FontStyle::Bold)
+                        } else {
+                            font
+                        };
+                        font.color(&axis_desc_rgb)
+                    });
 
                 // 逐轴独立尺度格式化（P0-14 重构：此前 ylog=false 时 else 分支
                 // 把 x 轴 log 格式覆盖回 linear——xlog-only 路径刻度标签被错误
@@ -8365,6 +8417,8 @@ impl Axes {
         }
 
         // 渲染 axes 标题（在数据区域上方的 margin_top 区域内）
+        // fontweight='bold' 显式加粗（2026-12-19——is_bold_weight 判定；
+        // 默认 None/normal 不加粗）
         crate::figure::axes_title::draw_title(
             chart,
             &self.title,
@@ -8379,6 +8433,7 @@ impl Axes {
             y_min,
             y_max,
             self.title_y,
+            crate::utils::mathtext::is_bold_weight(self.title_fontweight.as_deref()),
         )?;
         Ok(())
     }

@@ -1936,12 +1936,12 @@ impl Figure {
                 // 2026-12-19：3ss→1ss（mpl tight 下 colorbar→frame gap=0；
                 // 全尺寸实测 rs gap=22px 压缩数据区宽度）
                 let tick_gap = tick_len + 1.0 * ss;
-                // 2026-12-19：与绘制路径（axes_colorbar.rs font_size =
-                // scale_font(10.0 * DEFAULT_FONT_SCALE)）同字号——此前缺
-                // DEFAULT_FONT_SCALE 乘子致预算按旧小字号测量、绘制按新大
-                // 字号，刻度值实际更宽 → 预算不足 → 标签与刻度值重叠。
+                // 2026-12-19：与绘制路径（axes_colorbar.rs tick_font_size =
+                // scale_font(9.0 * DEFAULT_FONT_SCALE)）同字号——刻度值字号减
+                // 10%（用户「colorbar 刻度值文字大小减 10%」）；预算与渲染同步
+                // 防标签与刻度值重叠。标签默认字号仍按 font_size(10.0) 档。
                 let cb_font = crate::figure::axes::scale_font(
-                    10.0 * crate::figure::axes::DEFAULT_FONT_SCALE,
+                    9.0 * crate::figure::axes::DEFAULT_FONT_SCALE,
                     font_scale,
                 );
                 // 刻度值占位：竖直→最宽刻度值实测宽；水平→一个字高。
@@ -2251,6 +2251,7 @@ impl Figure {
                     data_left,
                     data_right,
                     chart_y0 + chart_h,
+                    crate::utils::mathtext::is_bold_weight(ax.xlabel_fontweight.as_deref()),
                 )?;
             }
             if y_manual {
@@ -2275,6 +2276,7 @@ impl Figure {
                     chart_x0,
                     data_top,
                     data_bottom,
+                    crate::utils::mathtext::is_bold_weight(ax.ylabel_fontweight.as_deref()),
                 )?;
             }
 
@@ -2477,6 +2479,7 @@ impl Figure {
                 crate::utils::mathtext::HAlign::Center,
                 crate::utils::mathtext::VAlign::Bottom,
                 0.0,
+                false,
             )?;
         }
 
@@ -2511,6 +2514,7 @@ impl Figure {
                 h,
                 v,
                 0.0,
+                false,
             )?;
         }
 
@@ -2558,6 +2562,7 @@ impl Figure {
                     crate::utils::mathtext::HAlign::Center,
                     crate::utils::mathtext::VAlign::Bottom,
                     0.0,
+                    false,
                 )?;
             }
             for (i, (label, color, _ls, _marker, _lw, _alpha)) in leg.entries.iter().enumerate() {
@@ -2579,6 +2584,7 @@ impl Figure {
                     crate::utils::mathtext::HAlign::Left,
                     crate::utils::mathtext::VAlign::Center,
                     0.0,
+                    false,
                 )?;
             }
         }

@@ -975,7 +975,30 @@ fn parse_bbox_color(color: &str) -> RGBColor {
     }
 }
 
+/// fontweight 值是否判定为 bold（2026-12-19——显式加粗链路）。
+///
+/// mpl 语义：`'bold'`/`'bolder'` 或数值 ≥ 600（rcParams font.weight=normal=400，
+/// bold=700；600 为 semibold 边界——mpl Text._set_fontweight 数值直存，渲染
+/// 端 fontdb 按 weight 选槽，此处子集简化为 ≥600 → Bold 槽）。`None`/
+/// `'normal'`/`'lighter'`/低数值 → false（默认不加粗）。
+pub fn is_bold_weight(w: Option<&str>) -> bool {
+    match w {
+        Some(s) => {
+            let sl = s.to_ascii_lowercase();
+            if sl == "bold" || sl == "bolder" {
+                return true;
+            }
+            sl.parse::<f64>().map(|v| v >= 600.0).unwrap_or(false)
+        }
+        None => false,
+    }
+}
+
 /// 在 chart（数据坐标）上绘制可能含数学 IR 的文本。纯文本走单行快路径。
+///
+/// `bold`（2026-12-19——fontweight='bold' 显式加粗链路）：true → FontDesc
+/// `.style(FontStyle::Bold)`（glyph_cache 镜像表按 (family,"bold") 命中真实
+/// bold 字形；Bold 槽缺失回退 Normal——默认不加粗天然保持）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_math_chart<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
@@ -995,6 +1018,7 @@ pub fn draw_math_chart<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1027,6 +1051,7 @@ where
                 x_max,
                 y_min,
                 y_max,
+                bold,
             )?;
         }
         return Ok(());
@@ -1117,7 +1142,14 @@ where
     }
 
     if !contains_ir(s) {
-        let style = FontDesc::from((fam.as_str(), size))
+        // style(Bold) 在 FontDesc 上应用（.color() 后转 TextStyle 无 style 方法）
+        let font = FontDesc::from((fam.as_str(), size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font
             .color(&color)
             .pos(plotters_pos(h, v))
             .transform(rotation_transform);
@@ -1132,7 +1164,13 @@ where
     let l = layout(&parse(s), size, &fam);
     let (ox, oy) = align_offset(&l, h, v);
     for r in &l.runs {
-        let style = FontDesc::from((fam.as_str(), r.size))
+        let font = FontDesc::from((fam.as_str(), r.size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font
             .color(&color)
             .pos(Pos::new(HPos::Left, VPos::Center))
             .transform(rotation_transform.clone());
@@ -1166,6 +1204,9 @@ where
 /// FontTransform 保持 None——glyph_cache 仅处理无 transform 文本）。
 /// 2026-12-18：colorbar set_label(rotation=...) 任意角消费接线（此前仅
 /// draw_math_area_rotated 固定 270°）。
+/// `bold`（2026-12-19——fontweight='bold' 显式加粗链路）：true → FontDesc
+/// `.style(FontStyle::Bold)`（glyph_cache 镜像表按 (family,"bold") 命中真实
+/// bold 字形；Bold 槽缺失回退 Normal——默认不加粗天然保持）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_math_area<DB: DrawingBackend>(
     area: &DrawingArea<DB, Shift>,
@@ -1178,6 +1219,7 @@ pub fn draw_math_area<DB: DrawingBackend>(
     h: HAlign,
     v: VAlign,
     rotation: f64,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1197,9 +1239,14 @@ where
     let plain = to_plain(s);
     let fam = font_stack::resolve_font_family(&plain, family);
     if !contains_ir(s) {
-        let style = FontDesc::from((fam.as_str(), size))
-            .color(&color)
-            .pos(plotters_pos(h, v));
+        // style(Bold) 在 FontDesc 上应用（.color() 后转 TextStyle 无 style 方法）
+        let font = FontDesc::from((fam.as_str(), size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font.color(&color).pos(plotters_pos(h, v));
         area.draw_text(s, &style, (x.round() as i32, y.round() as i32))
             .map_err(|e| PyRuntimeError::new_err(format!("math text: {}", e)))?;
         return Ok(());
@@ -1218,9 +1265,13 @@ where
         oy = ny;
     }
     for r in &l.runs {
-        let style = FontDesc::from((fam.as_str(), r.size))
-            .color(&color)
-            .pos(Pos::new(HPos::Left, VPos::Center));
+        let font = FontDesc::from((fam.as_str(), r.size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font.color(&color).pos(Pos::new(HPos::Left, VPos::Center));
         let px = (x + ox + r.dx).round() as i32;
         let py = (y + oy + r.dy).round() as i32;
         area.draw_text(&r.text, &style, (px, py))
@@ -1330,6 +1381,7 @@ pub fn draw_math_area_rotated<DB: DrawingBackend>(
     color: RGBColor,
     family: Option<&str>,
     valign: VAlign,
+    bold: bool,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -1348,7 +1400,14 @@ where
     };
     // 布局点 (lx, ly) → 屏幕 (anchor_x + ly + perp, anchor_y - lx - read)。
     for r in &l.runs {
-        let style = FontDesc::from((fam.as_str(), r.size))
+        // 2026-12-19：fontweight='bold' 显式加粗（FontDesc.style 在 .color() 前应用）
+        let font = FontDesc::from((fam.as_str(), r.size));
+        let font = if bold {
+            font.style(plotters::style::FontStyle::Bold)
+        } else {
+            font
+        };
+        let style = font
             .color(&color)
             .transform(FontTransform::Rotate270)
             .pos(Pos::new(HPos::Left, VPos::Center));

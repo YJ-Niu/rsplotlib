@@ -1827,7 +1827,9 @@ where
                             } else {
                                 let p = match linestyle.as_str() {
                                     // dashed (lines.dashed_pattern): 划 3.7, 隙 1.6
-                                    "--" => Some(vec![(3.7 * ds, true), (3.2 * ds, false)]),
+                                    // 2026-12-19：dash/gap 各短 30%（用户「linestyle='--' 线短 30%，空白也短 30%」——
+                                    // 3.7/3.2 → 2.59/2.24；四处同表定义统一，Line/Patch/step 臂外观一致）
+                                    "--" => Some(vec![(2.59 * ds, true), (2.24 * ds, false)]),
                                     // dotted (lines.dotted_pattern): 点 1, 隙 1.65
                                     ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
                                     // dashdot (lines.dashdot_pattern): 划 6.4, 隙 1.6, 点 1, 隙 1.6
@@ -1984,7 +1986,9 @@ where
                     resolve_marker_edge(edgecolor, *linewidth, rgb, marker_scale, *color_idx);
                 // matplotlib: s 是 marker 面积 (points²)，故直径 = sqrt(s) points，
                 // 像素直径 = sqrt(s) * marker_scale；draw_marker 的 size 是半径。
-                let size = (s.sqrt() * marker_scale / 2.0).max(1.0);
+                // 2026-12-19：直径减 30% 后用户复测「原直径加 5%」——0.7→0.75
+                // （注意非面积 s 换算——直径乘子直接 ×0.75）
+                let size = (s.sqrt() * marker_scale / 2.0 * 0.75).max(1.0);
                 for (&xv, &yv) in x.iter().zip(y.iter()) {
                     let txv = tx(xv);
                     let tyv = ty(yv);
@@ -2050,7 +2054,10 @@ where
                         .unwrap_or(36.0)
                         .sqrt()
                         * marker_scale
-                        / 2.0)
+                        / 2.0
+                        // 2026-12-19：直径减 30% 后用户复测「原直径加 5%」——
+                        // 0.7→0.75，与 Scatter 臂同款
+                        * 0.75)
                         .max(1.0);
                     draw_marker(chart, marker, txv, tyv, size, rgb, edge_rgb, *alpha, edge_w)
                         .map_err(|e| {
@@ -2735,7 +2742,9 @@ where
                             }
                         } else {
                             let p = match linestyle.as_str() {
-                                "--" => Some(vec![(3.7 * ds, true), (3.2 * ds, false)]),
+                                // 2026-12-19：dash/gap 各短 30%（用户「linestyle='--' 线短 30%，空白也短 30%」——
+                                // 3.7/3.2 → 2.59/2.24；四处同表定义统一，Line/Patch/step 臂外观一致）
+                                "--" => Some(vec![(2.59 * ds, true), (2.24 * ds, false)]),
                                 ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
                                 "-." => Some(vec![
                                     (6.4 * ds, true),
@@ -2851,7 +2860,9 @@ where
                             }
                         } else {
                             let p = match linestyle.as_str() {
-                                "--" => Some(vec![(3.7 * ds, true), (3.2 * ds, false)]),
+                                // 2026-12-19：dash/gap 各短 30%（用户「linestyle='--' 线短 30%，空白也短 30%」——
+                                // 3.7/3.2 → 2.59/2.24；四处同表定义统一，Line/Patch/step 臂外观一致）
+                                "--" => Some(vec![(2.59 * ds, true), (2.24 * ds, false)]),
                                 ":" => Some(vec![(1.0 * ds, true), (1.65 * ds, false)]),
                                 "-." => Some(vec![
                                     (6.4 * ds, true),
@@ -3534,7 +3545,8 @@ where
                 // 实线（字节级守卫）。
                 let ds_step = (*linewidth) * font_scale;
                 let dash_pattern_step: Option<Vec<(f64, bool)>> = match linestyle.as_str() {
-                    "--" => Some(vec![(3.7 * ds_step, true), (3.2 * ds_step, false)]),
+                    // 2026-12-19：dash/gap 各短 30%（同三处 ds 定义——统一外观）
+                    "--" => Some(vec![(2.59 * ds_step, true), (2.24 * ds_step, false)]),
                     ":" => Some(vec![(1.0 * ds_step, true), (1.65 * ds_step, false)]),
                     "-." => Some(vec![
                         (6.4 * ds_step, true),
@@ -4070,6 +4082,7 @@ where
                     x_max,
                     y_min,
                     y_max,
+                    false,
                 )?;
             }
             PlotElement::Text { .. } => {}
@@ -4088,6 +4101,7 @@ where
                 fontsize,
                 color,
                 font_family,
+                font_weight,
                 ha,
                 va,
                 rotation,
@@ -4142,6 +4156,7 @@ where
                     x_max,
                     y_min,
                     y_max,
+                    mathtext::is_bold_weight(font_weight.as_deref()),
                 )?;
             }
         }
