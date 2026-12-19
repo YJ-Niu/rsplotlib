@@ -59,6 +59,7 @@ pub fn draw_grid_lines<DB: DrawingBackend>(
     x_max: f64,
     y_min: f64,
     y_max: f64,
+    alpha: Option<f64>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -71,7 +72,12 @@ where
     // 使用 stroke = max(1, width_px - 1) 接近 mpl 的视觉粗细
     // 主网格线固定为 2 像素（按 README 要求），副网格线为 1 像素
     let stroke_w = 1u32;
-    let style = rgb.stroke_width(stroke_w);
+    // 2026-12-18：mpl grid alpha= 消费——mix(alpha)（BitMapBackend/RgbBufferBackend
+    // 原生混合——marker.rs 描边同款模式；None/1.0 = 原路径零变化）
+    let style = match alpha {
+        Some(a) if a < 1.0 => rgb.mix(a.clamp(0.0, 1.0)).stroke_width(stroke_w),
+        _ => rgb.stroke_width(stroke_w),
+    };
 
     // 获取绘图区域像素尺寸，用于 dash 长度从像素转换到数据坐标
     let area = chart.plotting_area();

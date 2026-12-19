@@ -219,6 +219,9 @@ pub enum PlotElement {
         /// get_yaxis_transform 语义——渲染期 against bounds 解析）；
         /// None = 数据端点/全幅（上两态）。
         x_frac: Option<(f64, f64)>,
+        /// 2026-12-18：线透明度（mpl axhline **kwargs→Line2D alpha 子集——
+        /// 渲染期 draw_single_line_alpha mix 消费；hlines/vlines 暂恒 1.0）
+        alpha: f64,
     },
     VLine {
         x: f64,
@@ -233,6 +236,8 @@ pub enum PlotElement {
         /// 第十批：axes fraction 跨距（mpl axvline ymin/ymax——渲染期
         /// against bounds 解析）；None = 数据端点/全幅（上两态）。
         y_frac: Option<(f64, f64)>,
+        /// 2026-12-18：线透明度（同 HLine.alpha——axvline alpha= 接线）
+        alpha: f64,
     },
     Pie {
         x: Vec<f64>,
@@ -458,5 +463,8 @@ pub enum PlotElement {
         edge: Option<RgbColor>,
         linewidth: f64,
         alpha: f64,
+        /// 2026-12-19 item 5：描边线型（mpl Patch linestyle——'--'/':'/'-.' 等；
+        /// "-" / 空 = 实线。渲染臂 compute_dash_segments 切分——Line 臂同款图案）
+        linestyle: String,
     },
 }

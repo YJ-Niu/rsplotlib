@@ -67,11 +67,15 @@ where
     let title_size = if title_fontsize > 0.0 {
         title_fontsize
     } else {
-        9.6 * DEFAULT_FONT_SCALE
+        // mpl 默认标题字号 12pt（此前 9.6 为 rsplotlib 特有缩小档）
+        12.0 * DEFAULT_FONT_SCALE
     };
     let pixel_size = scale_font(title_size, font_scale);
     let line_height = pixel_size * 1.2;
-    let pad_px = title_pad * font_scale;
+    // 2026-12-19 间距修复：显式 pad 同样缩放 30%——此前仅默认 title_pad 5.0→3.5，
+    // 用户脚本 set_title(pad=15) 显式覆盖默认值致间距调整无效。TITLE_PAD_SCALE
+    // 对默认与显式 pad 一致生效（保留用户相对意图——15→10.5）。
+    let pad_px = title_pad * crate::figure::axes::TITLE_PAD_SCALE * font_scale;
     let rgb = RGBColor(title_color.0, title_color.1, title_color.2);
     let lines: Vec<&str> = title.split('\n').collect();
     for (idx, line) in lines.iter().enumerate() {
@@ -155,6 +159,7 @@ where
         family,
         h_align,
         VAlign::Bottom,
+        0.0,
     )?;
     Ok(())
 }

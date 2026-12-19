@@ -1,8 +1,9 @@
 use plotters::prelude::*;
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyAny;
+use pyo3::types::{PyAny, PyBytes};
 use std::fs::File;
+use std::io::Write;
 use std::sync::Mutex;
 
 use crate::figure::axes::{Axes, ColorbarHandle};
@@ -155,6 +156,12 @@ pub struct Figure {
     pub ncols: usize,
     pub suptitle: String,
     pub suptitle_pad: f64,
+    /// mpl 字体样式 kwargs 存储（2026-12-13——校验后存；渲染按 normal 字体槽
+    /// （无 bold/italic 变体——既有子集，mpl 合成 bold 亦走 normal 槽加粗，
+    /// 行为近似）。与 Axes title_font* 同款语义。
+    pub suptitle_fontweight: Option<String>,
+    pub suptitle_fontstyle: Option<String>,
+    pub suptitle_variant: Option<String>,
     /// Figure 级文本（plt.figtext / fig.text）。
     pub figure_texts: Vec<FigureText>,
     /// Figure 级图例（plt.figlegend / fig.legend）。
@@ -230,13 +237,16 @@ impl Figure {
             ncols: 1,
             suptitle: String::new(),
             suptitle_pad: 5.0,
+            suptitle_fontweight: None,
+            suptitle_fontstyle: None,
+            suptitle_variant: None,
             figure_texts: Vec::new(),
             figure_legend: None,
             width: w,
             height: h,
-            dpi,       // P0-7：override 种子（局部变量已解析）
+            dpi,               // P0-7：override 种子（局部变量已解析）
             figsize: (fw, fh), // mpl figsize property 种子（与 width/height/dpi 同源）
-            number: 0, // #21：0 = 未入册（直接 rsplotlib.Figure() 构造）
+            number: 0,         // #21：0 = 未入册（直接 rsplotlib.Figure() 构造）
             axes_positions: Vec::new(),
             current_axes_index: 0,
             facecolor: facecolor_ov.unwrap_or_else(|| "white".to_string()), // P0-7 种子
@@ -316,10 +326,28 @@ impl Figure {
         self.sync_figsize();
     }
 
-    #[pyo3(signature = (text, pad=5.0))]
-    fn suptitle(&mut self, text: String, pad: f64) {
+    #[pyo3(signature = (text, pad=5.0, fontweight=None, fontstyle=None, variant=None))]
+    fn suptitle(
+        &mut self,
+        text: String,
+        pad: f64,
+        fontweight: Option<String>,
+        fontstyle: Option<String>,
+        variant: Option<String>,
+    ) -> PyResult<()> {
+        // 字体样式 kwargs 校验（mpl ValueError 语义——无效值硬断点消除；
+        // helper 在 axes.rs（pub(crate) 可见性——同 crate figure 模块互用））
+        crate::figure::axes::validate_font_style_kwargs(
+            fontweight.as_deref(),
+            fontstyle.as_deref(),
+            variant.as_deref(),
+        )?;
         self.suptitle = text;
         self.suptitle_pad = pad;
+        self.suptitle_fontweight = fontweight;
+        self.suptitle_fontstyle = fontstyle;
+        self.suptitle_variant = variant;
+        Ok(())
     }
 
     /// mpl Figure.legend（plt.figlegend）：Figure 级图例。
@@ -817,8 +845,8 @@ impl Figure {
             .collect()
     }
 
-    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg（PathLike 亦可）\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）\n    format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'——覆盖 filename 扩展名推断，mpl savefig format 参数）\n    quality: JPEG 编码质量 1-100（默认 90——mpl jpeg 默认一致）\n    transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）"]
-    #[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None))]
+    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg（PathLike 亦可）；文件对象（io.BytesIO 等 write 协议——2026-12-18，mpl savefig 同款）渲染到内存后单次 write()，格式需显式 format=（无扩展名可推断）\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）\n    format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'——覆盖 filename 扩展名推断，mpl savefig format 参数）\n    quality: JPEG 编码质量 1-100（默认 90——mpl jpeg 默认一致）\n    transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）\n    bbox_inches: 'tight' → 渲染后按内容边界裁剪（+12px pad——mpl tight 语义，\n        2026-12-19 接线：此前仅 tight_layout 不裁剪——固定 cell 边距致图四周\n        留白 12-16% 远大于 mpl ~2%）；None/'standard' → 原样；数值裁剪框暂未\n        支持（plt.savefig 层告警忽略）"]
+    #[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None))]
     fn savefig(
         &mut self,
         py: Python<'_>,
@@ -828,7 +856,71 @@ impl Figure {
         format: Option<String>,
         quality: Option<u32>,
         transparent: Option<bool>,
+        bbox_inches: Option<String>,
     ) -> PyResult<()> {
+        let tight_crop = bbox_inches
+            .as_deref()
+            .map(|s| s.eq_ignore_ascii_case("tight"))
+            .unwrap_or(false);
+        // 文件对象支持（2026-12-18——vswr_analyze.py savefig(io.BytesIO()) 断点；
+        // mpl savefig 接受任意 write 协议对象）：write 属性探测 → 渲染到内存
+        // 缓冲后单次 write()。探测置于 PathLike 提取前（BytesIO 无 fspath——
+        // 提取必失败）。format 显式给定亦覆盖扩展名推断（无扩展名场景）。
+        if filename.hasattr("write")? {
+            let fmt_owned = format.map(|f| f.to_ascii_lowercase());
+            let fmt_ref = fmt_owned.as_deref();
+            // 文件对象无扩展名可推断——仅显式 format= 决定格式（默认 PNG）
+            let is_svg = fmt_ref.map(|f| f == "svg").unwrap_or(false);
+            let is_jpg = fmt_ref.map(|f| f == "jpg" || f == "jpeg").unwrap_or(false);
+            let used_dpi = dpi.unwrap_or(self.dpi);
+            let font_scale = used_dpi / 72.0;
+            let res = if self.dpi > 0.0 {
+                used_dpi / self.dpi
+            } else {
+                1.0
+            };
+            let out_w = ((self.width as f64 * res).round() as u32).max(1);
+            let out_h = ((self.height as f64 * res).round() as u32).max(1);
+            // facecolor 仅覆盖本次保存（P0-8 同款语义）
+            let saved =
+                facecolor.map(|new_color| std::mem::replace(&mut self.facecolor, new_color));
+            let result = (|| -> PyResult<()> {
+                if is_svg {
+                    let content = self.render_svg_string(py, out_w, out_h, font_scale)?;
+                    filename.call_method1("write", (PyBytes::new(py, content.as_bytes()),))?;
+                } else if is_jpg {
+                    let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                    // tight 裁剪（2026-12-19——mpl savefig tight 语义）
+                    let (rgb, cw, ch) = if tight_crop {
+                        self.crop_rgb_tight(&rgb, out_w, out_h)
+                    } else {
+                        (rgb, out_w, out_h)
+                    };
+                    let q = quality.unwrap_or(90).clamp(1, 100) as u8;
+                    let bytes = self.encode_jpg_bytes(&rgb, cw, ch, q)?;
+                    filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
+                } else {
+                    let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                    // tight 裁剪（2026-12-19——mpl savefig tight 语义）
+                    let (rgb, cw, ch) = if tight_crop {
+                        self.crop_rgb_tight(&rgb, out_w, out_h)
+                    } else {
+                        (rgb, out_w, out_h)
+                    };
+                    let bytes = if self.has_gradient_content(py) {
+                        self.encode_png_truecolor_bytes(&rgb, cw, ch, used_dpi)?
+                    } else {
+                        self.encode_png_indexed_bytes(&rgb, cw, ch, used_dpi)?
+                    };
+                    filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
+                }
+                Ok(())
+            })();
+            if let Some(old) = saved {
+                self.facecolor = old;
+            }
+            return result;
+        }
         // PathLike 支持：非 str（pathlib.Path 等）经 pyo3 原生 PathBuf 提取
         //（os.PathLike 协议——pyo3 0.30 extract::<PathBuf> 内建支持，避免
         // call_method1("fspath") 的 IntoPyObject 递归溢出）
@@ -845,10 +937,13 @@ impl Figure {
         // 显式提供时 UserWarning 并忽略（plt.savefig 同款策略——P0-8 先例：
         // 不静默丢弃）。
         if transparent.unwrap_or(false) {
-            let is_svg = format.as_deref().map(|f| f.eq_ignore_ascii_case("svg")).unwrap_or({
-                let lower = filename.to_ascii_lowercase();
-                lower.ends_with(".svg")
-            });
+            let is_svg = format
+                .as_deref()
+                .map(|f| f.eq_ignore_ascii_case("svg"))
+                .unwrap_or({
+                    let lower = filename.to_ascii_lowercase();
+                    lower.ends_with(".svg")
+                });
             if !is_svg {
                 let warnings = py.import("warnings")?;
                 warnings.call_method1(
@@ -861,7 +956,7 @@ impl Figure {
         }
         // P0-8（2026-12-05）：facecolor 仅覆盖本次保存，渲染完成后恢复原值
         let saved = facecolor.map(|new_color| std::mem::replace(&mut self.facecolor, new_color));
-        let result = self.savefig_impl(py, &filename, dpi, format.as_deref(), quality);
+        let result = self.savefig_impl(py, &filename, dpi, format.as_deref(), quality, tight_crop);
         if let Some(old) = saved {
             self.facecolor = old;
         }
@@ -875,6 +970,7 @@ impl Figure {
         dpi: Option<f64>,
         format: Option<&str>,
         quality: Option<u32>,
+        tight_crop: bool,
     ) -> PyResult<()> {
         let used_dpi = dpi.unwrap_or(self.dpi);
         // dpi 只决定输出分辨率(清晰度)，不改变字体/线宽/布局相对图形的观感。
@@ -916,6 +1012,12 @@ impl Figure {
                 // 真彩 RGB PNG 保留平滑渐变；其余（折线/散点等）量化到 256 色近乎无损且体积仅
                 // 真彩 1/3~1/4。
                 let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                // tight 裁剪（2026-12-19——mpl savefig bbox_inches='tight' 语义）
+                let (rgb, out_w, out_h) = if tight_crop {
+                    self.crop_rgb_tight(&rgb, out_w, out_h)
+                } else {
+                    (rgb, out_w, out_h)
+                };
                 if self.has_gradient_content(py) {
                     self.write_rgb_png_truecolor(filename, &rgb, out_w, out_h, used_dpi)
                 } else {
@@ -924,6 +1026,12 @@ impl Figure {
             }
             Some("jpg") | Some("jpeg") => {
                 let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                // tight 裁剪（同 PNG 分支）
+                let (rgb, out_w, out_h) = if tight_crop {
+                    self.crop_rgb_tight(&rgb, out_w, out_h)
+                } else {
+                    (rgb, out_w, out_h)
+                };
                 // mpl jpeg 默认 quality=90——参数化（jpeg_encoder quality: u8）
                 let q = quality.unwrap_or(90).clamp(1, 100) as u8;
                 self.write_rgb_jpg(filename, &rgb, out_w, out_h, q)
@@ -1175,6 +1283,23 @@ impl Figure {
         out_h: u32,
         dpi: f64,
     ) -> PyResult<()> {
+        let bytes = self.encode_png_indexed_bytes(rgb, out_w, out_h, dpi)?;
+        let mut file = File::create(filename)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to create file: {}", e)))?;
+        file.write_all(&bytes)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG: {}", e)))?;
+        Ok(())
+    }
+
+    /// 索引 PNG 编码到内存缓冲（2026-12-18——文件对象 savefig 共用；落盘层
+    /// write_rgb_png_indexed 委托此函数）。
+    fn encode_png_indexed_bytes(
+        &self,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        dpi: f64,
+    ) -> PyResult<Vec<u8>> {
         // palette: 长度 = 3*色数 的 RGB 连续调色板；indices: 每像素调色板下标。
         let (palette, indices) = quantize_octree(rgb, 256);
 
@@ -1184,22 +1309,24 @@ impl Figure {
             yppu: ppm,
             unit: png::Unit::Meter,
         };
-        let file = File::create(filename)
-            .map_err(|e| PyRuntimeError::new_err(format!("Failed to create file: {}", e)))?;
-        let mut encoder = png::Encoder::new(file, out_w, out_h);
-        encoder.set_color(png::ColorType::Indexed);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_palette(palette);
-        encoder.set_pixel_dims(Some(dims));
-        // PNG 无损：Fast(fdeflate) 编码极快，索引数据本就小，压缩比也很好。
-        encoder.set_compression(png::Compression::Fast);
-        let mut writer = encoder
-            .write_header()
-            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG header: {}", e)))?;
-        writer
-            .write_image_data(&indices)
-            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG data: {}", e)))?;
-        Ok(())
+        let mut buf: Vec<u8> = Vec::new();
+        {
+            // Writer Drop 前释放对 buf 的借用（E0505——内层块收窄作用域）
+            let mut encoder = png::Encoder::new(&mut buf, out_w, out_h);
+            encoder.set_color(png::ColorType::Indexed);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_palette(palette);
+            encoder.set_pixel_dims(Some(dims));
+            // PNG 无损：Fast(fdeflate) 编码极快，索引数据本就小，压缩比也很好。
+            encoder.set_compression(png::Compression::Fast);
+            let mut writer = encoder.write_header().map_err(|e| {
+                PyRuntimeError::new_err(format!("Failed to write PNG header: {}", e))
+            })?;
+            writer
+                .write_image_data(&indices)
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG data: {}", e)))?;
+        }
+        Ok(buf)
     }
 
     /// 将 RGB 像素缓冲写入真彩（24-bit RGB）PNG 文件, 内嵌 DPI 元数据。
@@ -1214,30 +1341,117 @@ impl Figure {
         out_h: u32,
         dpi: f64,
     ) -> PyResult<()> {
+        let bytes = self.encode_png_truecolor_bytes(rgb, out_w, out_h, dpi)?;
+        let mut file = File::create(filename)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to create file: {}", e)))?;
+        file.write_all(&bytes)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG: {}", e)))?;
+        Ok(())
+    }
+
+    /// 真彩 PNG 编码到内存缓冲（2026-12-18——文件对象 savefig 共用；落盘层
+    /// write_rgb_png_truecolor 委托此函数）。
+    fn encode_png_truecolor_bytes(
+        &self,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        dpi: f64,
+    ) -> PyResult<Vec<u8>> {
         let ppm = (dpi / 0.0254).round() as u32;
         let dims = png::PixelDimensions {
             xppu: ppm,
             yppu: ppm,
             unit: png::Unit::Meter,
         };
-        let file = File::create(filename)
-            .map_err(|e| PyRuntimeError::new_err(format!("Failed to create file: {}", e)))?;
-        let mut encoder = png::Encoder::new(file, out_w, out_h);
-        encoder.set_color(png::ColorType::Rgb);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_pixel_dims(Some(dims));
-        encoder.set_compression(png::Compression::Fast);
-        let mut writer = encoder
-            .write_header()
-            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG header: {}", e)))?;
-        writer
-            .write_image_data(rgb)
-            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG data: {}", e)))?;
-        Ok(())
+        let mut buf: Vec<u8> = Vec::new();
+        {
+            // Writer Drop 前释放对 buf 的借用（E0505——内层块收窄作用域）
+            let mut encoder = png::Encoder::new(&mut buf, out_w, out_h);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_pixel_dims(Some(dims));
+            encoder.set_compression(png::Compression::Fast);
+            let mut writer = encoder.write_header().map_err(|e| {
+                PyRuntimeError::new_err(format!("Failed to write PNG header: {}", e))
+            })?;
+            writer
+                .write_image_data(rgb)
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PNG data: {}", e)))?;
+        }
+        Ok(buf)
+    }
+
+    /// tight 裁剪 pad（输出像素）。2026-12-19：12→6——此前 12 致 title 与图
+    /// 间距测量 35px vs mpl 19px（裁剪 pad 是间距的主导项之一）。
+    const TIGHT_CROP_PAD: u32 = 6;
+
+    /// RGB 缓冲内容 bbox 裁剪（bbox_inches='tight' 位图路径，2026-12-19——mpl
+    /// savefig tight 语义：裁剪到内容边界 + 小 pad；此前仅 tight_layout 不裁剪，
+    /// 固定 cell 边距致图四周留白 12-16% 远大于 mpl ~2%）。
+    ///
+    /// 内容判定：像素与 facecolor 背景差 ≥ 8/255（抗锯齿边缘浅色像素亦计入）。
+    /// 全背景（空白图）/ 裁剪退化（< 1px）→ 原样返回（零变化安全）。
+    fn crop_rgb_tight(&self, rgb: &[u8], w: u32, h: u32) -> (Vec<u8>, u32, u32) {
+        let bg = crate::core::colors::parse_bg_color(&self.facecolor);
+        let (bg0, bg1, bg2) = (bg.0 as i32, bg.1 as i32, bg.2 as i32);
+        let mut min_x = u32::MAX;
+        let mut min_y = u32::MAX;
+        let mut max_x = 0u32;
+        let mut max_y = 0u32;
+        for y in 0..h {
+            let row = y as usize * w as usize * 3;
+            for x in 0..w {
+                let p = row + x as usize * 3;
+                let d = ((rgb[p] as i32 - bg0).abs()
+                    + (rgb[p + 1] as i32 - bg1).abs()
+                    + (rgb[p + 2] as i32 - bg2).abs()) as u32;
+                if d >= 8 {
+                    if x < min_x {
+                        min_x = x;
+                    }
+                    if x > max_x {
+                        max_x = x;
+                    }
+                    if y < min_y {
+                        min_y = y;
+                    }
+                    if y > max_y {
+                        max_y = y;
+                    }
+                }
+            }
+        }
+        if max_x == 0 && max_y == 0 {
+            return (rgb.to_vec(), w, h); // 全背景——不裁剪
+        }
+        let pad = Self::TIGHT_CROP_PAD;
+        let cx0 = min_x.saturating_sub(pad);
+        let cy0 = min_y.saturating_sub(pad);
+        let cx1 = (max_x + pad + 1).min(w);
+        let cy1 = (max_y + pad + 1).min(h);
+        if cx1 <= cx0 || cy1 <= cy0 {
+            return (rgb.to_vec(), w, h);
+        }
+        let cw = cx1 - cx0;
+        let ch = cy1 - cy0;
+        let mut out = Vec::with_capacity(cw as usize * ch as usize * 3);
+        for y in cy0..cy1 {
+            let row = y as usize * w as usize * 3;
+            out.extend_from_slice(&rgb[row + cx0 as usize * 3..row + cx1 as usize * 3]);
+        }
+        (out, cw, ch)
     }
 
     /// 将 RGB 像素缓冲编码为 JPEG（质量 90）写入文件。
-    fn write_rgb_jpg(&self, filename: &str, rgb: &[u8], out_w: u32, out_h: u32, quality: u8) -> PyResult<()> {
+    fn write_rgb_jpg(
+        &self,
+        filename: &str,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        quality: u8,
+    ) -> PyResult<()> {
         use jpeg_encoder::{ColorType, Encoder};
         let encoder = Encoder::new_file(filename, quality).map_err(|e| {
             PyRuntimeError::new_err(format!("Failed to create JPEG encoder: {}", e))
@@ -1246,6 +1460,24 @@ impl Figure {
             .encode(rgb, out_w as u16, out_h as u16, ColorType::Rgb)
             .map_err(|e| PyRuntimeError::new_err(format!("Failed to encode JPEG: {}", e)))?;
         Ok(())
+    }
+
+    /// JPEG 编码到内存缓冲（2026-12-18——文件对象 savefig 共用；jpeg-encoder
+    /// JfifWrite for Vec<u8>——std feature 下 std::io::Write 全实现）。
+    fn encode_jpg_bytes(
+        &self,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        quality: u8,
+    ) -> PyResult<Vec<u8>> {
+        use jpeg_encoder::{ColorType, Encoder};
+        let mut buf: Vec<u8> = Vec::new();
+        // jpeg-encoder 0.7.1：Encoder::new 直接返回 Encoder<W>（非 Result）
+        Encoder::new(&mut buf, quality)
+            .encode(rgb, out_w as u16, out_h as u16, ColorType::Rgb)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to encode JPEG: {}", e)))?;
+        Ok(buf)
     }
 
     /// 字体随 figsize 缩放的因子：以默认 figsize (`DEFAULT_FIGSIZE`) 为基准返回 1.0，
@@ -1321,7 +1553,9 @@ impl Figure {
         // tick/label 区域里除字体外的固定像素 padding，超采样时按 ss 放大。
         let pad6 = (6.0 * ss).round() as u32;
         let pad2 = (2.0 * ss).round() as u32;
-        let title_gap = (4.0 * ss).round() as u32;
+        // 2026-12-19：title_gap 再减（2.8→1.4ss）——与 TIGHT_CROP_PAD 12→6、
+        // TITLE_PAD_SCALE 0.7→0.5 全链路协同（title 与图间距对齐 mpl ~19px）。
+        let title_gap = (1.4 * ss).round() as u32;
 
         // 仅位图后端填充背景，避免在SVG中产生额外的背景rect，
         // 保持与matplotlib的SVG输出一致（matplotlib SVG仅在axes区域内有白色背景）。
@@ -1345,7 +1579,9 @@ impl Figure {
         let total_h = actual_h as f64;
 
         let sup_height_ratio = if !self.suptitle.is_empty() {
-            let sup_size = 9.6 * crate::figure::axes::DEFAULT_FONT_SCALE * font_scale;
+            // mpl suptitle 默认字号 12pt（与标题一致——此前 9.6 为特有缩小档，
+            // 且与渲染/边距两处 12.0 不一致）
+            let sup_size = 12.0 * crate::figure::axes::DEFAULT_FONT_SCALE * font_scale;
             let sup_top_pad = sup_size * 0.3;
             let sup_bottom_pad = self.suptitle_pad * font_scale;
             (sup_top_pad + sup_size + sup_bottom_pad) / total_h
@@ -1476,10 +1712,12 @@ impl Figure {
                     && (ax.spine_bottom || ax.spine_top)
                     && !matches!(ax.xticks_val, Some(ref v) if v.is_empty());
                 if col + 1 < self.ncols && x_shown {
-                    let xlabels: Vec<String> = crate::figure::axes_mesh::nice_ticks(x_min, x_max)
+                    let xticks_v = crate::figure::axes_mesh::nice_ticks(x_min, x_max);
+                    let x_step = crate::figure::axes_mesh::tick_step(&xticks_v);
+                    let xlabels: Vec<String> = xticks_v
                         .iter()
-                        // P0-14：统一尺度标签格式化（linear/log/symlog）
-                        .map(|&v| crate::figure::scale::format_tick_value(&ax.xscale, v))
+                        // P0-14：统一尺度标签格式化（linear 步长自适应/log 幂/symlog）
+                        .map(|&v| crate::figure::scale::format_tick_value(&ax.xscale, v, x_step))
                         .collect();
                     max_x_half =
                         max_x_half.max(measure_max_text_width(&xlabels, tick_font_size) / 2);
@@ -1663,17 +1901,33 @@ impl Figure {
             let cb_layout: Option<(bool, String, f64, f64, f64)> = if let Some(spec) = &ax.colorbar
             {
                 let horiz = spec.is_horizontal();
-                // 厚度取自「短轴」单元格尺寸 / aspect，再整体加宽 1 倍（×2），
-                // 夹在 [12, 80]*ss。
+                // 厚度 = 短轴 × fraction × 0.7，夹在 [12, 80]*ss。
+                // 2026-12-19（mpl 实测对齐 + 用户「再减30%」）：
+                // - mpl make_axes：pb.splitx(fraction, fraction+pad)——**fraction
+                //   是色带占父区短轴的份额**（用户调用 fraction=0.046 → 色带宽
+                //   0.046×父区宽；此前 rs 用 aspect=20 算 thickness 且 fraction
+                //   仅存储不消费——实测色带宽/axes高 0.068 vs mpl 0.0503，宽 35%）。
+                //   现 thickness = 短轴 × fraction（ mpl 语义接线）。
+                // - ×0.7：用户显式「colorbar 宽度再减 30%」（在 fraction 语义基础上
+                //   再收窄——mpl 默认 fraction=0.15 时 0.15×0.7=0.105）。
+                // - aspect 保留为字段（mpl 同款参数名——box_aspect 长宽比语义，
+                //   rs 渲染路径未消费——记录）。
                 let short_ref = if horiz { sub_w } else { sub_h };
                 let thickness =
-                    (spec.shrink * short_ref / spec.aspect * 2.0).clamp(12.0 * ss, 80.0 * ss);
+                    (spec.shrink * short_ref * spec.fraction * 0.7).clamp(12.0 * ss, 80.0 * ss);
                 // pad 以窃取方向的父区尺寸为基准。
                 let steal_dim = if horiz { sub_h } else { sub_w };
                 let pad_px = (spec.pad * steal_dim).max(2.0 * ss);
                 let tick_len = crate::figure::axes_colorbar::colorbar_tick_len(ss);
                 let tick_gap = tick_len + 3.0 * ss;
-                let cb_font = crate::figure::axes::scale_font(10.0, font_scale);
+                // 2026-12-19：与绘制路径（axes_colorbar.rs font_size =
+                // scale_font(10.0 * DEFAULT_FONT_SCALE)）同字号——此前缺
+                // DEFAULT_FONT_SCALE 乘子致预算按旧小字号测量、绘制按新大
+                // 字号，刻度值实际更宽 → 预算不足 → 标签与刻度值重叠。
+                let cb_font = crate::figure::axes::scale_font(
+                    10.0 * crate::figure::axes::DEFAULT_FONT_SCALE,
+                    font_scale,
+                );
                 // 刻度值占位：竖直→最宽刻度值实测宽；水平→一个字高。
                 let tick_label_extent = if horiz {
                     cb_font.ceil()
@@ -1682,6 +1936,8 @@ impl Figure {
                         crate::figure::axes_mesh::nice_ticks(spec.vmin, spec.vmax)
                     });
                     let (lo, hi) = (spec.vmin.min(spec.vmax), spec.vmin.max(spec.vmax));
+                    // 步长自适应小数位（与 colorbar_ticks_labels 绘制路径一致）
+                    let cb_step = crate::figure::axes_mesh::tick_step(&ticks);
                     // 第十二批：tick_labels 预计算优先（format callable——
                     // enable 期计算——布局宽度实测与绘制标签一致）。
                     let labels: Vec<String> = if let Some(pre) = &spec.tick_labels {
@@ -1694,16 +1950,43 @@ impl Figure {
                                 crate::figure::axes_colorbar::fmt_colorbar_tick(
                                     v,
                                     spec.format.as_deref(),
+                                    cb_step,
                                 )
                             })
                             .collect()
                     };
                     measure_max_text_width(&labels, cb_font) as f64
                 };
+                // 标签占位：竖直色带标签旋转 90°（顺时针竖排）后**横向占位 =
+                // 块高**（rotated_label_extent 实测——上标/分式结构正确计入）。
+                // 绘制路径（axes_colorbar.rs 竖直分支）FontTransform::Rotate90
+                // + HPos::Left：文字块左缘在锚点、向右延伸一个块高；锚点 =
+                // 刻度值外缘 + 3ss + labelpad → 预算右缘 = 锚点 + 块高。
+                // （2026-12-19 item 3：间距 6ss→3ss 减半；item 1：默认字号
+                // ×0.85——测量与绘制同字号。）
+                // 水平色带标签默认不旋转，横向占位 = 一个字高近似。
+                let label_fs_measure = spec
+                    .label_fontsize
+                    .map(|s| {
+                        crate::figure::axes::scale_font(
+                            s * crate::figure::axes::DEFAULT_FONT_SCALE,
+                            font_scale,
+                        )
+                    })
+                    .unwrap_or((cb_font * crate::figure::axes::AXIS_LABEL_FONT_SCALE).round());
                 let label_col = if spec.label.is_empty() {
                     0.0
+                } else if horiz {
+                    label_fs_measure.ceil() + 3.0 * ss
                 } else {
-                    cb_font.ceil() + 6.0 * ss
+                    tick_label_extent
+                        + 3.0 * ss
+                        + spec.label_pad.unwrap_or(0.0) * font_scale
+                        + crate::utils::mathtext::rotated_label_extent(
+                            &spec.label,
+                            label_fs_measure,
+                            Some(font_stack::select_family(&spec.label).as_str()),
+                        )
                 };
                 let budget = pad_px + thickness + tick_gap + tick_label_extent + label_col;
                 Some((horiz, spec.location.clone(), thickness, pad_px, budget))
@@ -1896,7 +2179,11 @@ impl Figure {
             let y_manual = !ax.ylabel.is_empty()
                 && (ax.ylabel_loc != "center" || crate::utils::mathtext::contains_ir(&ax.ylabel));
             if x_manual {
-                let tick_px = crate::figure::axes::scale_font(ax.tick_labelsize, font_scale);
+                // 默认回退乘 AXIS_LABEL_FONT_SCALE（2026-12-19——轴标签缩小 15%，
+                // 与 axes.rs axis_desc_size 默认路径同款）；显式 fontsize 原值。
+                let tick_px = (crate::figure::axes::scale_font(ax.tick_labelsize, font_scale)
+                    * crate::figure::axes::AXIS_LABEL_FONT_SCALE)
+                    .round();
                 let data_left = chart_x0 + y_label_actual as f64;
                 let data_right = chart_x0 + chart_w;
                 let xsize = if ax.xlabel_fontsize > 0.0 {
@@ -1918,7 +2205,9 @@ impl Figure {
                 )?;
             }
             if y_manual {
-                let tick_px = crate::figure::axes::scale_font(ax.tick_labelsize, font_scale);
+                let tick_px = (crate::figure::axes::scale_font(ax.tick_labelsize, font_scale)
+                    * crate::figure::axes::AXIS_LABEL_FONT_SCALE)
+                    .round();
                 let data_top = chart_y0 + margin_top as f64;
                 let data_bottom = chart_y0 + chart_h - x_label_actual as f64;
                 let ysize = if ax.ylabel_fontsize > 0.0 {
@@ -2111,7 +2400,8 @@ impl Figure {
         if !self.suptitle.is_empty() {
             let sup_plain = crate::utils::mathtext::to_plain(&self.suptitle);
             let sup_family = font_stack::select_family(&sup_plain);
-            let sup_size = 9.6 * crate::figure::axes::DEFAULT_FONT_SCALE * font_scale;
+            // mpl suptitle 默认字号 12pt（与高度估计/边距预留两处一致）
+            let sup_size = 12.0 * crate::figure::axes::DEFAULT_FONT_SCALE * font_scale;
             let sup_bottom_pad = self.suptitle_pad * font_scale;
 
             let sup_y = (1.0 - eff_top) * total_h - sup_bottom_pad;
@@ -2127,6 +2417,7 @@ impl Figure {
                 Some(sup_family.as_str()),
                 crate::utils::mathtext::HAlign::Center,
                 crate::utils::mathtext::VAlign::Bottom,
+                0.0,
             )?;
         }
 
@@ -2160,6 +2451,7 @@ impl Figure {
                 ft.family.as_deref(),
                 h,
                 v,
+                0.0,
             )?;
         }
 
@@ -2206,6 +2498,7 @@ impl Figure {
                     None,
                     crate::utils::mathtext::HAlign::Center,
                     crate::utils::mathtext::VAlign::Bottom,
+                    0.0,
                 )?;
             }
             for (i, (label, color, _ls, _marker, _lw, _alpha)) in leg.entries.iter().enumerate() {
@@ -2226,6 +2519,7 @@ impl Figure {
                     None,
                     crate::utils::mathtext::HAlign::Left,
                     crate::utils::mathtext::VAlign::Center,
+                    0.0,
                 )?;
             }
         }
@@ -2260,9 +2554,10 @@ impl Figure {
         uniform_x_label_area: u32,
         is_regular_grid: bool,
     ) -> (f64, f64, f64, f64) {
-        // 目标四周留白（最终像素）：随图尺寸温和缩放并夹在 [6,14]——不太大也不太小。
+        // 目标四周留白（最终像素）：随图尺寸温和缩放并夹在 [3,7]——2026-12-19
+        // 缩半（此前 [6,14] 致四周留白过大；与 TIGHT_CROP_PAD/title_gap 协同）。
         // 乘 ss 转换到超采样像素空间，与 total_w/total_h 及各 extent 同量纲。
-        let pad_out = (self.width.min(self.height) as f64 * 0.02).clamp(6.0, 14.0);
+        let pad_out = (self.width.min(self.height) as f64 * 0.01).clamp(3.0, 7.0);
         let pad = pad_out * ss;
 
         let mut left_ext = 0.0f64;
@@ -2321,9 +2616,15 @@ impl Figure {
                     let ts = if ax.title_fontsize > 0.0 {
                         ax.title_fontsize
                     } else {
-                        9.6 * crate::figure::axes::DEFAULT_FONT_SCALE
+                        // mpl 默认标题字号 12pt（此前 9.6 为 rsplotlib 特有缩小档）
+                        12.0 * crate::figure::axes::DEFAULT_FONT_SCALE
                     };
-                    crate::figure::axes::scale_font(ts, font_scale) + title_gap as f64 + pad2 as f64
+                    // 显式 title_pad 同步 TITLE_PAD_SCALE（draw_title 同款——
+                    // 布局测量与绘制一致；2026-12-19 间距修复）
+                    crate::figure::axes::scale_font(ts, font_scale)
+                        + title_gap as f64
+                        + pad2 as f64
+                        + ax.title_pad * crate::figure::axes::TITLE_PAD_SCALE * font_scale
                 };
                 // 顶部最外沿 = max(标题, 半个刻度字高的刻度值溢出)；扣除已下压数据区的顶部预留。
                 let top_here = title_ext.max(tick_font_size * 0.5);
@@ -2413,7 +2714,14 @@ fn subplot_x_label_area(ax: &Axes, font_scale: f64, pad2: u32, pad6: u32) -> u32
     if ax.xlabel.is_empty() {
         if x_shown { x_tick_area + pad2 } else { pad2 }
     } else {
-        let base = pad6 + tick_label_size;
+        // xlabel 槽按实际字号（默认 = tick 字号 × AXIS_LABEL_FONT_SCALE——与
+        // axes.rs 渲染默认路径一致；2026-12-19 轴标签缩小 15% 同步）
+        let label_px = if ax.xlabel_fontsize > 0.0 {
+            crate::figure::axes::scale_font(ax.xlabel_fontsize, font_scale)
+        } else {
+            (tick_font_size * crate::figure::axes::AXIS_LABEL_FONT_SCALE).round()
+        };
+        let base = pad6 + label_px.ceil() as u32;
         let extra = if crate::utils::mathtext::has_script(&ax.xlabel) {
             (base as f64 * 1.4).round() as u32
         } else {
@@ -2448,10 +2756,11 @@ fn y_tick_label_strings(py: Python<'_>, ax: &Axes, y_min: f64, y_max: f64) -> Ve
         })
         .or_else(|| ax.yticks_val.clone())
         .unwrap_or_else(|| crate::figure::axes_mesh::nice_ticks(y_min, y_max));
-    // P0-14：统一尺度标签格式化（linear/log/symlog）
+    // P0-14：统一尺度标签格式化（linear 步长自适应/log 幂/symlog）
+    let y_step = crate::figure::axes_mesh::tick_step(&yticks);
     yticks
         .iter()
-        .map(|v| crate::figure::scale::format_tick_value(&ax.yscale, *v))
+        .map(|v| crate::figure::scale::format_tick_value(&ax.yscale, *v, y_step))
         .collect()
 }
 
@@ -2470,7 +2779,6 @@ fn subplot_y_label_area(
     pad6: u32,
 ) -> u32 {
     let tick_font_size = crate::figure::axes::scale_font(ax.tick_labelsize, font_scale);
-    let tick_label_size = tick_font_size.ceil() as u32;
     let tick_px = (3.5 * font_scale).round().max(1.0) as u32;
     let label_dist = tick_px;
     let y_shown = ax.label_left && !matches!(ax.yticks_val, Some(ref v) if v.is_empty());
@@ -2483,7 +2791,14 @@ fn subplot_y_label_area(
     if ax.ylabel.is_empty() {
         if y_shown { y_tick_area + pad2 } else { pad2 }
     } else {
-        let base = pad6 + tick_label_size;
+        // ylabel 槽按实际字号（默认 = tick 字号 × AXIS_LABEL_FONT_SCALE——与
+        // axes.rs 渲染默认路径一致；2026-12-19 轴标签缩小 15% 同步）
+        let label_px = if ax.ylabel_fontsize > 0.0 {
+            crate::figure::axes::scale_font(ax.ylabel_fontsize, font_scale)
+        } else {
+            (tick_font_size * crate::figure::axes::AXIS_LABEL_FONT_SCALE).round()
+        };
+        let base = pad6 + label_px.ceil() as u32;
         let extra = if crate::utils::mathtext::has_script(&ax.ylabel) {
             (base as f64 * 1.4).round() as u32
         } else {
@@ -2514,10 +2829,11 @@ fn x_tick_label_strings(py: Python<'_>, ax: &Axes, x_min: f64, x_max: f64) -> Ve
         })
         .or_else(|| ax.xticks_val.clone())
         .unwrap_or_else(|| crate::figure::axes_mesh::nice_ticks(x_min, x_max));
-    // P0-14：统一尺度标签格式化（linear/log/symlog）
+    // P0-14：统一尺度标签格式化（linear 步长自适应/log 幂/symlog）
+    let x_step = crate::figure::axes_mesh::tick_step(&xticks);
     xticks
         .iter()
-        .map(|v| crate::figure::scale::format_tick_value(&ax.xscale, *v))
+        .map(|v| crate::figure::scale::format_tick_value(&ax.xscale, *v, x_step))
         .collect()
 }
 
@@ -2529,18 +2845,10 @@ fn x_tick_label_strings(py: Python<'_>, ax: &Axes, x_min: f64, x_max: f64) -> Ve
 /// 若有竖排轴标签再加 6ss + 一个字高。无右侧附加轴时返回 0。
 fn subplot_right_axis_extent(py: Python<'_>, ax: &Axes, font_scale: f64, ss: f64) -> f64 {
     let tick_len = (4.0 * ss).max(2.0);
-    // 与 axes_secondary::fmt_tick 一致：近整数取整，否则至多两位小数并去尾零。
-    let fmt = |v: f64| -> String {
-        if (v - v.round()).abs() < 1e-6 {
-            format!("{}", v.round() as i64)
-        } else {
-            let s = format!("{:.2}", v);
-            s.trim_end_matches('0').trim_end_matches('.').to_string()
-        }
-    };
     let mut ext = 0.0f64;
 
     // twinx：右侧独立 y 轴，按自身数据范围的线性 nice_ticks 绘制刻度值。
+    // 标签格式与 axes_secondary::fmt_tick 一致（步长自适应小数位——mpl 对齐）。
     for twin_py in &ax.twin_axes {
         let tw = twin_py.borrow(py);
         if !tw.is_twin_x {
@@ -2548,11 +2856,12 @@ fn subplot_right_axis_extent(py: Python<'_>, ax: &Axes, font_scale: f64, ss: f64
         }
         let (_, (ty_min, ty_max)) = tw.compute_bounds();
         let tick_font = crate::figure::axes::scale_font(tw.tick_labelsize, font_scale);
-        let labels: Vec<String> =
-            crate::figure::axes_mesh::nice_ticks(ty_min.min(ty_max), ty_min.max(ty_max))
-                .iter()
-                .map(|v| fmt(*v))
-                .collect();
+        let ty_ticks = crate::figure::axes_mesh::nice_ticks(ty_min.min(ty_max), ty_min.max(ty_max));
+        let ty_step = crate::figure::axes_mesh::tick_step(&ty_ticks);
+        let labels: Vec<String> = ty_ticks
+            .iter()
+            .map(|v| crate::figure::axes_mesh::format_linear_tick_step(*v, ty_step))
+            .collect();
         let tick_w = measure_max_text_width(&labels, tick_font) as f64;
         let mut e = tick_len + 3.0 * ss + tick_w;
         if !tw.ylabel.is_empty() {

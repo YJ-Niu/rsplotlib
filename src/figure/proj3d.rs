@@ -149,11 +149,7 @@ impl Proj3d {
         let r = [0.5 * box_aspect.0, 0.5 * box_aspect.1, 0.5 * box_aspect.2];
         let elev = elev_deg.to_radians();
         let azim = azim_deg.to_radians();
-        let ps = [
-            elev.cos() * azim.cos(),
-            elev.cos() * azim.sin(),
-            elev.sin(),
-        ];
+        let ps = [elev.cos() * azim.cos(), elev.cos() * azim.sin(), elev.sin()];
         let eye = [
             r[0] + dist * ps[0],
             r[1] + dist * ps[1],
@@ -179,10 +175,7 @@ impl Proj3d {
 
     /// 数据点 → NDC（x/w, y/w；y 向上；z 为深度，仅供排序参考）。
     pub fn project(&self, p: (f64, f64, f64)) -> (f64, f64, f64) {
-        let q = mat_vec(
-            &self.m,
-            [p.0, p.1, p.2, 1.0],
-        );
+        let q = mat_vec(&self.m, [p.0, p.1, p.2, 1.0]);
         (q[0] / q[3], q[1] / q[3], q[2] / q[3])
     }
 
@@ -242,7 +235,16 @@ mod tests {
         // mpl 默认视角 (elev=30, azim=-60) 的轴屏幕方向基准（NDC，y 向上）：
         // 数值由 debug/calib_view.py 的 mpl 复刻计算（y 向下基准取反）：
         //   x: (0.919, -0.394)  y: (0.784, 0.621)  z: (-0.170, 0.985)
-        let proj = Proj3d::build((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), 30.0, -60.0, DEF_BOX_ASPECT, DEF_DIST, DEF_FOCAL);
+        let proj = Proj3d::build(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            30.0,
+            -60.0,
+            DEF_BOX_ASPECT,
+            DEF_DIST,
+            DEF_FOCAL,
+        );
         let o = proj.project((0.0, 0.0, 0.0));
         let dx = proj.project((1.0, 0.0, 0.0));
         let dy = proj.project((0.0, 1.0, 0.0));
@@ -276,6 +278,8 @@ mod tests {
     fn test_world_transformation_unit_cube() {
         let m = world_transformation((0.0, 2.0), (0.0, 4.0), (-1.0, 1.0), None);
         let q = mat_vec(&m, [1.0, 2.0, 0.0, 1.0]);
-        assert!((q[0] - 0.5).abs() < 1e-9 && (q[1] - 0.5).abs() < 1e-9 && (q[2] - 0.5).abs() < 1e-9);
+        assert!(
+            (q[0] - 0.5).abs() < 1e-9 && (q[1] - 0.5).abs() < 1e-9 && (q[2] - 0.5).abs() < 1e-9
+        );
     }
 }

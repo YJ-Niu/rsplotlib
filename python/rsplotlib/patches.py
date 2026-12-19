@@ -100,6 +100,9 @@ class _PatchStyleMixin:
         self.linewidth = kwargs.get("linewidth", kwargs.get("lw"))
         self.alpha = kwargs.get("alpha")
         self.fill = kwargs.get("fill", True)
+        # 2026-12-19 item 5：linestyle 接线（此前 _add_patch 不传——描边恒实线，
+        # Circle(linestyle='--') 被忽略画实线）。ls 为 mpl 别名。
+        self.linestyle = kwargs.get("linestyle", kwargs.get("ls"))
 
     def set_facecolor(self, c):
         self.facecolor = c
@@ -128,6 +131,12 @@ class _PatchStyleMixin:
 
     def get_alpha(self):
         return self.alpha
+
+    def get_linestyle(self):
+        return self.linestyle
+
+    def set_linestyle(self, ls):
+        self.linestyle = ls
 
     def _patch_payload(self):
         raise NotImplementedError
@@ -158,7 +167,7 @@ class Rectangle(_PatchStyleMixin):
 class Circle(_PatchStyleMixin):
     """mpl Circle 兼容：center、radius（按 N_SEGMENTS 段正多边形逼近渲染）。"""
 
-    N_SEGMENTS = 100
+    N_SEGMENTS = 240
 
     def __init__(self, center, radius, **kwargs):
         self.center = (float(center[0]), float(center[1]))
@@ -180,7 +189,7 @@ class Circle(_PatchStyleMixin):
 class Ellipse(_PatchStyleMixin):
     """mpl Ellipse 兼容：center、width、height（width/height 为全轴长）。"""
 
-    N_SEGMENTS = 100
+    N_SEGMENTS = 240
 
     def __init__(self, center, width, height, **kwargs):
         self.center = (float(center[0]), float(center[1]))

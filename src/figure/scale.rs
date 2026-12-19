@@ -138,13 +138,21 @@ impl AxisScale {
 }
 
 /// 刻度标签格式化（render/legend 测量/figure 标签站点共用）：
-/// Linear → format_linear_tick；Log → 10^v 科学计数（原行为）；
-/// SymLog → inverse(v) 后 format_linear_tick（v1 近似）。
-pub fn format_tick_value(scale: &AxisScale, v: f64) -> String {
+/// Linear → format_linear_tick_step（步长自适应小数位——mpl 对齐）；
+/// Log → 10 的整数幂 Unicode 上标幂标签（"10⁻³"——mpl mathtext 幂的视觉等价
+/// 子集；非整幂回退科学计数）；SymLog → inverse(v) 后线性格式（v1 近似）。
+///
+/// `step` 为刻度步长（None = 无步长上下文回退默认 2 位去尾零）。
+pub fn format_tick_value(scale: &AxisScale, v: f64, step: Option<f64>) -> String {
     match scale {
-        AxisScale::Linear => crate::figure::axes_mesh::format_linear_tick(v),
-        AxisScale::Log { .. } => format!("{:.1e}", scale.inverse(v)),
-        AxisScale::SymLog { .. } => crate::figure::axes_mesh::format_linear_tick(scale.inverse(v)),
+        AxisScale::Linear => crate::figure::axes_mesh::format_linear_tick_step(v, step),
+        AxisScale::Log { .. } => {
+            let raw = scale.inverse(v);
+            crate::figure::axes_mesh::format_log_tick(raw)
+        }
+        AxisScale::SymLog { .. } => {
+            crate::figure::axes_mesh::format_linear_tick_step(scale.inverse(v), step)
+        }
     }
 }
 
