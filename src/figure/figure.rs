@@ -2380,13 +2380,31 @@ impl Figure {
                     tw.tick_bottom = false;
                     tw.tick_left = false;
                     tw.tick_right = false;
+                    // 2026-12-20 修复（twin ylabel 左侧重复显示根因）：twin 自身的
+                    // xlabel/ylabel 清空——twin 的轴标签由下方 draw_twin_right_yaxis /
+                    // draw_twin_top_xaxis 手动绘制在对侧（twinx → 右 y 轴标签，
+                    // twiny → 顶 x 轴标签）；twin 自身 render 若保留 ylabel，plotters
+                    // 内置 y_desc 会把它画在左侧（与主轴 ylabel 重叠——用户看到左侧
+                    // 同时出现主轴与 twin 两个 ylabel）。先 clone 保存供手动绘制，
+                    // 再清空防左侧误绘。
+                    let saved_xlabel = tw.xlabel.clone();
+                    let saved_ylabel = tw.ylabel.clone();
+                    tw.xlabel.clear();
+                    tw.ylabel.clear();
                     (
                         tw.is_twin_x,
                         tw.is_twin_y,
-                        tw.xlabel.clone(),
-                        tw.ylabel.clone(),
+                        saved_xlabel,
+                        saved_ylabel,
                         crate::figure::axes::scale_font(tw.tick_labelsize, font_scale),
                     )
+                };
+                // 2026-12-20：twin 刻度标签颜色（tick_params(labelcolor=...)）——
+                // draw_twin_right_yaxis / draw_twin_top_xaxis 消费（此前硬编码黑，
+                // twin 副轴刻度标签不随 labelcolor 变色根因）。
+                let (twin_y_labelcolor, twin_x_labelcolor) = {
+                    let tw = twin_py.borrow(py);
+                    (tw.y_tick_labelcolor.clone(), tw.x_tick_labelcolor.clone())
                 };
                 let twin = twin_py.borrow(py);
                 let ((tx_min, tx_max), (ty_min, ty_max)) = twin.compute_bounds();
@@ -2440,6 +2458,7 @@ impl Figure {
                         &twin_ylabel,
                         twin_tick_size,
                         ss,
+                        twin_y_labelcolor.as_deref(),
                     )?;
                 }
                 if is_twin_y {
@@ -2453,6 +2472,7 @@ impl Figure {
                         &twin_xlabel,
                         twin_tick_size,
                         ss,
+                        twin_x_labelcolor.as_deref(),
                     )?;
                 }
             }

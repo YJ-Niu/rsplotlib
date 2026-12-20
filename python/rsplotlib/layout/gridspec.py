@@ -81,9 +81,14 @@ class SubplotSpec:
         self.row_end = row_end
         self.col_start = col_start
         self.col_end = col_end
+        # 2026-12-20 修复（irregular_layout 位置重叠）：兼容 Rust GridSpec 与 Python
+        # GridSpec 两种形态——Rust 侧 nrows/ncols 是 #[pyo3(get)] 字段（小写），
+        # Python 包装类也是小写 self.nrows/self.ncols。此前 getattr(Rust spec, 'nrows')
+        # 失败（Rust 字段名是 nrows 但 pyo3 get 暴露为小写——实际可访问；真正问题是
+        # gridspec=None 分支 num_rows=row_end.max(1) 丢正确维度）。统一 getattr 容错。
         if gridspec is not None:
-            self.numRows = gridspec.nrows
-            self.numCols = gridspec.ncols
+            self.numRows = getattr(gridspec, 'nrows', max(row_end, 1))
+            self.numCols = getattr(gridspec, 'ncols', max(col_end, 1))
         else:
             self.numRows = max(row_end, 1)
             self.numCols = max(col_end, 1)

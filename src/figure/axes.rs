@@ -18,9 +18,11 @@ use crate::utils::mathtext::{HAlign, VAlign};
 
 /// 将 Python 对象（list、numpy 数组等）转换为 Vec<f64>
 fn py_to_vec_f64(obj: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
-    if let Ok(f) = obj.extract::<f64>() {
-        return Ok(vec![f]);
-    }
+    // 2026-12-20 修复（zero_copy.py 百万点只渲染 1 点根因）：rsarray/numpy ndarray
+    // 暴露 __float__（返回首元素）——此前 extract::<f64>() 在序列分支之前误成功，
+    // 把 100 万元素数组当标量返回 vec![f]（单元素），scatter 只画 1 个点。
+    // 现数组缓冲提取（PEP 688 buffer / __array_interface__）优先于标量提取：
+    // 一维数组走 buffer 零拷贝快路径，标量（纯 f64）仍走下方 extract。
     if let Some((shape, flat)) = array_interface_flat(obj) {
         if shape.is_empty() {
             return Ok(flat);
@@ -28,6 +30,9 @@ fn py_to_vec_f64(obj: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
         if shape.len() == 1 {
             return Ok(flat);
         }
+    }
+    if let Ok(f) = obj.extract::<f64>() {
+        return Ok(vec![f]);
     }
     if let Ok(v) = obj.extract::<Vec<f64>>() {
         return Ok(v);

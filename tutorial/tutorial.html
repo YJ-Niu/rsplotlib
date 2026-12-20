@@ -1,0 +1,2166 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="rsplotlib — 基于 Rust 高性能核心的 Matplotlib 兼容 Python 绘图库完整教程" />
+    <title>rsplotlib 教程 · Rust + Python 高性能数据可视化</title>
+    <link rel="stylesheet" href="tutorial.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn sidebar-toggle" id="sidebarToggle" aria-label="切换侧边栏">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <a href="#" class="brand"><span class="brand-name">rsplotlib</span><span class="brand-sub">教程</span></a>
+      </div>
+      <div class="topbar-right">
+        <div class="search-box" id="searchBox">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="searchInput" placeholder="搜索章节、函数、参数…" />
+        </div>
+        <button class="icon-btn theme-toggle" id="themeToggle" aria-label="切换主题">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <a class="gh-link" href="https://github.com/YJ-Niu/rsplotlib" target="_blank" rel="noopener" aria-label="GitHub 仓库">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.58v-2.22c-3.34.72-4.04-1.42-4.04-1.42-.55-1.38-1.33-1.75-1.33-1.75-1.08-.74.08-.72.08-.72 1.2.08 1.83 1.23 1.83 1.23 1.07 1.82 2.8 1.3 3.48.99.1-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.23-3.22-.12-.3-.53-1.52.12-3.17 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.3-1.55 3.3-1.23 3.3-1.23.65 1.65.25 2.87.12 3.17.77.84 1.23 1.91 1.23 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .3"/></svg>
+        </a>
+      </div>
+    </header>
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="toc" id="toc">
+<div class="toc-group"><div class="toc-group-title">入门</div>
+<a href="#sec-1" class="toc-link" data-ch="sec-1"><span class="toc-num">01</span><span class="toc-text">快速入门</span></a>
+<a href="#sec-2" class="toc-link" data-ch="sec-2"><span class="toc-num">02</span><span class="toc-text">核心概念</span></a>
+</div>
+<div class="toc-group"><div class="toc-group-title">基础图表</div>
+<a href="#sec-3" class="toc-link" data-ch="sec-3"><span class="toc-num">03</span><span class="toc-text">基础图表类型</span></a>
+<a href="#sec-4" class="toc-link" data-ch="sec-4"><span class="toc-num">04</span><span class="toc-text">辅助元素与标注</span></a>
+<a href="#sec-5" class="toc-link" data-ch="sec-5"><span class="toc-num">05</span><span class="toc-text">子图与布局</span></a>
+</div>
+<div class="toc-group"><div class="toc-group-title">刻度与样式</div>
+<a href="#sec-6" class="toc-link" data-ch="sec-6"><span class="toc-num">06</span><span class="toc-text">刻度与精调</span></a>
+<a href="#sec-7" class="toc-link" data-ch="sec-7"><span class="toc-num">07</span><span class="toc-text">样式与配置</span></a>
+<a href="#sec-8" class="toc-link" data-ch="sec-8"><span class="toc-num">08</span><span class="toc-text">输出与分辨率</span></a>
+</div>
+<div class="toc-group"><div class="toc-group-title">颜色与图像</div>
+<a href="#sec-9" class="toc-link" data-ch="sec-9"><span class="toc-num">09</span><span class="toc-text">颜色系统深入</span></a>
+<a href="#sec-10" class="toc-link" data-ch="sec-10"><span class="toc-num">10</span><span class="toc-text">图像、颜色映射与颜色条</span></a>
+</div>
+<div class="toc-group"><div class="toc-group-title">图表变体</div>
+<a href="#sec-16" class="toc-link" data-ch="sec-16"><span class="toc-num">16</span><span class="toc-text">图表类型矩阵</span></a>
+<a href="#sec-17" class="toc-link" data-ch="sec-17"><span class="toc-num">17</span><span class="toc-text">颜色与类型</span></a>
+<a href="#sec-18" class="toc-link" data-ch="sec-18"><span class="toc-num">18</span><span class="toc-text">标记样式</span></a>
+<a href="#sec-19" class="toc-link" data-ch="sec-19"><span class="toc-num">19</span><span class="toc-text">线型与颜色</span></a>
+<a href="#sec-20" class="toc-link" data-ch="sec-20"><span class="toc-num">20</span><span class="toc-text">透明度与线宽</span></a>
+<a href="#sec-21" class="toc-link" data-ch="sec-21"><span class="toc-num">21</span><span class="toc-text">函数与公式</span></a>
+<a href="#sec-22" class="toc-link" data-ch="sec-22"><span class="toc-num">22</span><span class="toc-text">标注与文本</span></a>
+<a href="#sec-23" class="toc-link" data-ch="sec-23"><span class="toc-num">23</span><span class="toc-text">布局与图例</span></a>
+<a href="#sec-24" class="toc-link" data-ch="sec-24"><span class="toc-num">24</span><span class="toc-text">颜色与映射</span></a>
+<a href="#sec-25" class="toc-link" data-ch="sec-25"><span class="toc-num">25</span><span class="toc-text">统计与分布图</span></a>
+<a href="#sec-26" class="toc-link" data-ch="sec-26"><span class="toc-num">26</span><span class="toc-text">3D 绘图</span></a>
+<a href="#sec-27" class="toc-link" data-ch="sec-27"><span class="toc-num">27</span><span class="toc-text">图表参数变体</span></a>
+</div>
+<div class="toc-group"><div class="toc-group-title">实战与参考</div>
+<a href="#sec-11" class="toc-link" data-ch="sec-11"><span class="toc-num">11</span><span class="toc-text">API 速览</span></a>
+<a href="#sec-12" class="toc-link" data-ch="sec-12"><span class="toc-num">12</span><span class="toc-text">性能与架构</span></a>
+<a href="#sec-13" class="toc-link" data-ch="sec-13"><span class="toc-num">13</span><span class="toc-text">综合实战</span></a>
+<a href="#sec-14" class="toc-link" data-ch="sec-14"><span class="toc-num">14</span><span class="toc-text">最佳实践与 FAQ</span></a>
+<a href="#sec-15" class="toc-link" data-ch="sec-15"><span class="toc-num">15</span><span class="toc-text">功能速查表</span></a>
+<a href="#sec-28" class="toc-link" data-ch="sec-28"><span class="toc-num">28</span><span class="toc-text">三库联动：rsarray × veloxframe × rsplotlib</span></a>
+</div>
+        </nav>
+      </aside>
+
+      <main class="content">
+<div class="page" id="page-sec-1" data-ch="sec-1">
+<section class="section" id="sec-1">
+<div class="chapter-header">
+<h2 class="chapter-title">01. 快速入门</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">hello_rsplotlib.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/hello_rsplotlib.png" alt="hello_rsplotlib.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+<span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
+
+<span class="c"># 可选：配置中文显示字体</span>
+mpl.rcParams[<span class="s">'font.sans-serif'</span>] = [<span class="s">'PingFang SC'</span>, <span class="s">'Microsoft YaHei'</span>]
+
+<span class="c"># 创建 Figure 和 Axes</span>
+fig, ax = plt.subplots(figsize=(8, 6))
+
+<span class="c"># 准备数据</span>
+x = [0, 1, 2, 3, 4, 5]
+y = [1, 2, 4, 8, 16, 32]
+
+<span class="c"># 绘制线条</span>
+ax.plot(x, y, label=<span class="s">'指数增长'</span>, linewidth=2.0, color=<span class="s">'steelblue'</span>)
+
+<span class="c"># 装饰图表</span>
+ax.set_title(<span class="s">'我的第一个 rsplotlib 图表'</span>)
+ax.set_xlabel(<span class="s">'时间 (秒)'</span>)
+ax.set_ylabel(<span class="s">'数值'</span>)
+ax.legend()
+ax.grid(<span class="k">True</span>)
+
+<span class="c"># 保存图表</span>
+fig.savefig(<span class="s">'my_first_chart.png'</span>, dpi=300)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 4, 9])
+ax.set_title(<span class="s">'面向对象'</span>)
+fig.savefig(<span class="s">'oo.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+plt.figure()
+plt.plot([1, 2, 3], [1, 4, 9])
+plt.title(<span class="s">'模块级'</span>)
+plt.savefig(<span class="s">'ml.png'</span>)</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-2" data-ch="sec-2">
+<section class="section" id="sec-2">
+<div class="chapter-header">
+<h2 class="chapter-title">02. 核心概念</h2>
+<p class="chapter-desc">理解 Figure / Axes 两级对象模型与 pyplot 状态机——rsplotlib 与 matplotlib 共享同一套概念，迁移零成本。</p>
+</div>
+<h3 class="section-title">Figure 与 Axes</h3>
+<p>一张图（Figure）由一个或多个绘图区（Axes）组成。Figure 是顶层画布容器，负责尺寸、dpi 与保存；Axes 是实际绘图区域，拥有独立坐标系、刻度、标签与图例。绝大多数绘图操作发生在 Axes 上。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figure_axes.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figure_axes.png" alt="figure_axes.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+<span class="c"># Figure + Axes 两级模型</span>
+fig, ax = plt.subplots(figsize=(8, 6), dpi=120)
+ax.plot([1, 2, 3], [1, 4, 9], label=<span class="s">'抛物线'</span>)
+ax.set_title(<span class="s">'Figure / Axes 模型'</span>)
+ax.set_xlabel(<span class="s">'x'</span>)
+ax.set_ylabel(<span class="s">'y = x²'</span>)
+ax.legend()
+fig.savefig(<span class="s">'figure_axes.png'</span>, dpi=300)</code></pre></div></div>
+<h3 class="section-title">pyplot 状态机</h3>
+<p>pyplot 模块维护"当前 Figure / 当前 Axes"全局状态。模块级函数（<code>plt.plot</code>）自动作用于当前 Axes，适合交互式快速绘图；面向对象接口（<code>ax.plot</code>）显式指定目标，适合脚本与库代码。两者可混用。</p>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">面向对象（推荐）</div><div class="fb-desc"><code>fig, ax = plt.subplots()</code> 后所有操作经 <code>ax.*</code>——目标明确、可测、支持多图并存。</div></div>
+<div class="info-card"><div class="fb-title">pyplot 状态机</div><div class="fb-desc"><code>plt.plot(...)</code> 自动作用于当前 Axes；<code>plt.gca()</code> / <code>plt.gcf()</code> 显式获取当前对象。</div></div>
+<div class="info-card"><div class="fb-title">Rust 核心</div><div class="fb-desc">渲染、刻度算法、colormap 与字体度量在 Rust 端完成——Python 层仅做参数校验与调度。</div></div>
+</div>
+<h3 class="section-title">坐标变换与尺度</h3>
+<p>数据坐标经 Axes 变换映射到显示坐标（像素）。<code>xscale</code> / <code>yscale</code> 支持 linear / log / symlog——对数轴下刻度与标签自动按幂次格式化。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">log_scale.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/log_scale.png" alt="log_scale.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
+x = [1, 10, 100, 1000, 10000]
+y = [i ** 2 <span class="k">for</span> i <span class="k">in</span> x]
+ax1.plot(x, y); ax1.set_title(<span class="s">'linear'</span>)
+ax2.plot(x, y); ax2.set_xscale(<span class="s">'log'</span>); ax2.set_yscale(<span class="s">'log'</span>)
+ax2.set_title(<span class="s">'log-log（刻度自动幂次格式化）'</span>)
+fig.tight_layout(); fig.savefig(<span class="s">'log_scale.png'</span>)</code></pre></div></div>
+</section>
+</div>
+<div class="page" id="page-sec-3" data-ch="sec-3">
+<section class="section" id="sec-3">
+<div class="chapter-header">
+<h2 class="chapter-title">03. 基础图表类型</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">multi_lines.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/multi_lines.png" alt="multi_lines.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+x = <span class="k">list</span>(<span class="k">range</span>(10))
+ax.plot(x, [i <span class="k">for</span> i <span class="k">in</span> x], label=<span class="s">'线性'</span>, color=<span class="s">'steelblue'</span>, lw=2)
+ax.plot(x, [i**2 <span class="k">for</span> i <span class="k">in</span> x], label=<span class="s">'平方'</span>, color=<span class="s">'darkorange'</span>, lw=2, ls=<span class="s">'--'</span>)
+ax.legend()
+fig.savefig(<span class="s">'lines.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">scatter_multi.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/scatter_multi.png" alt="scatter_multi.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> random
+<span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+
+random.seed(42)
+n = 100
+x = [random.gauss(0, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(n)]
+y = [random.gauss(0, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(n)]
+
+<span class="c"># 每点独立颜色 + 每点独立大小（Rust 层处理）</span>
+colors = [<span class="s">'crimson'</span> <span class="k">if</span> xi &gt; 0 <span class="k">else</span> <span class="s">'steelblue'</span> <span class="k">for</span> xi <span class="k">in</span> x]
+sizes = [<span class="k">max</span>(10, <span class="k">abs</span>(xi * yi * 50)) <span class="k">for</span> xi, yi <span class="k">in</span> <span class="k">zip</span>(x, y)]
+
+fig, ax = plt.subplots()
+ax.scatter(x, y, c=colors, s=sizes, alpha=0.7, marker=<span class="s">'o'</span>)
+ax.set_title(<span class="s">'每点独立颜色和大小（Rust 层批量渲染）'</span>)
+fig.savefig(<span class="s">'scatter_multi.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+categories = [<span class="s">'A'</span>, <span class="s">'B'</span>, <span class="s">'C'</span>]
+<span class="k">values</span> = [23, 45, 17]
+fig, ax = plt.subplots()
+ax.bar(categories, <span class="k">values</span>, color=<span class="s">'steelblue'</span>)
+fig.savefig(<span class="s">'bar.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> random
+random.seed(0)
+
+data = [random.gauss(0, 1)
+        <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(1000)]
+fig, ax = plt.subplots()
+ax.hist(data, bins=30,
+        color=<span class="s">'steelblue'</span>, alpha=0.7)
+fig.savefig(<span class="s">'hist.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+labels = [<span class="s">'苹果'</span>, <span class="s">'香蕉'</span>, <span class="s">'橙子'</span>]
+sizes = [30, 20, 50]
+colors = [<span class="s">'#FF6B6B'</span>, <span class="s">'#FFD93D'</span>, <span class="s">'#6BCB77'</span>]
+fig, ax = plt.subplots()
+ax.pie(sizes, labels=labels, colors=colors)
+fig.savefig(<span class="s">'pie.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+ax.plot(<span class="k">list</span>(<span class="k">range</span>(-10, 11)),
+        [xi**2 <span class="k">for</span> xi <span class="k">in</span> <span class="k">range</span>(-10, 11)], <span class="s">'b-'</span>, lw=2)
+ax.axhline(y=25, color=<span class="s">'red'</span>, linestyle=<span class="s">'--'</span>, linewidth=1.5)
+ax.axvline(x=0, color=<span class="s">'green'</span>, linestyle=<span class="s">':'</span>, linewidth=1.5)
+fig.savefig(<span class="s">'ref_lines.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+x = <span class="k">list</span>(<span class="k">range</span>(-5, 6))
+ax.plot(x, [xi**2 <span class="k">for</span> xi <span class="k">in</span> x], <span class="s">'b-'</span>, lw=2)
+
+<span class="c"># 垂直区间：高亮 x ∈ [-1, 1] 的最小值区域</span>
+ax.axvspan(-1, 1, color=<span class="s">'gold'</span>, alpha=0.3)
+
+<span class="c"># 水平区间：高亮 y ∈ [0, 5] 的低值区域</span>
+ax.axhspan(0, 5, color=<span class="s">'lightgreen'</span>, alpha=0.2)
+fig.savefig(<span class="s">'spans.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+ax.plot([-5, 5], [-5, 5], <span class="s">'b-'</span>)
+
+<span class="c"># 对角线：从 (0,0) 到 (1,1)，自动延伸至整张图</span>
+ax.axline((0, 0), (1, 1), color=<span class="s">'red'</span>, linestyle=<span class="s">'--'</span>)
+
+<span class="c"># 另一条：从 (0, 5) 到 (1, 3)，斜率为 -2</span>
+ax.axline((0, 5), (1, 3), color=<span class="s">'green'</span>, linestyle=<span class="s">':'</span>)
+fig.savefig(<span class="s">'axline.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+<span class="k">for</span> y_pos <span class="k">in</span> [2, 4, 6, 8]:
+    ax.axhline(y_pos)  <span class="c"># N 次调用</span></code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+ax.hlines([2, 4, 6, 8],
+          color=<span class="s">'steelblue'</span>, linestyle=<span class="s">'--'</span>)  <span class="c"># 1 次调用</span>
+ax.vlines([2, 4, 6, 8],
+          color=<span class="s">'darkorange'</span>, linestyle=<span class="s">':'</span>)</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-4" data-ch="sec-4">
+<section class="section" id="sec-4">
+<div class="chapter-header">
+<h2 class="chapter-title">04. 辅助元素与标注</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">annotations.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/annotations.png" alt="annotations.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+x = <span class="k">list</span>(<span class="k">range</span>(-10, 11))
+ax.plot(x, [xi**3 - 3*xi <span class="k">for</span> xi <span class="k">in</span> x], <span class="s">'b-'</span>, lw=2)
+
+<span class="c"># 从文本位置绘制箭头指向目标点</span>
+ax.annotate(<span class="s">'局部极大值'</span>, xy=(-1, 2), xytext=(-8, 500),
+            fontsize=11, color=<span class="s">'red'</span>,
+            arrowprops={<span class="s">'arrowstyle'</span>: <span class="s">'-&gt;'</span>, <span class="s">'arrowsize'</span>: 1.0})
+
+ax.annotate(<span class="s">'原点'</span>, xy=(0, 0), xytext=(5, 200),
+            fontsize=11, color=<span class="s">'darkgreen'</span>)
+fig.savefig(<span class="s">'annotations.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">mathtext_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/mathtext_demo.png" alt="mathtext_demo.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+x = <span class="k">list</span>(<span class="k">range</span>(0, 11))
+ax.plot(x, [xi**2 <span class="k">for</span> xi <span class="k">in</span> x], <span class="s">'b-'</span>, lw=2)
+
+<span class="c"># 标题与轴标签中的数学公式（$...$）</span>
+ax.set_title(r<span class="s">'二次函数 $y = x^2 + \frac{1}{2}$'</span>)
+ax.set_xlabel(r<span class="s">'时间 $t$ (秒)'</span>)
+ax.set_ylabel(r<span class="s">'范数 $\sqrt{x^2 + y^2}$'</span>)
+
+<span class="c"># 文本标注中的希腊字母与上下标</span>
+ax.text(2, 80, r<span class="s">'$\alpha_i + \beta^2$'</span>, fontsize=14)
+fig.savefig(<span class="s">'mathtext.png'</span>)</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-5" data-ch="sec-5">
+<section class="section" id="sec-5">
+<div class="chapter-header">
+<h2 class="chapter-title">05. 子图与布局</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">subplots_grid.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/subplots_grid.png" alt="subplots_grid.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> random
+random.seed(0)
+
+<span class="c"># 创建 2x2 子图网格</span>
+fig, axes = plt.subplots(2, 2, figsize=(12, 8))
+
+<span class="c"># 展平为一维，按行优先顺序访问</span>
+<span class="c"># axes[0] 左上, axes[1] 右上, axes[2] 左下, axes[3] 右下</span>
+axes = axes.flatten()
+axes[0].plot([1,2,3], [1,4,9], color=<span class="s">'steelblue'</span>, lw=2)
+axes[0].set_title(<span class="s">'1) 折线图'</span>)
+axes[0].grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+axes[1].bar([<span class="s">'A'</span>,<span class="s">'B'</span>,<span class="s">'C'</span>,<span class="s">'D'</span>], [3,7,2,5], color=<span class="s">'darkorange'</span>)
+axes[1].set_title(<span class="s">'2) 柱状图'</span>)
+
+<span class="c"># 使用 Rust 加速的散点图（每点独立颜色/大小）</span>
+xs = [random.gauss(0, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(150)]
+ys = [random.gauss(0, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(150)]
+cs = [<span class="s">'crimson'</span> <span class="k">if</span> x &gt; 0 <span class="k">else</span> <span class="s">'steelblue'</span> <span class="k">for</span> x <span class="k">in</span> xs]
+axes[2].scatter(xs, ys, c=cs, s=25, alpha=0.7)
+axes[2].set_title(<span class="s">'3) 散点图（Rust 批量渲染）'</span>)
+
+axes[3].hist([random.gauss(0,1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(500)],
+             bins=25, color=<span class="s">'forestgreen'</span>, alpha=0.7)
+axes[3].set_title(<span class="s">'4) 直方图'</span>)
+
+fig.tight_layout()  <span class="c"># 自动调整间距避免标签重叠</span>
+fig.savefig(<span class="s">'subplots_2x2.png'</span>, dpi=200)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">irregular_layout.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/irregular_layout.png" alt="irregular_layout.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig = plt.figure(figsize=(10, 6))
+
+<span class="c"># 顶部跨两列的大图（占据第 1 行）</span>
+ax_top = fig.add_subplot(2, 2, (1, 2))
+ax_top.plot([1,2,3,4], [10,20,15,25], color=<span class="s">'steelblue'</span>, lw=2)
+ax_top.set_title(<span class="s">'主图：跨整行的趋势'</span>)
+ax_top.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+<span class="c"># 左下角的小图</span>
+ax_bl = fig.add_subplot(2, 2, 3)
+ax_bl.bar([<span class="s">'A'</span>,<span class="s">'B'</span>], [3,7], color=<span class="s">'darkorange'</span>)
+ax_bl.set_title(<span class="s">'子图 A'</span>)
+
+<span class="c"># 右下角的小图</span>
+ax_br = fig.add_subplot(2, 2, 4)
+ax_br.scatter([1,2,3], [3,1,2], c=[<span class="s">'red'</span>,<span class="s">'green'</span>,<span class="s">'blue'</span>], s=50)
+ax_br.set_title(<span class="s">'子图 B'</span>)
+
+fig.tight_layout()
+fig.savefig(<span class="s">'irregular.png'</span>, dpi=200)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">twinx_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_demo.png" alt="twinx_demo.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax1 = plt.<span class="k">subplots</span>()
+
+<span class="c"># 主坐标轴（左 Y）：温度</span>
+ax1.<span class="k">plot</span>([1,2,3,4,5], [10,15,13,17,20],
+         <span class="s">'b-o'</span>, lw=2, label=<span class="s">'温度'</span>)
+ax1.<span class="k">set_ylabel</span>(<span class="s">'温度 (°C)'</span>, color=<span class="s">'blue'</span>)
+ax1.<span class="k">tick_params</span>(axis=<span class="s">'y'</span>, labelcolor=<span class="s">'blue'</span>)
+
+<span class="c"># 共享 X 轴，创建独立的右侧 Y 轴</span>
+ax2 = ax1.<span class="k">twinx</span>()
+ax2.<span class="k">plot</span>([1,2,3,4,5], [100,120,110,130,150],
+         <span class="s">'r-s'</span>, lw=2, label=<span class="s">'湿度'</span>)
+ax2.<span class="k">set_ylabel</span>(<span class="s">'湿度 (%)'</span>, color=<span class="s">'red'</span>)
+ax2.<span class="k">tick_params</span>(axis=<span class="s">'y'</span>, labelcolor=<span class="s">'red'</span>)
+
+<span class="c"># 两轴各自绘制图例，分置左右上角避免重叠</span>
+ax1.<span class="k">legend</span>(loc=<span class="s">'upper left'</span>)
+ax2.<span class="k">legend</span>(loc=<span class="s">'upper right'</span>)
+
+ax1.<span class="k">set_title</span>(<span class="s">'温湿度联合监测'</span>)
+fig.<span class="k">tight_layout</span>()
+fig.<span class="k">savefig</span>(<span class="s">'twinx.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">subplots_adjust_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/subplots_adjust_demo.png" alt="subplots_adjust_demo.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.<span class="k">subplots</span>(2, 2, figsize=(8, 6))
+
+<span class="c"># 四个子图各绘一种图表（布局调整需有内容才可见）</span>
+axes.<span class="k">flatten</span>()[0].<span class="k">plot</span>([1,2,3], [1,4,9], color=<span class="s">'steelblue'</span>, lw=2)
+axes.<span class="k">flatten</span>()[0].<span class="k">set_title</span>(<span class="s">'子图 1'</span>)
+axes.<span class="k">flatten</span>()[1].<span class="k">bar</span>([<span class="s">'A'</span>,<span class="s">'B'</span>,<span class="s">'C'</span>], [3,7,2], color=<span class="s">'darkorange'</span>)
+axes.<span class="k">flatten</span>()[1].<span class="k">set_title</span>(<span class="s">'子图 2'</span>)
+axes.<span class="k">flatten</span>()[2].<span class="k">scatter</span>([1,2,3], [2,4,1], c=[<span class="s">'red'</span>,<span class="s">'green'</span>,<span class="s">'blue'</span>], s=50)
+axes.<span class="k">flatten</span>()[2].<span class="k">set_title</span>(<span class="s">'子图 3'</span>)
+axes.<span class="k">flatten</span>()[3].<span class="k">hist</span>([1,2,2,3,3,3,4], bins=4, color=<span class="s">'forestgreen'</span>, alpha=0.7)
+axes.<span class="k">flatten</span>()[3].<span class="k">set_title</span>(<span class="s">'子图 4'</span>)
+
+<span class="c"># 自动调整子图间距，避免标签重叠</span>
+fig.<span class="k">tight_layout</span>()
+
+<span class="c"># 手动精细控制边距（覆盖 tight_layout 结果）</span>
+fig.<span class="k">subplots_adjust</span>(left=0.1, right=0.95, top=0.9, bottom=0.1,
+                    wspace=0.3, hspace=0.4)
+fig.<span class="k">savefig</span>(<span class="s">'subplots_adjust.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_setsize_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_setsize_1.png" alt="figsize_setsize_demo.py 运行效果（三图合一）" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+<span class="c"># ① 创建时指定英寸尺寸</span>
+fig, ax = plt.<span class="k">subplots</span>(figsize=(10, 6))
+ax.<span class="k">plot</span>([1,2,3,4], [10,20,15,25], color=<span class="s">'steelblue'</span>, lw=2)
+ax.<span class="k">set_title</span>(<span class="s">'figsize=(10, 6) 英寸'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'figsize_1.png'</span>)
+
+<span class="c"># ② 动态调整尺寸（像素 → 英寸：set_size(w_px, h_px) 按 dpi 换算）</span>
+fig2, ax2 = plt.<span class="k">subplots</span>()
+fig2.<span class="k">set_size</span>(1200, 800)   <span class="c"># 1200×800 像素 → 12×8 英寸（dpi=100）</span>
+ax2.<span class="k">plot</span>([1,2,3,4], [5,10,8,12], color=<span class="s">'darkorange'</span>, lw=2)
+ax2.<span class="k">set_title</span>(<span class="s">'set_size(1200, 800) 像素 → 12×8 英寸'</span>)
+fig2.<span class="k">savefig</span>(<span class="s">'figsize_2.png'</span>)
+
+<span class="c"># ③ 调整宽高比（宽 2:1）</span>
+fig3, ax3 = plt.<span class="k">subplots</span>(figsize=(8, 4))
+ax3.<span class="k">plot</span>([1,2,3,4], [1,4,9,16], color=<span class="s">'forestgreen'</span>, lw=2)
+ax3.<span class="k">set_title</span>(<span class="s">'figsize=(8, 4) 宽 2:1'</span>)
+fig3.<span class="k">savefig</span>(<span class="s">'figsize_3.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">twinx_00.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_00.png" alt="twinx_00.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(6, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1, 2], [0, 1, 4], color=<span class="s">'steelblue'</span>, label=<span class="s">'左轴'</span>)
+ax2 = ax.twinx()
+ax2.plot([0, 1, 2], [1, 0.5, 0.2], color=<span class="s">'crimson'</span>, label=<span class="s">'右轴'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">twinx_01.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_01.png" alt="twinx_01.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(6, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1, 2], [0, 1, 4], color=<span class="s">'steelblue'</span>, label=<span class="s">'左轴'</span>)
+ax2 = ax.twinx()
+ax2.plot([0, 1, 2], [1, 0.5, 0.2], color=<span class="s">'seagreen'</span>, label=<span class="s">'右轴'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">twinx_02.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_02.png" alt="twinx_02.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(6, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1, 2], [0, 1, 4], color=<span class="s">'steelblue'</span>, label=<span class="s">'左轴'</span>)
+ax2 = ax.twinx()
+ax2.plot([0, 1, 2], [1, 0.5, 0.2], color=<span class="s">'purple'</span>, label=<span class="s">'右轴'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">twinx_03.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_03.png" alt="twinx_03.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(6, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1, 2], [0, 1, 4], color=<span class="s">'steelblue'</span>, label=<span class="s">'左轴'</span>)
+ax2 = ax.twinx()
+ax2.plot([0, 1, 2], [1, 0.5, 0.2], color=<span class="s">'darkorange'</span>, label=<span class="s">'右轴'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-6" data-ch="sec-6">
+<section class="section" id="sec-6">
+<div class="chapter-header">
+<h2 class="chapter-title">06. 刻度与精调</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">custom_ticks.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/custom_ticks.png" alt="custom_ticks.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+x = <span class="k">list</span>(<span class="k">range</span>(0, 11))
+y = [xi**2 <span class="k">for</span> xi <span class="k">in</span> x]
+ax.plot(x, y, <span class="s">'b-o'</span>, lw=2)
+
+<span class="c"># 自定义 X 轴刻度位置</span>
+ax.set_xticks([0, 2, 4, 6, 8, 10])
+
+<span class="c"># 自定义 X 轴刻度标签</span>
+ax.set_xticklabels([<span class="s">'零'</span>, <span class="s">'贰'</span>, <span class="s">'肆'</span>, <span class="s">'陆'</span>, <span class="s">'捌'</span>, <span class="s">'拾'</span>],
+                  fontsize=12)
+
+<span class="c"># 旋转 X 轴标签以避免重叠</span>
+<span class="c"># ax.set_xticklabels(labels, rotation=45, ha='right')</span>
+
+<span class="c"># 设置 Y 轴刻度</span>
+ax.set_yticks([0, 25, 50, 75, 100])
+ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+fig.savefig(<span class="s">'custom_ticks.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">log_scales.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/log_scales.png" alt="log_scales.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+x = <span class="k">list</span>(<span class="k">range</span>(1, 100))
+y = [xi**2.5 <span class="k">for</span> xi <span class="k">in</span> x]
+
+<span class="c"># 线性坐标（默认）</span>
+axes[0].plot(x, y, color=<span class="s">'steelblue'</span>, lw=2)
+axes[0].set_title(<span class="s">'线性 - linear'</span>)
+axes[0].grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+<span class="c"># 半对数：X 线性、Y 对数（plot 后用 set_yscale 切换刻度）</span>
+axes[1].plot(x, y, color=<span class="s">'darkorange'</span>, lw=2)
+axes[1].set_yscale(<span class="s">'log'</span>)
+axes[1].set_title(<span class="s">'半对数 - semilogy'</span>)
+axes[1].grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+<span class="c"># 双对数：X、Y 均为对数</span>
+axes[2].plot(x, y, color=<span class="s">'forestgreen'</span>, lw=2)
+axes[2].set_xscale(<span class="s">'log'</span>)
+axes[2].set_yscale(<span class="s">'log'</span>)
+axes[2].set_title(<span class="s">'双对数 - loglog'</span>)
+axes[2].grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+fig.tight_layout()
+fig.savefig(<span class="s">'log_scales.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig, ax = plt.subplots()
+x = <span class="k">list</span>(<span class="k">range</span>(10))
+y = [xi**2 <span class="k">for</span> xi <span class="k">in</span> x]
+ax.plot(x, y, <span class="s">'b-o'</span>, lw=2)
+
+<span class="c"># 启用次刻度（在主刻度之间显示更细的刻度）</span>
+ax.minorticks_on()
+
+<span class="c"># 网格：自定义线型 / 线宽 / 颜色</span>
+ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.8, c=<span class="s">'#999999'</span>)
+
+<span class="c"># 边框：隐藏上、右边框，仅保留左、下</span>
+ax.spines[<span class="s">'top'</span>].set_visible(<span class="k">False</span>)
+ax.spines[<span class="s">'right'</span>].set_visible(<span class="k">False</span>)
+
+fig.savefig(<span class="s">'ticks_box.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.subplots()
+ax.plot([0, 10], [0, 10], <span class="s">'b-o'</span>, lw=2)
+
+<span class="c"># 基础网格</span>
+ax.grid(<span class="k">True</span>)
+
+<span class="c"># 一次性定制：颜色 c / 线型 ls / 线宽 lw / 方向 axis</span>
+ax.grid(<span class="k">True</span>, c=<span class="s">'#999999'</span>, ls=<span class="s">'--'</span>, lw=0.8, axis=<span class="s">'both'</span>)
+
+fig.savefig(<span class="s">'grid.png'</span>)</code></pre>
+<pre><code><span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
+
+<span class="c"># 设置 sans-serif 字体族优先级列表</span>
+mpl.rcParams[<span class="s">'font.sans-serif'</span>] = [<span class="s">'PingFang SC'</span>, <span class="s">'Microsoft YaHei'</span>, <span class="s">'Arial'</span>]
+
+<span class="c"># 设置默认字体大小</span>
+mpl.rcParams[<span class="s">'font.size'</span>] = 12
+
+<span class="c"># 设置线条默认宽度</span>
+mpl.rcParams[<span class="s">'lines.linewidth'</span>] = 2.0
+
+<span class="c"># 之后创建的图表会自动应用以上配置</span>
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 4, 9], label=<span class="s">'示例'</span>)
+ax.legend()
+fig.savefig(<span class="s">'rcparams_demo.png'</span>)</code></pre>
+<pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+
+<span class="c"># 查看可用样式</span>
+<span class="k">print</span>(plt.style.available())
+
+<span class="c"># 应用预设样式</span>
+plt.style.use(<span class="s">'default'</span>)
+
+<span class="c"># 之后创建的图表会套用该样式</span>
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [2, 1, 3])
+fig.savefig(<span class="s">'style_demo.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 4, 9])
+
+fig.savefig(<span class="s">'default.png'</span>)                 <span class="c"># 使用 Figure 默认 DPI</span>
+fig.savefig(<span class="s">'screen.png'</span>, dpi=150)         <span class="c"># 屏幕显示</span>
+fig.savefig(<span class="s">'print.png'</span>, dpi=300)          <span class="c"># 出版级</span>
+fig.savefig(<span class="s">'vector.svg'</span>)                 <span class="c"># 矢量格式</span></code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-7" data-ch="sec-7">
+<section class="section" id="sec-7">
+<div class="chapter-header">
+<h2 class="chapter-title">07. 样式与配置</h2>
+<p class="chapter-desc">rcParams 全局配置、style 样式表与 rc_context 局部作用域——统一视觉风格的三种途径。</p>
+</div>
+<h3 class="section-title">rcParams 全局配置</h3>
+<p><code>rcParams</code> 是字典式全局配置（字体、线宽、颜色循环、dpi 等）。直接赋值即生效，作用于后续所有图表。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">rcparams.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/rcparams.png" alt="rcparams.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+plt.rcParams[<span class="s">'font.sans-serif'</span>] = [<span class="s">'PingFang SC'</span>, <span class="s">'Microsoft YaHei'</span>]
+plt.rcParams[<span class="s">'axes.unicode_minus'</span>] = <span class="k">False</span>   <span class="c"># 负号正常显示</span>
+plt.rcParams[<span class="s">'lines.linewidth'</span>] = 2.0
+plt.rcParams[<span class="s">'axes.grid'</span>] = <span class="k">True</span>
+plt.rcParams[<span class="s">'figure.dpi'</span>] = 120
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 4, 9])   <span class="c"># 自动应用全局样式</span>
+fig.savefig(<span class="s">'styled.png'</span>)</code></pre></div></div>
+<h3 class="section-title">style 样式表</h3>
+<p><code>plt.style.use()</code> 应用预置样式表（字符串名或 dict），一次性切换整体视觉。<code>plt.style.available</code> 列出全部可用样式。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">style_use.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/style_use.png" alt="style_use.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+plt.style.use(<span class="s">'ggplot'</span>)          <span class="c"># 或 'seaborn-v0_8' / 'fast' 等</span>
+<span class="k">print</span>(plt.style.available)        <span class="c"># 可用样式列表</span>
+plt.style.use({<span class="s">'lines.linewidth'</span>: 2.5, <span class="s">'figure.facecolor'</span>: <span class="s">'white'</span>})
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [2, 4, 9])
+fig.savefig(<span class="s">'style_demo.png'</span>)</code></pre></div></div>
+<h3 class="section-title">rc_context 局部作用域</h3>
+<p>上下文管理器内临时修改 rcParams，退出自动恢复——适合"仅某几张图用不同风格"。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">rc_context.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/rc_context.png" alt="rc_context.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">with</span> plt.rc_context({<span class="s">'lines.linewidth'</span>: 4, <span class="s">'axes.grid'</span>: <span class="k">False</span>}):
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])   <span class="c"># 粗线、无网格</span>
+    fig.savefig(<span class="s">'thick.png'</span>)
+<span class="c"># 退出后恢复全局配置</span></code></pre></div></div>
+<div class="tip"><strong>提示</strong>：样式优先级为 显式参数 &gt; rc_context &gt; style.use &gt; rcParams 默认值。</div>
+</section>
+</div>
+<div class="page" id="page-sec-8" data-ch="sec-8">
+<section class="section" id="sec-8">
+<div class="chapter-header">
+<h2 class="chapter-title">08. 输出与分辨率</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">batch_save.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/batch_save.png" alt="batch_save.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> os
+<span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+
+os.makedirs(<span class="s">'output'</span>, exist_ok=<span class="k">True</span>)
+
+<span class="c"># 准备若干数据集：(x, y, 标题)</span>
+datasets = [
+    (<span class="k">list</span>(<span class="k">range</span>(10)), [i**2 <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(10)], <span class="s">'二次曲线'</span>),
+    (<span class="k">list</span>(<span class="k">range</span>(10)), [i*3 <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(10)], <span class="s">'线性趋势'</span>),
+]
+
+<span class="c"># 方式一：循环生成并保存</span>
+<span class="k">for</span> i, (x, y, title) <span class="k">in</span> <span class="k">enumerate</span>(datasets):
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.plot(x, y, lw=2)
+    ax.set_title(title)
+    fig.savefig(f<span class="s">'output/chart_{i:03d}.png'</span>, dpi=150)
+
+<span class="c"># 方式二：固定数据生成多视角</span>
+fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+<span class="k">for</span> ax, style <span class="k">in</span> <span class="k">zip</span>(axes, [<span class="s">'default'</span>, <span class="s">'dark_background'</span>, <span class="s">'ggplot'</span>]):
+    plt.style.use(style)
+    ax.plot(x, y)
+    ax.set_title(style)
+fig.savefig(<span class="s">'output/styles.png'</span>, dpi=200)
+
+<span class="c"># 方式三：保存为 SVG 便于后期编辑</span>
+fig.savefig(<span class="s">'output/chart.svg'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">savefig_png_dpi100.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi100.png" alt="savefig_png_dpi100.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig = plt.figure(figsize=(4, 3))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>, dpi=100)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">savefig_png_dpi200.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi200.png" alt="savefig_png_dpi200.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig = plt.figure(figsize=(4, 3))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>, dpi=200)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">savefig_png_dpi300.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi300.png" alt="savefig_png_dpi300.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig = plt.figure(figsize=(4, 3))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>, dpi=300)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">savefig_svg_dpi100.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_svg_dpi100.png" alt="savefig_svg_dpi100.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig = plt.figure(figsize=(4, 3))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.svg'</span>, dpi=100)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">savefig_png_dpi72.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi72.png" alt="savefig_png_dpi72.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig = plt.figure(figsize=(4, 3))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>, dpi=72)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">savefig_png_dpi150.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi150.png" alt="savefig_png_dpi150.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+
+fig = plt.figure(figsize=(4, 3))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>, dpi=150)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_00.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_00.png" alt="figsize_00.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(3, 2))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_01.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_01.png" alt="figsize_01.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(4, 3))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_02.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_02.png" alt="figsize_02.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(5, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_03.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_03.png" alt="figsize_03.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(6, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_04.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_04.png" alt="figsize_04.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(8, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_05.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_05.png" alt="figsize_05.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(10, 5))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_06.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_06.png" alt="figsize_06.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(4, 4))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">figsize_07.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_07.png" alt="figsize_07.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig = plt.figure(figsize=(6, 6))
+ax = fig.add_subplot()
+ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
+fig.savefig(<span class="s">'out.png'</span>)</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-9" data-ch="sec-9">
+<section class="section" id="sec-9">
+<div class="chapter-header">
+<h2 class="chapter-title">09. 颜色系统深入</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">palette.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/palette.png" alt="palette.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+<span class="c"># 推荐调色板：Material Design 风格</span>
+PALETTE_MATERIAL = [
+    <span class="s">'#FF6B6B'</span>, <span class="s">'#4ECDC4'</span>, <span class="s">'#45B7D1'</span>, <span class="s">'#FFA07A'</span>,
+    <span class="s">'#98D8C8'</span>, <span class="s">'#FFD93D'</span>, <span class="s">'#6BCB77'</span>, <span class="s">'#C9A7EB'</span>
+]
+
+<span class="c"># 推荐调色板：科学论文风格（柔和不刺眼）</span>
+PALETTE_SCIENCE = [
+    <span class="s">'#4D96FF'</span>, <span class="s">'#6BCB77'</span>, <span class="s">'#FF6B6B'</span>, <span class="s">'#FFD93D'</span>,
+    <span class="s">'#9B59B6'</span>, <span class="s">'#1ABC9C'</span>, <span class="s">'#E67E22'</span>, <span class="s">'#34495E'</span>
+]
+
+<span class="c"># 推荐调色板：商业演示风格</span>
+PALETTE_BUSINESS = [
+    <span class="s">'#1F4E79'</span>, <span class="s">'#2E75B6'</span>, <span class="s">'#5B9BD5'</span>, <span class="s">'#9DC3E6'</span>,
+    <span class="s">'#BDD7EE'</span>, <span class="s">'#DEEBF7'</span>
+]
+
+fig, ax = plt.subplots()
+<span class="k">for</span> i, color <span class="k">in</span> <span class="k">enumerate</span>(PALETTE_MATERIAL):
+    ax.plot([i, i+1], [i, i+1], color=color, lw=3, label=f<span class="s">'颜色 {i+1}'</span>)
+ax.legend(ncol=2)
+fig.savefig(<span class="s">'palette.png'</span>)</code></pre>
+<pre><code><span class="k">import</span> random
+random.seed(0)
+
+fig, ax = plt.subplots()
+
+<span class="c"># 两簇相互重叠的散点：alpha=0.5 使密集区域自然加深，重叠一目了然</span>
+xs1 = [random.gauss(0, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(500)]
+ys1 = [random.gauss(0, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(500)]
+xs2 = [random.gauss(1.5, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(500)]
+ys2 = [random.gauss(1.5, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(500)]
+
+ax.scatter(xs1, ys1, c=<span class="s">'steelblue'</span>, s=30, alpha=0.5, label=<span class="s">'簇 1'</span>)
+ax.scatter(xs2, ys2, c=<span class="s">'darkorange'</span>, s=30, alpha=0.5, label=<span class="s">'簇 2'</span>)
+ax.legend()
+ax.set_title(<span class="s">'半透明叠加（alpha=0.5）'</span>)
+fig.savefig(<span class="s">'alpha.png'</span>)</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-10" data-ch="sec-10">
+<section class="section" id="sec-10">
+<div class="chapter-header">
+<h2 class="chapter-title">10. 图像、颜色映射与颜色条</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">colormap.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/colormap.png" alt="colormap.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> math
+<span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+
+<span class="c"># 构造一个 2D 矩阵</span>
+data = [[math.sin(i/5) * math.cos(j/5)
+         <span class="k">for</span> j <span class="k">in</span> <span class="k">range</span>(60)] <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(40)]
+
+fig, ax = plt.subplots()
+ax.imshow(data, cmap=<span class="s">'viridis'</span>)     <span class="c"># 感知均匀，推荐默认</span>
+fig.savefig(<span class="s">'cmap.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">imshow_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/imshow_demo.png" alt="imshow_demo.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> math
+<span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+
+<span class="c"># 二维高斯</span>
+data = [[math.exp(-((i-20)**2 + (j-30)**2) / 200)
+         <span class="k">for</span> j <span class="k">in</span> <span class="k">range</span>(60)] <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(40)]
+
+fig, ax = plt.subplots(figsize=(8, 5))
+ax.imshow(
+    data,
+    cmap=<span class="s">'inferno'</span>,
+    origin=<span class="s">'lower'</span>,          <span class="c"># 首行画在底部（默认 'upper'）</span>
+    aspect=<span class="s">'auto'</span>,           <span class="c"># 填满子图框（默认 'equal'）</span>
+    interpolation=<span class="s">'bilinear'</span>, <span class="c"># 平滑上采样（默认 'antialiased'）</span>
+    vmin=0, vmax=1,           <span class="c"># 颜色映射值域</span>
+)
+ax.set_title(<span class="s">'二维高斯分布'</span>)
+fig.savefig(<span class="s">'imshow.png'</span>, dpi=150)</code></pre>
+<pre><code><span class="k">import</span> math
+data = [[math.sin(i/5) * math.cos(j/5)
+         <span class="k">for</span> j <span class="k">in</span> <span class="k">range</span>(60)] <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(40)]
+
+fig, ax = plt.subplots()
+ax.imshow(data, cmap=<span class="s">'viridis'</span>)
+
+<span class="c"># 常用参数：label / shrink / aspect / pad / orientation / location</span>
+plt.colorbar(label=<span class="s">'强度'</span>, shrink=0.8, aspect=20, pad=0.03)
+fig.savefig(<span class="s">'colorbar.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">norm.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/norm.png" alt="norm.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+<span class="k">from</span> rsplotlib.colors <span class="k">import</span> LogNorm, Normalize
+
+<span class="c"># LogNorm 要求正值，构造一个跨数量级的矩阵（1 ~ 2400）</span>
+data = [[(i + 1) * (j + 1)
+         <span class="k">for</span> j <span class="k">in</span> <span class="k">range</span>(60)] <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(40)]
+
+fig, ax = plt.subplots()
+
+<span class="c"># 对数归一化：适合跨数量级的数据</span>
+ax.imshow(data, cmap=<span class="s">'magma'</span>, norm=LogNorm(vmin=1, vmax=1000))
+plt.colorbar(label=<span class="s">'对数刻度'</span>)
+
+<span class="c"># 线性归一化：等价于直接给 vmin/vmax</span>
+<span class="c"># ax.imshow(data, cmap='magma', norm=Normalize(vmin=0, vmax=500))</span>
+fig.savefig(<span class="s">'lognorm.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">image_io.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/image_io.png" alt="image_io.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+<span class="c"># 先用 rsarray 构造 2D 数组（np.array 嵌套 list → ndarray），imsave 生成示例图片</span>
+data = np.array([[np.sin(i/5) * np.cos(j/5) <span class="k">for</span> j <span class="k">in</span> <span class="k">range</span>(60)] <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(40)])
+plt.imsave(<span class="s">'gray.png'</span>, data, cmap=<span class="s">'gray'</span>, origin=<span class="s">'lower'</span>)
+
+<span class="c"># 读取图像 -&gt; ndarray：PNG 返回 [0,1] 浮点</span>
+img = plt.imread(<span class="s">'gray.png'</span>)
+
+fig, ax = plt.subplots()
+ax.imshow(img)
+fig.savefig(r<span class="s">'/Users/user/Desktop/rust_project/rsplotlib/tutorial/tutorial_images/image_io.png'</span>)
+
+<span class="c"># 也可另存为其他格式：格式由 format 或扩展名决定，支持 PNG / JPEG</span>
+plt.imsave(<span class="s">'out.jpg'</span>, data, cmap=<span class="s">'gray'</span>, format=<span class="s">'jpeg'</span>, dpi=150)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+// elements.rs — 核心数据结构（概念）
+pub enum PlotElement {
+    Line { ... },
+    ScatterMulti { x, y, s_list, c_list, marker, alpha, ... },
+    Bar { ... },
+    Histogram { ... },
+    HSpan { y1, y2, color, alpha },
+    VSpan { x1, x2, color, alpha },
+    AxLine { xy1, xy2, color, linestyle, linewidth },
+    Arrow { x1, y1, x2, y2, color, linewidth, head_size },
+    Text { x, y, text, fontsize, color },
+    FillBetween { ... },
+}</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-16" data-ch="sec-16">
+<section class="section" id="sec-16">
+<div class="chapter-header">
+<h2 class="chapter-title">16. 图表类型矩阵</h2>
+<p class="chapter-desc">plot / scatter / bar / barh / fill 五种基础图表类型的颜色与样式矩阵——同一数据集下的渲染效果对照。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/m_plot_00.png" alt="m_plot_00" loading="lazy" /><figcaption class="variant-label">m_plot_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_00.png" alt="m_scatter_00" loading="lazy" /><figcaption class="variant-label">m_scatter_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_00.png" alt="m_bar_00" loading="lazy" /><figcaption class="variant-label">m_bar_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_00.png" alt="m_barh_00" loading="lazy" /><figcaption class="variant-label">m_barh_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_00.png" alt="m_fill_00" loading="lazy" /><figcaption class="variant-label">m_fill_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_01.png" alt="m_plot_01" loading="lazy" /><figcaption class="variant-label">m_plot_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_01.png" alt="m_scatter_01" loading="lazy" /><figcaption class="variant-label">m_scatter_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_01.png" alt="m_bar_01" loading="lazy" /><figcaption class="variant-label">m_bar_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_01.png" alt="m_barh_01" loading="lazy" /><figcaption class="variant-label">m_barh_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_01.png" alt="m_fill_01" loading="lazy" /><figcaption class="variant-label">m_fill_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_02.png" alt="m_plot_02" loading="lazy" /><figcaption class="variant-label">m_plot_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_02.png" alt="m_scatter_02" loading="lazy" /><figcaption class="variant-label">m_scatter_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_02.png" alt="m_bar_02" loading="lazy" /><figcaption class="variant-label">m_bar_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_02.png" alt="m_barh_02" loading="lazy" /><figcaption class="variant-label">m_barh_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_02.png" alt="m_fill_02" loading="lazy" /><figcaption class="variant-label">m_fill_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_03.png" alt="m_plot_03" loading="lazy" /><figcaption class="variant-label">m_plot_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_03.png" alt="m_scatter_03" loading="lazy" /><figcaption class="variant-label">m_scatter_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_03.png" alt="m_bar_03" loading="lazy" /><figcaption class="variant-label">m_bar_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_03.png" alt="m_barh_03" loading="lazy" /><figcaption class="variant-label">m_barh_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_03.png" alt="m_fill_03" loading="lazy" /><figcaption class="variant-label">m_fill_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_04.png" alt="m_plot_04" loading="lazy" /><figcaption class="variant-label">m_plot_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_04.png" alt="m_scatter_04" loading="lazy" /><figcaption class="variant-label">m_scatter_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_04.png" alt="m_bar_04" loading="lazy" /><figcaption class="variant-label">m_bar_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_04.png" alt="m_barh_04" loading="lazy" /><figcaption class="variant-label">m_barh_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_04.png" alt="m_fill_04" loading="lazy" /><figcaption class="variant-label">m_fill_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_05.png" alt="m_plot_05" loading="lazy" /><figcaption class="variant-label">m_plot_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_05.png" alt="m_scatter_05" loading="lazy" /><figcaption class="variant-label">m_scatter_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_05.png" alt="m_bar_05" loading="lazy" /><figcaption class="variant-label">m_bar_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_05.png" alt="m_barh_05" loading="lazy" /><figcaption class="variant-label">m_barh_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_05.png" alt="m_fill_05" loading="lazy" /><figcaption class="variant-label">m_fill_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_06.png" alt="m_plot_06" loading="lazy" /><figcaption class="variant-label">m_plot_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_06.png" alt="m_scatter_06" loading="lazy" /><figcaption class="variant-label">m_scatter_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_06.png" alt="m_bar_06" loading="lazy" /><figcaption class="variant-label">m_bar_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_06.png" alt="m_barh_06" loading="lazy" /><figcaption class="variant-label">m_barh_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_06.png" alt="m_fill_06" loading="lazy" /><figcaption class="variant-label">m_fill_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_07.png" alt="m_plot_07" loading="lazy" /><figcaption class="variant-label">m_plot_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_07.png" alt="m_scatter_07" loading="lazy" /><figcaption class="variant-label">m_scatter_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_07.png" alt="m_bar_07" loading="lazy" /><figcaption class="variant-label">m_bar_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_07.png" alt="m_barh_07" loading="lazy" /><figcaption class="variant-label">m_barh_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_07.png" alt="m_fill_07" loading="lazy" /><figcaption class="variant-label">m_fill_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_08.png" alt="m_plot_08" loading="lazy" /><figcaption class="variant-label">m_plot_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_08.png" alt="m_scatter_08" loading="lazy" /><figcaption class="variant-label">m_scatter_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_08.png" alt="m_bar_08" loading="lazy" /><figcaption class="variant-label">m_bar_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_08.png" alt="m_barh_08" loading="lazy" /><figcaption class="variant-label">m_barh_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_08.png" alt="m_fill_08" loading="lazy" /><figcaption class="variant-label">m_fill_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_plot_09.png" alt="m_plot_09" loading="lazy" /><figcaption class="variant-label">m_plot_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_scatter_09.png" alt="m_scatter_09" loading="lazy" /><figcaption class="variant-label">m_scatter_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_bar_09.png" alt="m_bar_09" loading="lazy" /><figcaption class="variant-label">m_bar_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_barh_09.png" alt="m_barh_09" loading="lazy" /><figcaption class="variant-label">m_barh_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/m_fill_09.png" alt="m_fill_09" loading="lazy" /><figcaption class="variant-label">m_fill_09</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-17" data-ch="sec-17">
+<section class="section" id="sec-17">
+<div class="chapter-header">
+<h2 class="chapter-title">17. 颜色与类型</h2>
+<p class="chapter-desc">折线与散点的颜色选项对照——具名色、hex、RGB 三元组与 colormap 映射的渲染差异。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/plot_00_%E5%9F%BA%E7%A1%80.png" alt="plot_00_基础" loading="lazy" /><figcaption class="variant-label">plot_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_01_%E7%BA%A2%E8%89%B2.png" alt="plot_01_红色" loading="lazy" /><figcaption class="variant-label">plot_01_红色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_02_%E7%BB%BF%E8%89%B2.png" alt="plot_02_绿色" loading="lazy" /><figcaption class="variant-label">plot_02_绿色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_03_%E9%80%8F%E6%98%8E.png" alt="plot_03_透明" loading="lazy" /><figcaption class="variant-label">plot_03_透明</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_04_%E5%8A%A0%E7%B2%97.png" alt="plot_04_加粗" loading="lazy" /><figcaption class="variant-label">plot_04_加粗</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_00.png" alt="plot_color_00" loading="lazy" /><figcaption class="variant-label">plot_color_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_01.png" alt="plot_color_01" loading="lazy" /><figcaption class="variant-label">plot_color_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_02.png" alt="plot_color_02" loading="lazy" /><figcaption class="variant-label">plot_color_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_03.png" alt="plot_color_03" loading="lazy" /><figcaption class="variant-label">plot_color_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_04.png" alt="plot_color_04" loading="lazy" /><figcaption class="variant-label">plot_color_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_05.png" alt="plot_color_05" loading="lazy" /><figcaption class="variant-label">plot_color_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_06.png" alt="plot_color_06" loading="lazy" /><figcaption class="variant-label">plot_color_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_07.png" alt="plot_color_07" loading="lazy" /><figcaption class="variant-label">plot_color_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_08.png" alt="plot_color_08" loading="lazy" /><figcaption class="variant-label">plot_color_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_color_09.png" alt="plot_color_09" loading="lazy" /><figcaption class="variant-label">plot_color_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_style_00.png" alt="plot_style_00" loading="lazy" /><figcaption class="variant-label">plot_style_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_style_01.png" alt="plot_style_01" loading="lazy" /><figcaption class="variant-label">plot_style_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_style_02.png" alt="plot_style_02" loading="lazy" /><figcaption class="variant-label">plot_style_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot_style_03.png" alt="plot_style_03" loading="lazy" /><figcaption class="variant-label">plot_style_03</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-18" data-ch="sec-18">
+<section class="section" id="sec-18">
+<div class="chapter-header">
+<h2 class="chapter-title">18. 标记样式</h2>
+<p class="chapter-desc">scatter 标记符号全集——circle / square / triangle / diamond / star / cross 等 40 种 marker 的渲染效果。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/scatter_marker_00.png" alt="scatter_marker_00" loading="lazy" /><figcaption class="variant-label">scatter_marker_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter_marker_01.png" alt="scatter_marker_01" loading="lazy" /><figcaption class="variant-label">scatter_marker_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter_marker_02.png" alt="scatter_marker_02" loading="lazy" /><figcaption class="variant-label">scatter_marker_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter_marker_03.png" alt="scatter_marker_03" loading="lazy" /><figcaption class="variant-label">scatter_marker_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_00.png" alt="mk_0_00" loading="lazy" /><figcaption class="variant-label">mk_0_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_01.png" alt="mk_0_01" loading="lazy" /><figcaption class="variant-label">mk_0_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_02.png" alt="mk_0_02" loading="lazy" /><figcaption class="variant-label">mk_0_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_03.png" alt="mk_0_03" loading="lazy" /><figcaption class="variant-label">mk_0_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_04.png" alt="mk_0_04" loading="lazy" /><figcaption class="variant-label">mk_0_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_05.png" alt="mk_0_05" loading="lazy" /><figcaption class="variant-label">mk_0_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_06.png" alt="mk_0_06" loading="lazy" /><figcaption class="variant-label">mk_0_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_07.png" alt="mk_0_07" loading="lazy" /><figcaption class="variant-label">mk_0_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_08.png" alt="mk_0_08" loading="lazy" /><figcaption class="variant-label">mk_0_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_0_09.png" alt="mk_0_09" loading="lazy" /><figcaption class="variant-label">mk_0_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_00.png" alt="mk_1_00" loading="lazy" /><figcaption class="variant-label">mk_1_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_01.png" alt="mk_1_01" loading="lazy" /><figcaption class="variant-label">mk_1_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_02.png" alt="mk_1_02" loading="lazy" /><figcaption class="variant-label">mk_1_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_03.png" alt="mk_1_03" loading="lazy" /><figcaption class="variant-label">mk_1_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_04.png" alt="mk_1_04" loading="lazy" /><figcaption class="variant-label">mk_1_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_05.png" alt="mk_1_05" loading="lazy" /><figcaption class="variant-label">mk_1_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_06.png" alt="mk_1_06" loading="lazy" /><figcaption class="variant-label">mk_1_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_07.png" alt="mk_1_07" loading="lazy" /><figcaption class="variant-label">mk_1_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_08.png" alt="mk_1_08" loading="lazy" /><figcaption class="variant-label">mk_1_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_1_09.png" alt="mk_1_09" loading="lazy" /><figcaption class="variant-label">mk_1_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_00.png" alt="mk_2_00" loading="lazy" /><figcaption class="variant-label">mk_2_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_01.png" alt="mk_2_01" loading="lazy" /><figcaption class="variant-label">mk_2_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_02.png" alt="mk_2_02" loading="lazy" /><figcaption class="variant-label">mk_2_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_03.png" alt="mk_2_03" loading="lazy" /><figcaption class="variant-label">mk_2_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_04.png" alt="mk_2_04" loading="lazy" /><figcaption class="variant-label">mk_2_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_05.png" alt="mk_2_05" loading="lazy" /><figcaption class="variant-label">mk_2_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_06.png" alt="mk_2_06" loading="lazy" /><figcaption class="variant-label">mk_2_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_07.png" alt="mk_2_07" loading="lazy" /><figcaption class="variant-label">mk_2_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_08.png" alt="mk_2_08" loading="lazy" /><figcaption class="variant-label">mk_2_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_2_09.png" alt="mk_2_09" loading="lazy" /><figcaption class="variant-label">mk_2_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_00.png" alt="mk_3_00" loading="lazy" /><figcaption class="variant-label">mk_3_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_01.png" alt="mk_3_01" loading="lazy" /><figcaption class="variant-label">mk_3_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_02.png" alt="mk_3_02" loading="lazy" /><figcaption class="variant-label">mk_3_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_03.png" alt="mk_3_03" loading="lazy" /><figcaption class="variant-label">mk_3_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_04.png" alt="mk_3_04" loading="lazy" /><figcaption class="variant-label">mk_3_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_05.png" alt="mk_3_05" loading="lazy" /><figcaption class="variant-label">mk_3_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_06.png" alt="mk_3_06" loading="lazy" /><figcaption class="variant-label">mk_3_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_07.png" alt="mk_3_07" loading="lazy" /><figcaption class="variant-label">mk_3_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_08.png" alt="mk_3_08" loading="lazy" /><figcaption class="variant-label">mk_3_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/mk_3_09.png" alt="mk_3_09" loading="lazy" /><figcaption class="variant-label">mk_3_09</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-19" data-ch="sec-19">
+<section class="section" id="sec-19">
+<div class="chapter-header">
+<h2 class="chapter-title">19. 线型与颜色</h2>
+<p class="chapter-desc">linestyle 与 color 的组合矩阵——实线 / 虚线 / 点线 / dash-dot 与 10 种颜色的交叉渲染。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/ls_0_00.png" alt="ls_0_00" loading="lazy" /><figcaption class="variant-label">ls_0_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_01.png" alt="ls_0_01" loading="lazy" /><figcaption class="variant-label">ls_0_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_02.png" alt="ls_0_02" loading="lazy" /><figcaption class="variant-label">ls_0_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_03.png" alt="ls_0_03" loading="lazy" /><figcaption class="variant-label">ls_0_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_04.png" alt="ls_0_04" loading="lazy" /><figcaption class="variant-label">ls_0_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_05.png" alt="ls_0_05" loading="lazy" /><figcaption class="variant-label">ls_0_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_06.png" alt="ls_0_06" loading="lazy" /><figcaption class="variant-label">ls_0_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_07.png" alt="ls_0_07" loading="lazy" /><figcaption class="variant-label">ls_0_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_08.png" alt="ls_0_08" loading="lazy" /><figcaption class="variant-label">ls_0_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_0_09.png" alt="ls_0_09" loading="lazy" /><figcaption class="variant-label">ls_0_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_00.png" alt="ls_1_00" loading="lazy" /><figcaption class="variant-label">ls_1_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_01.png" alt="ls_1_01" loading="lazy" /><figcaption class="variant-label">ls_1_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_02.png" alt="ls_1_02" loading="lazy" /><figcaption class="variant-label">ls_1_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_03.png" alt="ls_1_03" loading="lazy" /><figcaption class="variant-label">ls_1_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_04.png" alt="ls_1_04" loading="lazy" /><figcaption class="variant-label">ls_1_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_05.png" alt="ls_1_05" loading="lazy" /><figcaption class="variant-label">ls_1_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_06.png" alt="ls_1_06" loading="lazy" /><figcaption class="variant-label">ls_1_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_07.png" alt="ls_1_07" loading="lazy" /><figcaption class="variant-label">ls_1_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_08.png" alt="ls_1_08" loading="lazy" /><figcaption class="variant-label">ls_1_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_1_09.png" alt="ls_1_09" loading="lazy" /><figcaption class="variant-label">ls_1_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_00.png" alt="ls_2_00" loading="lazy" /><figcaption class="variant-label">ls_2_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_01.png" alt="ls_2_01" loading="lazy" /><figcaption class="variant-label">ls_2_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_02.png" alt="ls_2_02" loading="lazy" /><figcaption class="variant-label">ls_2_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_03.png" alt="ls_2_03" loading="lazy" /><figcaption class="variant-label">ls_2_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_04.png" alt="ls_2_04" loading="lazy" /><figcaption class="variant-label">ls_2_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_05.png" alt="ls_2_05" loading="lazy" /><figcaption class="variant-label">ls_2_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_06.png" alt="ls_2_06" loading="lazy" /><figcaption class="variant-label">ls_2_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_07.png" alt="ls_2_07" loading="lazy" /><figcaption class="variant-label">ls_2_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_08.png" alt="ls_2_08" loading="lazy" /><figcaption class="variant-label">ls_2_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_2_09.png" alt="ls_2_09" loading="lazy" /><figcaption class="variant-label">ls_2_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_00.png" alt="ls_3_00" loading="lazy" /><figcaption class="variant-label">ls_3_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_01.png" alt="ls_3_01" loading="lazy" /><figcaption class="variant-label">ls_3_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_02.png" alt="ls_3_02" loading="lazy" /><figcaption class="variant-label">ls_3_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_03.png" alt="ls_3_03" loading="lazy" /><figcaption class="variant-label">ls_3_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_04.png" alt="ls_3_04" loading="lazy" /><figcaption class="variant-label">ls_3_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_05.png" alt="ls_3_05" loading="lazy" /><figcaption class="variant-label">ls_3_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_06.png" alt="ls_3_06" loading="lazy" /><figcaption class="variant-label">ls_3_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_07.png" alt="ls_3_07" loading="lazy" /><figcaption class="variant-label">ls_3_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_08.png" alt="ls_3_08" loading="lazy" /><figcaption class="variant-label">ls_3_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/ls_3_09.png" alt="ls_3_09" loading="lazy" /><figcaption class="variant-label">ls_3_09</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-20" data-ch="sec-20">
+<section class="section" id="sec-20">
+<div class="chapter-header">
+<h2 class="chapter-title">20. 透明度与线宽</h2>
+<p class="chapter-desc">alpha 与 linewidth 参数对渲染效果的影响——从 0.2 到 1.0 透明度、0.5 到 8.0 线宽的渐进对照。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/alpha_plot_0_2.png" alt="alpha_plot_0_2" loading="lazy" /><figcaption class="variant-label">alpha_plot_0_2</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_scatter_0_2.png" alt="alpha_scatter_0_2" loading="lazy" /><figcaption class="variant-label">alpha_scatter_0_2</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_bar_0_2.png" alt="alpha_bar_0_2" loading="lazy" /><figcaption class="variant-label">alpha_bar_0_2</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_hist_0_2.png" alt="alpha_hist_0_2" loading="lazy" /><figcaption class="variant-label">alpha_hist_0_2</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_plot_0_4.png" alt="alpha_plot_0_4" loading="lazy" /><figcaption class="variant-label">alpha_plot_0_4</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_scatter_0_4.png" alt="alpha_scatter_0_4" loading="lazy" /><figcaption class="variant-label">alpha_scatter_0_4</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_bar_0_4.png" alt="alpha_bar_0_4" loading="lazy" /><figcaption class="variant-label">alpha_bar_0_4</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_hist_0_4.png" alt="alpha_hist_0_4" loading="lazy" /><figcaption class="variant-label">alpha_hist_0_4</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_plot_0_6.png" alt="alpha_plot_0_6" loading="lazy" /><figcaption class="variant-label">alpha_plot_0_6</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_scatter_0_6.png" alt="alpha_scatter_0_6" loading="lazy" /><figcaption class="variant-label">alpha_scatter_0_6</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_bar_0_6.png" alt="alpha_bar_0_6" loading="lazy" /><figcaption class="variant-label">alpha_bar_0_6</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_hist_0_6.png" alt="alpha_hist_0_6" loading="lazy" /><figcaption class="variant-label">alpha_hist_0_6</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_plot_0_8.png" alt="alpha_plot_0_8" loading="lazy" /><figcaption class="variant-label">alpha_plot_0_8</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_scatter_0_8.png" alt="alpha_scatter_0_8" loading="lazy" /><figcaption class="variant-label">alpha_scatter_0_8</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_bar_0_8.png" alt="alpha_bar_0_8" loading="lazy" /><figcaption class="variant-label">alpha_bar_0_8</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_hist_0_8.png" alt="alpha_hist_0_8" loading="lazy" /><figcaption class="variant-label">alpha_hist_0_8</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_plot_1_0.png" alt="alpha_plot_1_0" loading="lazy" /><figcaption class="variant-label">alpha_plot_1_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_scatter_1_0.png" alt="alpha_scatter_1_0" loading="lazy" /><figcaption class="variant-label">alpha_scatter_1_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_bar_1_0.png" alt="alpha_bar_1_0" loading="lazy" /><figcaption class="variant-label">alpha_bar_1_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/alpha_hist_1_0.png" alt="alpha_hist_1_0" loading="lazy" /><figcaption class="variant-label">alpha_hist_1_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_0_5.png" alt="linewidth_0_5" loading="lazy" /><figcaption class="variant-label">linewidth_0_5</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_1_0.png" alt="linewidth_1_0" loading="lazy" /><figcaption class="variant-label">linewidth_1_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_1_5.png" alt="linewidth_1_5" loading="lazy" /><figcaption class="variant-label">linewidth_1_5</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_2_0.png" alt="linewidth_2_0" loading="lazy" /><figcaption class="variant-label">linewidth_2_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_3_0.png" alt="linewidth_3_0" loading="lazy" /><figcaption class="variant-label">linewidth_3_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_4_0.png" alt="linewidth_4_0" loading="lazy" /><figcaption class="variant-label">linewidth_4_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_6_0.png" alt="linewidth_6_0" loading="lazy" /><figcaption class="variant-label">linewidth_6_0</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/linewidth_8_0.png" alt="linewidth_8_0" loading="lazy" /><figcaption class="variant-label">linewidth_8_0</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-21" data-ch="sec-21">
+<section class="section" id="sec-21">
+<div class="chapter-header">
+<h2 class="chapter-title">21. 函数与公式</h2>
+<p class="chapter-desc">常见函数曲线（sin / exp / log / polynomial）与数学公式（mathtext 上下标 / 分式 / 根号）渲染示例。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/formula_00.png" alt="formula_00" loading="lazy" /><figcaption class="variant-label">formula_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_01.png" alt="formula_01" loading="lazy" /><figcaption class="variant-label">formula_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_02.png" alt="formula_02" loading="lazy" /><figcaption class="variant-label">formula_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_03.png" alt="formula_03" loading="lazy" /><figcaption class="variant-label">formula_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_04.png" alt="formula_04" loading="lazy" /><figcaption class="variant-label">formula_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_05.png" alt="formula_05" loading="lazy" /><figcaption class="variant-label">formula_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_06.png" alt="formula_06" loading="lazy" /><figcaption class="variant-label">formula_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_07.png" alt="formula_07" loading="lazy" /><figcaption class="variant-label">formula_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_08.png" alt="formula_08" loading="lazy" /><figcaption class="variant-label">formula_08</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/formula_09.png" alt="formula_09" loading="lazy" /><figcaption class="variant-label">formula_09</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_plot_00.png" alt="func_plot_00" loading="lazy" /><figcaption class="variant-label">func_plot_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_scatter_00.png" alt="func_scatter_00" loading="lazy" /><figcaption class="variant-label">func_scatter_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_plot_01.png" alt="func_plot_01" loading="lazy" /><figcaption class="variant-label">func_plot_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_scatter_01.png" alt="func_scatter_01" loading="lazy" /><figcaption class="variant-label">func_scatter_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_plot_02.png" alt="func_plot_02" loading="lazy" /><figcaption class="variant-label">func_plot_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_scatter_02.png" alt="func_scatter_02" loading="lazy" /><figcaption class="variant-label">func_scatter_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_plot_03.png" alt="func_plot_03" loading="lazy" /><figcaption class="variant-label">func_plot_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_scatter_03.png" alt="func_scatter_03" loading="lazy" /><figcaption class="variant-label">func_scatter_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_plot_04.png" alt="func_plot_04" loading="lazy" /><figcaption class="variant-label">func_plot_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_scatter_04.png" alt="func_scatter_04" loading="lazy" /><figcaption class="variant-label">func_scatter_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_plot_05.png" alt="func_plot_05" loading="lazy" /><figcaption class="variant-label">func_plot_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/func_scatter_05.png" alt="func_scatter_05" loading="lazy" /><figcaption class="variant-label">func_scatter_05</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-22" data-ch="sec-22">
+<section class="section" id="sec-22">
+<div class="chapter-header">
+<h2 class="chapter-title">22. 标注与文本</h2>
+<p class="chapter-desc">文本位置、箭头标注、数学符号与旋转文本的样式变体——annotate / text / mathtext 完整覆盖。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/annot_00_text_center.png" alt="annot_00_text_center" loading="lazy" /><figcaption class="variant-label">annot_00_text_center</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_01_text_topleft.png" alt="annot_01_text_topleft" loading="lazy" /><figcaption class="variant-label">annot_01_text_topleft</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_02_annotate_arr.png" alt="annot_02_annotate_arr" loading="lazy" /><figcaption class="variant-label">annot_02_annotate_arr</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_03_title_16.png" alt="annot_03_title_16" loading="lazy" /><figcaption class="variant-label">annot_03_title_16</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_04_title_10.png" alt="annot_04_title_10" loading="lazy" /><figcaption class="variant-label">annot_04_title_10</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_05_xlabel_12.png" alt="annot_05_xlabel_12" loading="lazy" /><figcaption class="variant-label">annot_05_xlabel_12</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_06_ylabel_12.png" alt="annot_06_ylabel_12" loading="lazy" /><figcaption class="variant-label">annot_06_ylabel_12</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_07_text_math.png" alt="annot_07_text_math" loading="lazy" /><figcaption class="variant-label">annot_07_text_math</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_08_text_rotated.png" alt="annot_08_text_rotated" loading="lazy" /><figcaption class="variant-label">annot_08_text_rotated</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/annot_09_text_bold.png" alt="annot_09_text_bold" loading="lazy" /><figcaption class="variant-label">annot_09_text_bold</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-23" data-ch="sec-23">
+<section class="section" id="sec-23">
+<div class="chapter-header">
+<h2 class="chapter-title">23. 布局与图例</h2>
+<p class="chapter-desc">子图网格、双轴（twinx）、图例位置、网格配置与轴范围的布局变体。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/layout_1x2.png" alt="layout_1x2" loading="lazy" /><figcaption class="variant-label">layout_1x2</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/layout_2x1.png" alt="layout_2x1" loading="lazy" /><figcaption class="variant-label">layout_2x1</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/layout_2x2.png" alt="layout_2x2" loading="lazy" /><figcaption class="variant-label">layout_2x2</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/layout_3x1.png" alt="layout_3x1" loading="lazy" /><figcaption class="variant-label">layout_3x1</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/layout_1x3.png" alt="layout_1x3" loading="lazy" /><figcaption class="variant-label">layout_1x3</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/layout_2x3.png" alt="layout_2x3" loading="lazy" /><figcaption class="variant-label">layout_2x3</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/layout_3x2.png" alt="layout_3x2" loading="lazy" /><figcaption class="variant-label">layout_3x2</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_00.png" alt="legend_loc_00" loading="lazy" /><figcaption class="variant-label">legend_loc_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_01.png" alt="legend_loc_01" loading="lazy" /><figcaption class="variant-label">legend_loc_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_02.png" alt="legend_loc_02" loading="lazy" /><figcaption class="variant-label">legend_loc_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_03.png" alt="legend_loc_03" loading="lazy" /><figcaption class="variant-label">legend_loc_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_04.png" alt="legend_loc_04" loading="lazy" /><figcaption class="variant-label">legend_loc_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_05.png" alt="legend_loc_05" loading="lazy" /><figcaption class="variant-label">legend_loc_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_06.png" alt="legend_loc_06" loading="lazy" /><figcaption class="variant-label">legend_loc_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/legend_loc_07.png" alt="legend_loc_07" loading="lazy" /><figcaption class="variant-label">legend_loc_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_00.png" alt="axis_range_00" loading="lazy" /><figcaption class="variant-label">axis_range_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_01.png" alt="axis_range_01" loading="lazy" /><figcaption class="variant-label">axis_range_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_02.png" alt="axis_range_02" loading="lazy" /><figcaption class="variant-label">axis_range_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_03.png" alt="axis_range_03" loading="lazy" /><figcaption class="variant-label">axis_range_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_04.png" alt="axis_range_04" loading="lazy" /><figcaption class="variant-label">axis_range_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_05.png" alt="axis_range_05" loading="lazy" /><figcaption class="variant-label">axis_range_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_06.png" alt="axis_range_06" loading="lazy" /><figcaption class="variant-label">axis_range_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/axis_range_07.png" alt="axis_range_07" loading="lazy" /><figcaption class="variant-label">axis_range_07</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-24" data-ch="sec-24">
+<section class="section" id="sec-24">
+<div class="chapter-header">
+<h2 class="chapter-title">24. 颜色与映射</h2>
+<p class="chapter-desc">colormap 映射、归一化（norm）与颜色条（colorbar）配置的效果对照——sequential / diverging 色系完整覆盖。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_00.png" alt="imshow_cmap_00" loading="lazy" /><figcaption class="variant-label">imshow_cmap_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_00.png" alt="contourf_cmap_00" loading="lazy" /><figcaption class="variant-label">contourf_cmap_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_01.png" alt="imshow_cmap_01" loading="lazy" /><figcaption class="variant-label">imshow_cmap_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_01.png" alt="contourf_cmap_01" loading="lazy" /><figcaption class="variant-label">contourf_cmap_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_02.png" alt="imshow_cmap_02" loading="lazy" /><figcaption class="variant-label">imshow_cmap_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_02.png" alt="contourf_cmap_02" loading="lazy" /><figcaption class="variant-label">contourf_cmap_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_03.png" alt="imshow_cmap_03" loading="lazy" /><figcaption class="variant-label">imshow_cmap_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_03.png" alt="contourf_cmap_03" loading="lazy" /><figcaption class="variant-label">contourf_cmap_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_04.png" alt="imshow_cmap_04" loading="lazy" /><figcaption class="variant-label">imshow_cmap_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_04.png" alt="contourf_cmap_04" loading="lazy" /><figcaption class="variant-label">contourf_cmap_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_05.png" alt="imshow_cmap_05" loading="lazy" /><figcaption class="variant-label">imshow_cmap_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_05.png" alt="contourf_cmap_05" loading="lazy" /><figcaption class="variant-label">contourf_cmap_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_06.png" alt="imshow_cmap_06" loading="lazy" /><figcaption class="variant-label">imshow_cmap_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_06.png" alt="contourf_cmap_06" loading="lazy" /><figcaption class="variant-label">contourf_cmap_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/imshow_cmap_07.png" alt="imshow_cmap_07" loading="lazy" /><figcaption class="variant-label">imshow_cmap_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/contourf_cmap_07.png" alt="contourf_cmap_07" loading="lazy" /><figcaption class="variant-label">contourf_cmap_07</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-25" data-ch="sec-25">
+<section class="section" id="sec-25">
+<div class="chapter-header">
+<h2 class="chapter-title">25. 统计与分布图</h2>
+<p class="chapter-desc">柱状、直方、饼图、箱线、小提琴、误差带与 hexbin 的统计图表类型变体。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/bar_00_%E5%9F%BA%E7%A1%80.png" alt="bar_00_基础" loading="lazy" /><figcaption class="variant-label">bar_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_01_%E7%BA%A2%E8%89%B2.png" alt="bar_01_红色" loading="lazy" /><figcaption class="variant-label">bar_01_红色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_02_%E7%BB%BF%E8%89%B2.png" alt="bar_02_绿色" loading="lazy" /><figcaption class="variant-label">bar_02_绿色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_03_%E9%80%8F%E6%98%8E.png" alt="bar_03_透明" loading="lazy" /><figcaption class="variant-label">bar_03_透明</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_04_%E5%8A%A0%E7%B2%97.png" alt="bar_04_加粗" loading="lazy" /><figcaption class="variant-label">bar_04_加粗</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/barh_00_%E5%9F%BA%E7%A1%80.png" alt="barh_00_基础" loading="lazy" /><figcaption class="variant-label">barh_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/barh_01_%E7%BA%A2%E8%89%B2.png" alt="barh_01_红色" loading="lazy" /><figcaption class="variant-label">barh_01_红色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/barh_02_%E7%BB%BF%E8%89%B2.png" alt="barh_02_绿色" loading="lazy" /><figcaption class="variant-label">barh_02_绿色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/barh_03_%E9%80%8F%E6%98%8E.png" alt="barh_03_透明" loading="lazy" /><figcaption class="variant-label">barh_03_透明</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/barh_04_%E5%8A%A0%E7%B2%97.png" alt="barh_04_加粗" loading="lazy" /><figcaption class="variant-label">barh_04_加粗</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hist_00_%E5%9F%BA%E7%A1%80.png" alt="hist_00_基础" loading="lazy" /><figcaption class="variant-label">hist_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hist_01_%E7%BA%A2%E8%89%B2.png" alt="hist_01_红色" loading="lazy" /><figcaption class="variant-label">hist_01_红色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hist_03_%E9%80%8F%E6%98%8E.png" alt="hist_03_透明" loading="lazy" /><figcaption class="variant-label">hist_03_透明</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/boxplot_00_%E5%9F%BA%E7%A1%80.png" alt="boxplot_00_基础" loading="lazy" /><figcaption class="variant-label">boxplot_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/violinplot_00_%E5%9F%BA%E7%A1%80.png" alt="violinplot_00_基础" loading="lazy" /><figcaption class="variant-label">violinplot_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hexbin_00_%E5%9F%BA%E7%A1%80.png" alt="hexbin_00_基础" loading="lazy" /><figcaption class="variant-label">hexbin_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hexbin_01_%E7%BA%A2%E8%89%B2.png" alt="hexbin_01_红色" loading="lazy" /><figcaption class="variant-label">hexbin_01_红色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hexbin_02_%E7%BB%BF%E8%89%B2.png" alt="hexbin_02_绿色" loading="lazy" /><figcaption class="variant-label">hexbin_02_绿色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hexbin_03_%E9%80%8F%E6%98%8E.png" alt="hexbin_03_透明" loading="lazy" /><figcaption class="variant-label">hexbin_03_透明</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/hexbin_04_%E5%8A%A0%E7%B2%97.png" alt="hexbin_04_加粗" loading="lazy" /><figcaption class="variant-label">hexbin_04_加粗</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/pie_00_%E5%9F%BA%E7%A1%80.png" alt="pie_00_基础" loading="lazy" /><figcaption class="variant-label">pie_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/quiver_00_%E5%9F%BA%E7%A1%80.png" alt="quiver_00_基础" loading="lazy" /><figcaption class="variant-label">quiver_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/quiver_01_%E7%BA%A2%E8%89%B2.png" alt="quiver_01_红色" loading="lazy" /><figcaption class="variant-label">quiver_01_红色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/quiver_02_%E7%BB%BF%E8%89%B2.png" alt="quiver_02_绿色" loading="lazy" /><figcaption class="variant-label">quiver_02_绿色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/quiver_03_%E9%80%8F%E6%98%8E.png" alt="quiver_03_透明" loading="lazy" /><figcaption class="variant-label">quiver_03_透明</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/quiver_04_%E5%8A%A0%E7%B2%97.png" alt="quiver_04_加粗" loading="lazy" /><figcaption class="variant-label">quiver_04_加粗</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/eventplot_00_%E5%9F%BA%E7%A1%80.png" alt="eventplot_00_基础" loading="lazy" /><figcaption class="variant-label">eventplot_00_基础</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/eventplot_01_%E7%BA%A2%E8%89%B2.png" alt="eventplot_01_红色" loading="lazy" /><figcaption class="variant-label">eventplot_01_红色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/eventplot_02_%E7%BB%BF%E8%89%B2.png" alt="eventplot_02_绿色" loading="lazy" /><figcaption class="variant-label">eventplot_02_绿色</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/eventplot_03_%E9%80%8F%E6%98%8E.png" alt="eventplot_03_透明" loading="lazy" /><figcaption class="variant-label">eventplot_03_透明</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/eventplot_04_%E5%8A%A0%E7%B2%97.png" alt="eventplot_04_加粗" loading="lazy" /><figcaption class="variant-label">eventplot_04_加粗</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_color_00.png" alt="bar_color_00" loading="lazy" /><figcaption class="variant-label">bar_color_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_color_01.png" alt="bar_color_01" loading="lazy" /><figcaption class="variant-label">bar_color_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_color_02.png" alt="bar_color_02" loading="lazy" /><figcaption class="variant-label">bar_color_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_color_03.png" alt="bar_color_03" loading="lazy" /><figcaption class="variant-label">bar_color_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/bar_color_04.png" alt="bar_color_04" loading="lazy" /><figcaption class="variant-label">bar_color_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/pie_basic.png" alt="pie_basic" loading="lazy" /><figcaption class="variant-label">pie_basic</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/pie_autopct.png" alt="pie_autopct" loading="lazy" /><figcaption class="variant-label">pie_autopct</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/pie_explode.png" alt="pie_explode" loading="lazy" /><figcaption class="variant-label">pie_explode</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/pie_colors.png" alt="pie_colors" loading="lazy" /><figcaption class="variant-label">pie_colors</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/pie_startangle.png" alt="pie_startangle" loading="lazy" /><figcaption class="variant-label">pie_startangle</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/fill_between_basic.png" alt="fill_between_basic" loading="lazy" /><figcaption class="variant-label">fill_between_basic</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/fill_between_styled.png" alt="fill_between_styled" loading="lazy" /><figcaption class="variant-label">fill_between_styled</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_00.png" alt="stat_00" loading="lazy" /><figcaption class="variant-label">stat_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_01.png" alt="stat_01" loading="lazy" /><figcaption class="variant-label">stat_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_02.png" alt="stat_02" loading="lazy" /><figcaption class="variant-label">stat_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_03.png" alt="stat_03" loading="lazy" /><figcaption class="variant-label">stat_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_04.png" alt="stat_04" loading="lazy" /><figcaption class="variant-label">stat_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_06.png" alt="stat_06" loading="lazy" /><figcaption class="variant-label">stat_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_07.png" alt="stat_07" loading="lazy" /><figcaption class="variant-label">stat_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/stat_08.png" alt="stat_08" loading="lazy" /><figcaption class="variant-label">stat_08</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-26" data-ch="sec-26">
+<section class="section" id="sec-26">
+<div class="chapter-header">
+<h2 class="chapter-title">26. 3D 绘图</h2>
+<p class="chapter-desc">三维曲面、散点、线框与视角变换——Rust 投影引擎复刻 matplotlib 透视语义。</p>
+</div>
+<div class="variant-grid">
+<figure class="variant-cell"><img src="tutorial_images/view3d_00.png" alt="view3d_00" loading="lazy" /><figcaption class="variant-label">view3d_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/view3d_01.png" alt="view3d_01" loading="lazy" /><figcaption class="variant-label">view3d_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/view3d_02.png" alt="view3d_02" loading="lazy" /><figcaption class="variant-label">view3d_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/view3d_03.png" alt="view3d_03" loading="lazy" /><figcaption class="variant-label">view3d_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/view3d_04.png" alt="view3d_04" loading="lazy" /><figcaption class="variant-label">view3d_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/view3d_05.png" alt="view3d_05" loading="lazy" /><figcaption class="variant-label">view3d_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/multi3d_2x1.png" alt="multi3d_2x1" loading="lazy" /><figcaption class="variant-label">multi3d_2x1</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/combo3d.png" alt="combo3d" loading="lazy" /><figcaption class="variant-label">combo3d</figcaption></figure>
+</div>
+</section>
+</div>
+<div class="page" id="page-sec-11" data-ch="sec-11">
+<section class="section" id="sec-11">
+<div class="chapter-header">
+<h2 class="chapter-title">11. API 速览</h2>
+<p class="chapter-desc">pyplot 模块级函数与 Axes 核心方法速查——按功能分类，标注与 matplotlib 的差异。</p>
+</div>
+<h3 class="section-title">绘图函数（pyplot / Axes）</h3>
+<table class="data-table">
+<thead><tr><th>函数</th><th>用途</th><th>关键参数</th></tr></thead>
+<tbody>
+<tr><td><code>plot</code></td><td>折线 / 散点</td><td><code>x, y, fmt, color, lw, ls, marker, label</code></td></tr>
+<tr><td><code>scatter</code></td><td>散点（每点独立颜色/大小）</td><td><code>x, y, s, c, cmap, marker, alpha</code></td></tr>
+<tr><td><code>bar / barh</code></td><td>垂直 / 水平柱状</td><td><code>x, height, width, color, bottom, edgecolor</code></td></tr>
+<tr><td><code>hist</code></td><td>直方图</td><td><code>x, bins, color, alpha, cumulative</code></td></tr>
+<tr><td><code>pie</code></td><td>饼图</td><td><code>x, labels, colors, explode, autopct</code></td></tr>
+<tr><td><code>boxplot / violinplot</code></td><td>箱线 / 小提琴</td><td><code>x, labels, patch_artist, showmeans</code></td></tr>
+<tr><td><code>errorbar</code></td><td>误差棒</td><td><code>x, y, yerr, xerr, fmt, capsize</code></td></tr>
+<tr><td><code>fill_between / fill</code></td><td>区域填充</td><td><code>x, y1, y2, color, alpha, hatch</code></td></tr>
+<tr><td><code>imshow / pcolormesh</code></td><td>图像 / 伪彩</td><td><code>X, cmap, vmin, vmax, extent, interpolation</code></td></tr>
+<tr><td><code>contour / contourf</code></td><td>等高线 / 填充</td><td><code>X, Y, Z, levels, cmap, colors</code></td></tr>
+<tr><td><code>quiver</code></td><td>向量场</td><td><code>x, y, u, v, scale, colors</code></td></tr>
+<tr><td><code>hexbin / hist2d</code></td><td>六边形分箱</td><td><code>x, y, gridsize, Cmap</code></td></tr>
+<tr><td><code>stem / step / eventplot</code></td><td>杆图 / 阶梯 / 事件图</td><td><code>x, y, basefmt, where</code></td></tr>
+<tr><td><code>axhline / axvline / axline</code></td><td>参考线</td><td><code>y, color, ls, lw, xmin, xmax</code></td></tr>
+<tr><td><code>annotate / text</code></td><td>标注 / 文本</td><td><code>s, xy, xytext, arrowprops, ha, va</code></td></tr>
+</tbody></table>
+<h3 class="section-title">Axes 核心方法（104 个）</h3>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">坐标轴</div><div class="fb-desc"><code>set_xlim / set_ylim / set_axis_off / tick_params / xticks / yticks / twinx / twiny / set_aspect</code></div></div>
+<div class="info-card"><div class="fb-title">标签与标题</div><div class="fb-desc"><code>set_title / set_xlabel / set_ylabel / annotate / text / legend / colorbar / suptitle</code></div></div>
+<div class="info-card"><div class="fb-title">网格与样式</div><div class="fb-desc"><code>grid / set_facecolor / patch / add_patch / set_position / tight_layout / subplots_adjust</code></div></div>
+<div class="info-card"><div class="fb-title">句柄方法</div><div class="fb-desc"><code>Line2D / BarHandle / Text / WedgeHandle / ColorbarHandle / BoxPlotHandle——set_*/get_* 事后修改</code></div></div>
+</div>
+<h3 class="section-title">Figure 方法</h3>
+<table class="data-table">
+<thead><tr><th>方法</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td><code>subplots / add_subplot / add_axes</code></td><td>创建子图（网格 / 索引 / 矩形三种形态）</td></tr>
+<tr><td><code>savefig</code></td><td>保存（png / jpg / svg / pdf；<code>dpi, bbox_inches, transparent, format</code>）</td></tr>
+<tr><td><code>tight_layout / subplots_adjust / constrained</code></td><td>布局调整（自动 / 手动 / 约束式）</td></tr>
+<tr><td><code>set_size_inches / set_dpi / figsize / dpi</code></td><td>尺寸与分辨率</td></tr>
+<tr><td><code>colorbar / figlegend / figtext / suptitle</code></td><td>图级元素</td></tr>
+<tr><td><code>clf / close / clear</code></td><td>清除与关闭</td></tr>
+</tbody></table>
+<div class="note"><strong>与 matplotlib 的差异</strong>：rsplotlib 渲染在 Rust 端完成（plotters 后端），字体度量 / 刻度算法 / colormap 与 mpl 对齐但实现独立；hist2d/contour 真引擎、violinplot 列箱取向等为已记录子集缺口。</div>
+</section>
+</div>
+<div class="page" id="page-sec-12" data-ch="sec-12">
+<section class="section" id="sec-12">
+<div class="chapter-header">
+<h2 class="chapter-title">12. 性能与架构</h2>
+<p class="chapter-desc">Rust 核心渲染管线、零拷贝数据传入与 SSAA 超采样抗锯齿——高性能的三大支柱。</p>
+</div>
+<h3 class="section-title">架构分层</h3>
+<div class="arch-diagram">
+<div class="arch-layer"><div class="arch-layer-head"><span class="arch-layer-name">Python API 层</span><span class="arch-layer-tag">python/rsplotlib/</span></div><div class="arch-layer-body">pyplot 状态机 + OO Axes/Figure 句柄。参数校验、别名映射、序列规整——薄调度层，不含渲染逻辑。</div></div>
+<div class="arch-arrow">↓ pyo3 0.30（PEP 688 buffer 协议）</div>
+<div class="arch-layer"><div class="arch-layer-head"><span class="arch-layer-name">Rust 核心层</span><span class="arch-layer-tag">src/</span></div><div class="arch-layer-body"><strong>core/</strong>：elements · colormap · colors · marker<br/><strong>figure/</strong>：axes（104 方法）· axes_render_elements（渲染管线）· axes_mesh（刻度/网格）· figure（布局/SSAA）· proj3d（3D 投影）· scale（轴尺度）<br/><strong>utils/</strong>：mathtext（二维数学排版）· glyph_cache（字形光栅化）· font_stack（字体回退）· pyfuncs（模块级镜像）</div></div>
+<div class="arch-arrow">↓ plotters 0.3.7（svg / bitmap 后端）</div>
+<div class="arch-layer"><div class="arch-layer-head"><span class="arch-layer-name">渲染后端</span><span class="arch-layer-tag">plotters</span></div><div class="arch-layer-body">SVG（矢量，无限缩放）· BitMapBackend（位图光栅化）· 自研 GlyphCacheBackend（字体度量 + 像素级旋转文本）。</div></div>
+</div>
+<h3 class="section-title">零拷贝数据传入</h3>
+<p>数值数据经 <strong>PEP 688 buffer 协议</strong>（<code>__buffer__</code>）直接读取 Rust 侧——rsarray / numpy 数组零拷贝进入渲染管线，避免 Python list 逐元素转换开销。百万级散点同样流畅。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">zero_copy.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/zero_copy.png" alt="zero_copy.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> rsarray <span class="k">as</span> np
+<span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="c"># 100 万点——buffer 协议零拷贝传入 Rust</span>
+x = np.random.randn(1_000_000)
+y = np.random.randn(1_000_000)
+c = np.random.rand(1_000_000)
+fig, ax = plt.subplots(figsize=(8, 8))
+ax.scatter(x, y, c=c, cmap=<span class="s">'viridis'</span>, s=2, alpha=0.3)  <span class="c"># Rust 批量渲染</span>
+fig.savefig(<span class="s">'million_points.png'</span>, dpi=150)</code></pre></div></div>
+<h3 class="section-title">SSAA 超采样抗锯齿</h3>
+<p>位图输出默认 <strong>2× 超采样</strong>（SSAA）：先在 2 倍边长画布光栅化，再盒式滤波缩回目标尺寸——线条 / 文本 / 曲线边缘平滑。SVG 输出天然矢量无需超采样。</p>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">批量渲染入口</div><div class="fb-desc"><code>scatter_multi</code> / <code>LineCollection</code> / <code>add_patch_batch</code>——单次 pyo3 调用渲染全数据集。</div></div>
+<div class="info-card"><div class="fb-title">字形缓存</div><div class="fb-desc">GlyphCacheBackend 光栅化字形一次缓存复用——重复文本零重复开销。</div></div>
+<div class="info-card"><div class="fb-title">预解析颜色</div><div class="fb-desc">scatter 逐点颜色构建时一次算好 RgbColor——渲染直接索引。</div></div>
+</div>
+<div class="tip"><strong>性能提示</strong>：大数据集优先用 rsarray / numpy 数组；批量入口优于循环单点调用；SVG 适合出版级矢量图。</div>
+</section>
+</div>
+<div class="page" id="page-sec-13" data-ch="sec-13">
+<section class="section" id="sec-13">
+<div class="chapter-header">
+<h2 class="chapter-title">13. 综合实战</h2>
+</div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">sales_report.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/sales_report.png" alt="sales_report.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+<span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
+<span class="k">import</span> random
+
+mpl.rcParams[<span class="s">'font.sans-serif'</span>] = [<span class="s">'PingFang SC'</span>]
+
+<span class="c"># 2x2 子图网格</span>
+fig, axes = plt.subplots(2, 2, figsize=(12, 8))
+axes = axes.flatten()  <span class="c"># 展平为一维，按 axes[0..3] 访问</span>
+
+<span class="c"># 子图 1：季度趋势折线</span>
+quarters = [<span class="s">'Q1'</span>, <span class="s">'Q2'</span>, <span class="s">'Q3'</span>, <span class="s">'Q4'</span>]
+axes[0].plot(quarters, [120, 150, 180, 210], marker=<span class="s">'o'</span>,
+                color=<span class="s">'steelblue'</span>, lw=2, label=<span class="s">'产品A'</span>)
+axes[0].plot(quarters, [80, 95, 110, 130], marker=<span class="s">'s'</span>,
+                color=<span class="s">'darkorange'</span>, lw=2, label=<span class="s">'产品B'</span>)
+axes[0].axvspan(2.5, 3.5, color=<span class="s">'gold'</span>, alpha=0.2)  <span class="c"># 突出 Q4</span>
+axes[0].set_title(<span class="s">'季度销售趋势'</span>)
+axes[0].legend()
+axes[0].grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+<span class="c"># 子图 2：Q4 销量占比饼图</span>
+axes[1].pie([210, 130, 250],
+              labels=[<span class="s">'产品A'</span>, <span class="s">'产品B'</span>, <span class="s">'产品C'</span>],
+              colors=[<span class="s">'steelblue'</span>, <span class="s">'darkorange'</span>, <span class="s">'forestgreen'</span>])
+axes[1].set_title(<span class="s">'Q4 销售占比'</span>)
+
+<span class="c"># 子图 3：产品A 销售分布（每点独立颜色）</span>
+random.seed(42)
+xs = [random.gauss(150, 30) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(200)]
+ys = [random.gauss(0, 1) <span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(200)]
+cs = [<span class="s">'red'</span> <span class="k">if</span> y &gt; 0 <span class="k">else</span> <span class="s">'blue'</span> <span class="k">for</span> y <span class="k">in</span> ys]
+axes[2].scatter(xs, ys, c=cs, s=20, alpha=0.6)
+axes[2].set_title(<span class="s">'产品A 销售分布'</span>)
+axes[2].set_xlabel(<span class="s">'销售额'</span>)
+axes[2].set_ylabel(<span class="s">'偏差'</span>)
+
+<span class="c"># 子图 4：年度总销量对比 + 标注</span>
+axes[3].bar([<span class="s">'产品A'</span>, <span class="s">'产品B'</span>, <span class="s">'产品C'</span>],
+             [120+150+180+210, 80+95+110+130, 200+180+220+250],
+             color=[<span class="s">'steelblue'</span>, <span class="s">'darkorange'</span>, <span class="s">'forestgreen'</span>])
+axes[3].annotate(<span class="s">'冠军'</span>, xy=(2, 850), xytext=(1, 880),
+                 color=<span class="s">'red'</span>, arrowprops={<span class="s">'arrowstyle'</span>: <span class="s">'-&gt;'</span>})
+axes[3].set_title(<span class="s">'年度总销量对比'</span>)
+axes[3].set_ylabel(<span class="s">'总销量'</span>)
+
+fig.tight_layout()
+fig.savefig(<span class="s">'sales_report.png'</span>, dpi=200)
+<span class="k">print</span>(<span class="s">'报告已生成'</span>)</code></pre>
+<pre><code><span class="k">import</span> random
+random.seed(0)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
+
+<span class="c"># 模拟训练历史</span>
+epochs = <span class="k">list</span>(<span class="k">range</span>(1, 51))
+train_loss = [2.5 * 0.95**e + random.gauss(0, 0.05) <span class="k">for</span> e <span class="k">in</span> epochs]
+val_loss = [2.6 * 0.94**e + random.gauss(0, 0.08) <span class="k">for</span> e <span class="k">in</span> epochs]
+train_acc = [1 - 0.6 * 0.96**e <span class="k">for</span> e <span class="k">in</span> epochs]
+val_acc = [1 - 0.7 * 0.95**e <span class="k">for</span> e <span class="k">in</span> epochs]
+
+ax1.plot(epochs, train_loss, label=<span class="s">'训练'</span>, color=<span class="s">'steelblue'</span>, lw=2)
+ax1.plot(epochs, val_loss, label=<span class="s">'验证'</span>, color=<span class="s">'darkorange'</span>, lw=2)
+ax1.set_xlabel(<span class="s">'Epoch'</span>)
+ax1.set_ylabel(<span class="s">'Loss'</span>)
+ax1.set_title(<span class="s">'损失曲线'</span>)
+ax1.legend()
+ax1.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+ax2.plot(epochs, train_acc, label=<span class="s">'训练'</span>, color=<span class="s">'steelblue'</span>, lw=2)
+ax2.plot(epochs, val_acc, label=<span class="s">'验证'</span>, color=<span class="s">'darkorange'</span>, lw=2)
+ax2.set_xlabel(<span class="s">'Epoch'</span>)
+ax2.set_ylabel(<span class="s">'Accuracy'</span>)
+ax2.set_title(<span class="s">'准确率曲线'</span>)
+ax2.legend()
+ax2.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+fig.tight_layout()
+fig.savefig(<span class="s">'training_curves.png'</span>, dpi=200)</code></pre>
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+features = [<span class="s">'用户活跃度'</span>, <span class="s">'消费金额'</span>, <span class="s">'停留时长'</span>, <span class="s">'点击率'</span>, <span class="s">'访问频率'</span>]
+importance = [0.32, 0.28, 0.18, 0.14, 0.08]
+
+<span class="c"># 按重要性排序</span>
+sorted_data = <span class="k">sorted</span>(<span class="k">zip</span>(features, importance), key=<span class="k">lambda</span> x: x[1])
+features_sorted = [x[0] <span class="k">for</span> x <span class="k">in</span> sorted_data]
+values_sorted = [x[1] <span class="k">for</span> x <span class="k">in</span> sorted_data]
+
+fig, ax = plt.subplots()
+ax.barh(features_sorted, values_sorted, color=<span class="s">'steelblue'</span>)
+ax.set_xlabel(<span class="s">'重要性'</span>)
+ax.set_title(<span class="s">'特征重要性排序'</span>)
+fig.savefig(<span class="s">'feature_importance.png'</span>)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">finance.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/finance.png" alt="finance.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> math
+<span class="k">import</span> random
+random.seed(0)
+
+fig, ax = plt.subplots(figsize=(12, 6))
+
+<span class="c"># 模拟 252 个交易日（1 年）</span>
+days = <span class="k">list</span>(<span class="k">range</span>(252))
+price = [100]
+<span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(251):
+    ret = random.gauss(0.0005, 0.02)
+    price.<span class="k">append</span>(price[-1] * (1 + ret))
+
+ax.plot(days, price, color=<span class="s">'steelblue'</span>, lw=1.5, label=<span class="s">'股价'</span>)
+
+<span class="c"># 30 日移动平均线</span>
+ma30 = [<span class="k">sum</span>(price[<span class="k">max</span>(0, i-29):i+1]) / <span class="k">min</span>(i+1, 30) <span class="k">for</span> i <span class="k">in</span> days]
+ax.plot(days, ma30, color=<span class="s">'darkorange'</span>, lw=2, label=<span class="s">'30 日均线'</span>)
+
+<span class="c"># 填充股价与均线之间的区域</span>
+ax.fill_between(days, price, ma30,
+                color=<span class="s">'steelblue'</span>, alpha=0.15, label=<span class="s">'价格与均线之差'</span>)
+
+ax.set_xlabel(<span class="s">'交易日'</span>)
+ax.set_ylabel(<span class="s">'价格'</span>)
+ax.set_title(<span class="s">'股票价格时间序列（含移动平均线）'</span>)
+ax.legend(loc=<span class="s">'upper left'</span>)
+ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+fig.tight_layout()
+fig.savefig(<span class="s">'stock.png'</span>, dpi=200)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">science_template.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/science_template.png" alt="science_template.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> math
+<span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
+<span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
+
+<span class="c"># === 学术论文风格模板 ===</span>
+mpl.rcParams[<span class="s">'font.sans-serif'</span>] = [<span class="s">'Arial'</span>, <span class="s">'DejaVu Sans'</span>]
+mpl.rcParams[<span class="s">'font.size'</span>] = 11
+mpl.rcParams[<span class="s">'axes.linewidth'</span>] = 1.0
+mpl.rcParams[<span class="s">'lines.linewidth'</span>] = 1.5
+
+fig, ax = plt.subplots(figsize=(3.5, 2.6))  <span class="c"># 单栏尺寸</span>
+
+x = [i * 0.1 <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(100)]
+y = [math.exp(-xi / 3) * math.sin(xi * 2) <span class="k">for</span> xi <span class="k">in</span> x]
+
+ax.plot(x, y, color=<span class="s">'#1F4E79'</span>, lw=1.5)
+
+<span class="c"># 极简坐标轴：只显示左下边框</span>
+ax.spines[<span class="s">'top'</span>].set_visible(<span class="k">False</span>)
+ax.spines[<span class="s">'right'</span>].set_visible(<span class="k">False</span>)
+
+ax.set_xlabel(<span class="s">'Time (s)'</span>)
+ax.set_ylabel(<span class="s">'Amplitude'</span>)
+ax.set_xlim(0, 10)
+ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
+
+fig.tight_layout()
+fig.savefig(<span class="s">'science.png'</span>, dpi=300)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">dashboard.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/dashboard.png" alt="dashboard.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> random
+random.seed(0)
+
+<span class="c"># 模拟近 30 天的价格随机游走</span>
+days = <span class="k">list</span>(<span class="k">range</span>(30))
+price = [100]
+<span class="k">for</span> _ <span class="k">in</span> <span class="k">range</span>(29):
+    price.<span class="k">append</span>(price[-1] + random.gauss(0, 3))
+
+fig = plt.figure(figsize=(14, 8))
+
+<span class="c"># 顶部 KPI 区：4 个数字</span>
+kpi_values = [(<span class="s">'日活'</span>, <span class="s">'12.5万'</span>, <span class="s">'+8.2%'</span>),
+              (<span class="s">'营收'</span>, <span class="s">'¥85.6万'</span>, <span class="s">'+12.5%'</span>),
+              (<span class="s">'订单'</span>, <span class="s">'3,421'</span>, <span class="s">'-2.1%'</span>),
+              (<span class="s">'转化率'</span>, <span class="s">'3.8%'</span>, <span class="s">'+0.5%'</span>)]
+<span class="k">for</span> i, (label, value, change) <span class="k">in</span> <span class="k">enumerate</span>(kpi_values):
+    ax = fig.add_subplot(2, 4, i + 1)
+    ax.text(0.5, 0.7, value, ha=<span class="s">'center'</span>, fontsize=22, fontweight=<span class="s">'bold'</span>)
+    ax.text(0.5, 0.4, label, ha=<span class="s">'center'</span>, fontsize=11)
+    color = <span class="s">'green'</span> <span class="k">if</span> <span class="s">'+'</span> <span class="k">in</span> change <span class="k">else</span> <span class="s">'red'</span>
+    ax.text(0.5, 0.15, change, ha=<span class="s">'center'</span>, fontsize=10, color=color)
+    ax.axis(<span class="s">'off'</span>)
+
+<span class="c"># 第二行：趋势线 + 分布</span>
+ax_trend = fig.add_subplot(2, 2, 3)
+ax_trend.plot(days, price, color=<span class="s">'steelblue'</span>, lw=2)
+ax_trend.set_title(<span class="s">'近 30 天趋势'</span>)
+
+ax_dist = fig.add_subplot(2, 2, 4)
+ax_dist.hist(price, bins=30, color=<span class="s">'steelblue'</span>, alpha=0.7)
+ax_dist.set_title(<span class="s">'价格分布'</span>)
+
+fig.tight_layout()
+fig.savefig(<span class="s">'dashboard.png'</span>, dpi=200)</code></pre>
+<pre><code><span class="k">from</span> rsplotlib.pylab <span class="k">import</span> mpl
+mpl.rcParams[<span class="s">'font.sans-serif'</span>] = [<span class="s">'PingFang SC'</span>, <span class="s">'Microsoft YaHei'</span>, <span class="s">'Arial'</span>]
+
+<span class="c"># 配置生效后，中文标题与坐标标签即可正常显示</span>
+<span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+fig, ax = plt.subplots()
+ax.plot([1, 2, 3], [1, 4, 9], label=<span class="s">'示例曲线'</span>)
+ax.set_title(<span class="s">'中文标题正常显示'</span>)
+ax.set_xlabel(<span class="s">'横轴'</span>)
+ax.set_ylabel(<span class="s">'纵轴'</span>)
+ax.legend()
+fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
+</div></div>
+</section>
+</div>
+<div class="page" id="page-sec-14" data-ch="sec-14">
+<section class="section" id="sec-14">
+<div class="chapter-header">
+<h2 class="chapter-title">14. 最佳实践与 FAQ</h2>
+<p class="chapter-desc">从迁移到调优的常见问题——基于 rsplotlib 与 matplotlib 的实际差异整理。</p>
+</div>
+<details class="faq-item"><summary>rsplotlib 和 matplotlib 可以直接互换吗？</summary><div class="faq-body">大多数情况可以。<code>import rsplotlib.pyplot as plt</code> 替换 <code>import matplotlib.pyplot as plt</code> 即可运行多数代码。差异集中在子集缺口：hist2d/contour 真引擎、violinplot 列箱取向、savefig transparent 位图 RGBA 等。渲染在 Rust 端完成，大数据集显著更快。</div></details>
+<details class="faq-item"><summary>中文显示乱码 / 负号显示为方块？</summary><div class="faq-body">设置中文字体并关闭 unicode 负号：<br/><code>plt.rcParams['font.sans-serif'] = ['PingFang SC', 'Microsoft YaHei']</code><br/><code>plt.rcParams['axes.unicode_minus'] = False</code><br/>rsplotlib 字体栈自动回退，但 CJK 需显式指定覆盖中文字体的 family。</div></details>
+<details class="faq-item"><summary>大数据集（百万点）卡顿怎么办？</summary><div class="faq-body">① 用 rsarray / numpy 数组而非 Python list——PEP 688 buffer 协议零拷贝；② 用批量入口 <code>scatter_multi</code> / <code>LineCollection</code>；③ 降低 alpha 与 marker 尺寸。渲染、刻度算法与 colormap 均在 Rust 端。</div></details>
+<details class="faq-item"><summary>SVG 和 PNG 输出怎么选？</summary><div class="faq-body"><strong>SVG</strong>：矢量、无限缩放、文件小——适合出版 / 网页 / 论文。<strong>PNG/JPG</strong>：位图、默认 2× SSAA 抗锯齿——适合屏幕预览 / 报告。JPG 支持 quality（1-100）。</div></details>
+<details class="faq-item"><summary>tight_layout 后标签仍重叠？</summary><div class="faq-body">① 检查超长刻度标签（缩短或旋转 <code>tick_params(axis='x', rotation=45)</code>）；② <code>subplots_adjust</code> 手动微调；③ <code>bbox_inches='tight'</code> 保存时自动裁剪。</div></details>
+<details class="faq-item"><summary>fontweight='bold' 不生效？</summary><div class="faq-body">rsplotlib 注册了真实 bold 字体（macOS: Arial Bold / Linux: DejaVuSans-Bold / Windows: aribld.ttf）到字体栈 Bold 槽。若系统缺失 bold 字体文件，glyph_cache lookup 回退 Normal 槽。CJK bold 缺字形时同样回退。</div></details>
+<details class="faq-item"><summary>如何在脚本中避免 pyplot 状态机？</summary><div class="faq-body">始终用 OO 接口：<code>fig, ax = plt.subplots()</code> 后所有操作经 <code>ax.*</code>。pyplot 模块级函数仅用于交互式快速绘图。Figure/Axes 句柄支持 <code>set_*</code>/<code>get_*</code> 事后修改。</div></details>
+<details class="faq-item"><summary>3D 绘图性能如何？</summary><div class="faq-body">proj3d.rs 复刻 matplotlib 透视语义（dist=10/focal=1/box_aspect 4:4:3），autofit 自动适配。大数据集 3D 建议降低面片密度（<code>rstride/cstride</code>）或用 <code>scatter3d</code> 批量入口。</div></details>
+</section>
+</div>
+<div class="page" id="page-sec-15" data-ch="sec-15">
+<section class="section" id="sec-15">
+<div class="chapter-header">
+<h2 class="chapter-title">15. 功能速查表</h2>
+<p class="chapter-desc">rsplotlib 已支持功能一览——按类别速查，标注子集缺口与 matplotlib 对齐状态。</p>
+</div>
+<h3 class="section-title">图表类型</h3>
+<table class="data-table">
+<thead><tr><th>类别</th><th>已支持</th><th>子集缺口</th></tr></thead>
+<tbody>
+<tr><td>2D 基础</td><td>plot · scatter · bar · barh · hist · pie · errorbar · fill · fill_between · stackplot · stem · step · eventplot · quiver · hexbin · hist2d</td><td>—</td></tr>
+<tr><td>统计</td><td>boxplot · violinplot · ecdf · psd · cohere · acorr · xcorr · angle_spectrum · csd · magnitude_spectrum · specgram</td><td>violinplot 列箱取向（行语义）</td></tr>
+<tr><td>图像 / 场</td><td>imshow · pcolor · pcolormesh · contour · contourf · matshow · spy · streamplot</td><td>—</td></tr>
+<tr><td>3D</td><td>plot_surface · plot_wireframe · scatter3d · contour3d · bar3d · quiver3d · colorbar3d · view3d</td><td>—</td></tr>
+<tr><td>极坐标</td><td>polar · plot（极坐标模式）· set_thetagrids · set_rgrids</td><td>—</td></tr>
+</tbody></table>
+<h3 class="section-title">样式与标注</h3>
+<table class="data-table">
+<thead><tr><th>类别</th><th>已支持</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>颜色</td><td>具名色 · hex · RGB/RGBA · colormap（40+）· Norm · 颜色循环</td><td>colormap 与 mpl 对齐</td></tr>
+<tr><td>线型</td><td>实线 · 虚线 · 点线 · dash-dot · 自定义 dashes · linewidth · alpha</td><td>—</td></tr>
+<tr><td>标记</td><td>40+ marker · marker size · edgecolor</td><td>—</td></tr>
+<tr><td>文本</td><td>text · annotate · mathtext（上下标/分式/根号）· 旋转 · bold</td><td>bold 需系统 bold 字体</td></tr>
+<tr><td>图例</td><td>legend（loc/ncol/bbox_to_anchor）· figlegend · 句柄事后修改</td><td>—</td></tr>
+<tr><td>网格</td><td>grid（major/minor · linestyle · alpha · color）</td><td>—</td></tr>
+</tbody></table>
+<h3 class="section-title">输出与布局</h3>
+<table class="data-table">
+<thead><tr><th>类别</th><th>已支持</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>保存格式</td><td>PNG · JPG（quality）· SVG · PDF · 文件对象（BytesIO）</td><td>transparent 位图 RGBA 为子集</td></tr>
+<tr><td>分辨率</td><td>dpi（72-600）· figsize · bbox_inches='tight' · SSAA 2×</td><td>—</td></tr>
+<tr><td>布局</td><td>tight_layout · subplots_adjust · constrained · gridspec · subplot_mosaic · twinx/twiny</td><td>—</td></tr>
+<tr><td>刻度</td><td>AutoLocator/MaxNLocator/FixedLocator · 步长自适应 · log 幂次上标 · rotation</td><td>与 mpl AutoLocator 对齐</td></tr>
+</tbody></table>
+<div class="note"><strong>完整 API 参考</strong>：本表为速查概览。详细参数与示例见对应章节。</div>
+</section>
+</div>
+<div class="page" id="page-sec-28" data-ch="sec-28">
+<section class="section" id="sec-28">
+<div class="chapter-header">
+<h2 class="chapter-title">28. 三库联动：rsarray × veloxframe × rsplotlib</h2>
+<p class="chapter-desc">rsarray（Rust 数值数组）· veloxframe（Rust DataFrame）· rsplotlib（Rust 绘图）——三库共享 Rust 核心、零拷贝互通的高性能数据科学栈。本章详解数据流、分工边界与完整联动实战。</p>
+</div>
+
+<h3 class="section-title">三库定位与分工</h3>
+<table class="data-table">
+<thead><tr><th>库</th><th>定位</th><th>核心能力</th><th>类比</th></tr></thead>
+<tbody>
+<tr><td><code>rsarray</code></td><td>Rust 数值数组（ndarray）</td><td>N 维数组 · 广播 · 向量化运算 · 统计聚合 · buffer 协议</td><td>numpy</td></tr>
+<tr><td><code>veloxframe</code></td><td>Rust DataFrame（表格）</td><td>列式存储 · 筛选/分组/聚合 · CSV/JSON IO · 时间序列</td><td>pandas</td></tr>
+<tr><td><code>rsplotlib</code></td><td>Rust 绘图（matplotlib 兼容）</td><td>2D/3D 图表 · 样式系统 · 多格式导出 · SSAA 抗锯齿</td><td>matplotlib</td></tr>
+</tbody></table>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">共享 Rust 核心</div><div class="fb-desc">三库同源 Rust 实现——数据在库间流转<strong>零序列化开销</strong>，不经 Python 对象转换。</div></div>
+<div class="info-card"><div class="fb-title">buffer 协议互通</div><div class="fb-desc">rsarray / veloxframe Series 均实现 PEP 688 <code>__buffer__</code>——rsplotlib 直接零拷贝读取渲染。</div></div>
+<div class="info-card"><div class="fb-title">API 兼容迁移</div><div class="fb-desc">veloxframe 对齐 pandas API、rsplotlib 对齐 matplotlib API——<code>import</code> 替换即可迁移既有代码。</div></div>
+</div>
+
+<h3 class="section-title">数据流全景</h3>
+<p>典型数据科学工作流中三库的流转路径：<strong>CSV/数据源 → veloxframe（表格处理）→ rsarray（数值计算）→ rsplotlib（可视化）</strong>。每一步都保持 Rust 内存表示，无中间拷贝。</p>
+<div class="arch-diagram">
+<div class="arch-layer"><div class="arch-layer-head"><span class="arch-layer-name">数据源</span><span class="arch-layer-tag">CSV / JSON / 数据库</span></div><div class="arch-layer-body"><code>veloxframe.read_csv()</code> 直接解析为列式 DataFrame——Rust 端 IO，大文件流式处理。</div></div>
+<div class="arch-arrow">↓ 列提取（零拷贝 buffer）</div>
+<div class="arch-layer"><div class="arch-layer-head"><span class="arch-layer-name">veloxframe · 表格层</span><span class="arch-layer-tag">DataFrame / Series</span></div><div class="arch-layer-body">筛选 · groupby 聚合 · describe 统计 · merge 合并 · fillna 缺失值 · rolling 滚动——SQL 式表格运算。</div></div>
+<div class="arch-arrow">↓ Series → ndarray（buffer 协议）</div>
+<div class="arch-layer"><div class="arch-layer-head"><span class="arch-layer-name">rsarray · 数值层</span><span class="arch-layer-tag">ndarray</span></div><div class="arch-layer-body">向量化运算 · 广播 · mean/std/min/max · reshape · where 条件——NumPy 式数值计算。</div></div>
+<div class="arch-arrow">↓ ndarray（buffer 零拷贝）</div>
+<div class="arch-layer"><div class="arch-layer-head"><span class="arch-layer-name">rsplotlib · 渲染层</span><span class="arch-layer-tag">Figure / Axes</span></div><div class="arch-layer-body">plot / scatter / hist · colormap 上色 · 多格式导出（PNG/SVG/PDF）——Rust 渲染管线 + SSAA。</div></div>
+</div>
+
+<h3 class="section-title">基础互通：三向数据转换</h3>
+<p>三库间任意方向转换均经 buffer 协议或列提取，保持 Rust 内存表示。以下验证六个核心转换路径全部可行：</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">interop_basic.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/interop_basic.png" alt="interop_basic.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
+<span class="k">import</span> rsarray <span class="k">as</span> np
+<span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+<span class="c"># ① veloxframe → rsarray：Series.to_numpy() 转真 ndarray（带 buffer 协议）</span>
+df = pd.DataFrame({<span class="s">'x'</span>: [1.0, 2.0, 3.0], <span class="s">'y'</span>: [2.0, 4.0, 9.0]})
+arr_x = df[<span class="s">'x'</span>].to_numpy()       <span class="c"># Series → ndarray（真数组，非 Series）</span>
+<span class="k">print</span>(type(arr_x).__name__, arr_x.shape, arr_x.dtype)   <span class="c"># ndarray (3,) float64</span>
+
+<span class="c"># ② rsarray → veloxframe：ndarray 构造 DataFrame 列</span>
+df2 = pd.DataFrame({<span class="s">'v'</span>: arr_x})   <span class="c"># ndarray → DataFrame（列引用）</span>
+<span class="k">print</span>(df2.shape)                    <span class="c"># (3, 1)</span>
+
+<span class="c"># ③ rsarray → rsplotlib：ndarray 直接喂绘图（buffer 零拷贝）</span>
+fig, ax = plt.subplots()
+ax.plot(arr_x, df[<span class="s">'y'</span>].to_numpy())   <span class="c"># ndarray → 渲染管线</span>
+fig.savefig(<span class="s">'interop.png'</span>)
+
+<span class="c"># ④ veloxframe Series → rsplotlib：列直接喂绘图（rsplotlib 内部处理 Series）</span>
+fig2, ax2 = plt.subplots()
+ax2.plot(df[<span class="s">'x'</span>], df[<span class="s">'y'</span>])           <span class="c"># Series 直接喂（rsplotlib 兼容）</span>
+fig2.savefig(<span class="s">'interop2.png'</span>)
+
+<span class="c"># ⑤ veloxframe df[col] → rsplotlib scatter</span>
+fig3, ax3 = plt.subplots()
+ax3.scatter(df[<span class="s">'x'</span>], df[<span class="s">'y'</span>])        <span class="c"># 列直接散点</span>
+fig3.savefig(<span class="s">'interop3.png'</span>)
+
+<span class="c"># ⑥ rsarray 统计 → veloxframe 聚合对照</span>
+<span class="k">print</span>(<span class="k">float</span>(arr_x.mean()), <span class="k">float</span>(arr_x.std()))   <span class="c"># 2.5 1.118...</span>
+g = df.groupby(<span class="s">'x'</span>)[<span class="s">'y'</span>].mean()                  <span class="c"># veloxframe 分组聚合</span></code></pre></div></div>
+<div class="tip"><strong>关键</strong>：④⑤ 中 veloxframe Series 可<strong>直接喂 rsplotlib</strong>（rsplotlib 内部处理）；③ 中 rsarray ndarray 经 buffer 协议零拷贝进渲染管线。veloxframe → rsarray 用 <code>.to_numpy()</code>（转真 ndarray，带 buffer；<code>np.asarray(Series)</code> 仍返回 Series，不支持 reshape/histogram）。</div>
+
+<h3 class="section-title">实战一：CSV → 表格处理 → 数值计算 → 可视化</h3>
+<p>端到端完整工作流：读 CSV、清洗、分组聚合、数值派生、多子图可视化、批量导出——三库各司其职。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">workflow_csv.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/workflow_csv.png" alt="workflow_csv.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
+<span class="k">import</span> rsarray <span class="k">as</span> np
+<span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> io
+
+<span class="c"># ── ① veloxframe：读取 + 清洗（内联 CSV——教程示例无外部文件依赖）──</span>
+csv_data = <span class="s">""</span><span class="s">"timestamp,sensor,value</span>
+1,a,1.5
+2,a,2.3
+3,b,3.1
+4,b,2.8
+5,a,1.9
+6,b,3.5
+7,a,2.1
+8,b,3.9
+<span class="s">""</span><span class="s">"</span>
+df = pd.read_csv(io.StringIO(csv_data))     <span class="c"># Rust 端 IO</span>
+df = df.dropna(subset=[<span class="s">'value'</span>])              <span class="c"># 缺失值清洗</span>
+df = df[df[<span class="s">'value'</span>] &gt; 0]                      <span class="c"># 条件筛选</span>
+df = df.sort_values(<span class="s">'timestamp'</span>)              <span class="c"># 排序</span>
+
+<span class="c"># ── ② veloxframe：分组聚合（SQL 式）──</span>
+summary = df.groupby(<span class="s">'sensor'</span>)[<span class="s">'value'</span>].agg([<span class="s">'mean'</span>, <span class="s">'std'</span>, <span class="s">'count'</span>])
+<span class="k">print</span>(summary)
+<span class="k">print</span>(df.describe())
+
+<span class="c"># ── ③ rsarray：数值派生（向量化）──</span>
+<span class="k">values</span> = df[<span class="s">'value'</span>].to_numpy()                <span class="c"># 列 → 真 ndarray</span>
+norm = (<span class="k">values</span> - <span class="k">values</span>.mean()) / <span class="k">values</span>.std()  <span class="c"># 标准化（广播）</span>
+residual = <span class="k">values</span> - df.groupby(<span class="s">'timestamp'</span>)[<span class="s">'value'</span>].transform(<span class="s">'mean'</span>).to_numpy()
+
+<span class="c"># ── ④ rsplotlib：多子图可视化 ──</span>
+fig, axes = plt.subplots(2, 2, figsize=(12, 9))
+axes[0, 0].plot(df[<span class="s">'timestamp'</span>].to_numpy(), df[<span class="s">'value'</span>].to_numpy(), lw=1.5, color=<span class="s">'steelblue'</span>)
+axes[0, 0].set_title(<span class="s">'时序原始值'</span>)
+axes[0, 0].grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+axes[0, 1].hist(<span class="k">values</span>, bins=10, color=<span class="s">'darkorange'</span>, alpha=0.7)
+axes[0, 1].set_title(<span class="s">'值分布直方图'</span>)
+axes[1, 0].scatter(df[<span class="s">'timestamp'</span>].to_numpy(), df[<span class="s">'value'</span>].to_numpy(), c=norm, cmap=<span class="s">'viridis'</span>, s=40)
+axes[1, 0].set_title(<span class="s">'标准化散点（colormap 上色）'</span>)
+sensors = <span class="k">list</span>(summary.index)
+means = summary[<span class="s">'mean'</span>].to_numpy()
+axes[1, 1].bar(sensors, means, color=<span class="s">'forestgreen'</span>, alpha=0.8)
+axes[1, 1].set_title(<span class="s">'各传感器均值'</span>)
+fig.tight_layout()
+fig.savefig(r<span class="s">'/Users/user/Desktop/rust_project/rsplotlib/tutorial/tutorial_images/workflow_csv.png'</span>, dpi=150, bbox_inches=<span class="s">'tight'</span>)
+<span class="k">print</span>(<span class="s">'报告已导出'</span>)</code></pre></div></div>
+
+<h3 class="section-title">实战二：三库协同的统计图表</h3>
+<p>箱线图、小提琴图、误差棒等统计图表——veloxframe 提供分组结构、rsarray 计算分位数、rsplotlib 渲染。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">stat_charts.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/stat_charts.png" alt="stat_charts.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
+<span class="k">import</span> rsarray <span class="k">as</span> np
+<span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+<span class="c"># 构造分组数据（模拟多组测量）</span>
+groups = [<span class="s">'A'</span>, <span class="s">'B'</span>, <span class="s">'C'</span>, <span class="s">'D'</span>]
+data = {g: pd.Series(np.random.randn(200) + i).<span class="k">values</span>
+        <span class="k">for</span> i, g <span class="k">in</span> <span class="k">enumerate</span>(groups)}   <span class="c"># .values → list（boxplot/violin 接受序列）</span>
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
+
+<span class="c"># 箱线图（veloxframe 分组 + rsplotlib 渲染）</span>
+ax1.boxplot([data[g] <span class="k">for</span> g <span class="k">in</span> groups], labels=groups,
+           patch_artist=<span class="k">True</span>, showmeans=<span class="k">True</span>)
+ax1.set_title(<span class="s">'箱线图（分组分布 + 均值）'</span>)
+ax1.grid(<span class="k">True</span>, axis=<span class="s">'y'</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+
+<span class="c"># 小提琴图（rsarray 分位 + rsplotlib）</span>
+parts = ax2.violinplot([data[g] <span class="k">for</span> g <span class="k">in</span> groups],
+                        showmeans=<span class="k">True</span>, showextrema=<span class="k">True</span>)
+ax2.set_xticks(<span class="k">range</span>(1, <span class="k">len</span>(groups) + 1), groups)
+ax2.set_title(<span class="s">'小提琴图（核密度估计形态）'</span>)
+
+<span class="c"># 误差棒图（rsarray mean/std 计算——data[g] 为 list，用 rsarray 统计）</span>
+means = np.asarray([np.mean(data[g]) <span class="k">for</span> g <span class="k">in</span> groups])
+stds = np.asarray([np.std(data[g]) <span class="k">for</span> g <span class="k">in</span> groups])
+fig3, ax3 = plt.subplots(figsize=(8, 4.5))
+pos = np.asarray(<span class="k">list</span>(<span class="k">range</span>(<span class="k">len</span>(groups))), dtype=<span class="k">float</span>)
+ax3.errorbar(pos, means, yerr=stds, fmt=<span class="s">'o-'</span>, capsize=5, color=<span class="s">'crimson'</span>, label=<span class="s">'mean ± std'</span>)
+ax3.set_xticks(pos, groups)
+ax3.set_title(<span class="s">'误差棒图（rsarray 统计派生）'</span>)
+ax3.legend()
+ax3.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+
+fig.tight_layout(); fig3.tight_layout()
+fig.savefig(<span class="s">'stat_box_violin.png'</span>, dpi=150)
+fig3.savefig(<span class="s">'stat_errorbar.png'</span>, dpi=150)</code></pre></div></div>
+
+<h3 class="section-title">实战三：大规模数据性能优化</h3>
+<p>百万级数据点的三库协同——buffer 零拷贝 + 批量渲染入口 + 降采样策略，确保流畅。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">perf_million.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/perf_million.png" alt="perf_million.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
+<span class="k">import</span> rsarray <span class="k">as</span> np
+<span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+<span class="c"># ① 百万点生成（rsarray Rust 端，无 Python 循环）</span>
+n = 1_000_000
+x = np.random.randn(n)
+y = np.random.randn(n)
+c = np.random.rand(n)
+
+<span class="c"># ② veloxframe 表格化（列引用，非拷贝）</span>
+df = pd.DataFrame({<span class="s">'x'</span>: x, <span class="s">'y'</span>: y, <span class="s">'c'</span>: c})
+<span class="k">print</span>(df.shape)                    <span class="c"># (1000000, 3) —— O(1) 列引用</span>
+
+<span class="c"># ③ rsplotlib 批量渲染（buffer 零拷贝 + scatter_multi）</span>
+fig, ax = plt.subplots(figsize=(8, 8))
+<span class="c"># 关键：ndarray 直接喂——buffer 协议零拷贝进 Rust 渲染管线</span>
+ax.scatter(x, y, c=c, cmap=<span class="s">'viridis'</span>, s=2, alpha=0.15,
+           edgecolors=<span class="s">'none'</span>)     <span class="c"># Rust 批量入口，单次 pyo3 调用</span>
+ax.set_title(f<span class="s">'{n:,} 点散点（buffer 零拷贝 + 批量渲染）'</span>)
+fig.savefig(<span class="s">'million_scatter.png'</span>, dpi=150)
+
+<span class="c"># ④ 降采样策略（ veloxframe 采样 + rsarray 聚合）</span>
+sampled = df.sample(n=50_000)     <span class="c"># veloxframe 采样（Rust 端）</span>
+hist_data, edges = np.histogram(sampled[<span class="s">'x'</span>].to_numpy(), bins=50)
+fig2, ax2 = plt.subplots(figsize=(8, 4.5))
+ax2.bar(edges[:-1], hist_data, width=edges[1] - edges[0],
+        color=<span class="s">'steelblue'</span>, alpha=0.8)
+ax2.set_title(<span class="s">'降采样直方图（veloxframe 采样 + rsarray 聚合）'</span>)
+fig2.savefig(<span class="s">'million_hist.png'</span>, dpi=150)</code></pre></div></div>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">buffer 零拷贝</div><div class="fb-desc">rsarray/veloxframe 数据经 PEP 688 <code>__buffer__</code> 直接进 Rust 渲染——无 Python list 中间层，百万点同样流畅。</div></div>
+<div class="info-card"><div class="fb-title">批量渲染入口</div><div class="fb-desc"><code>scatter_multi</code> / <code>LineCollection</code> / <code>add_patch_batch</code>——单次 pyo3 调用渲染全数据集，省去逐点往返。</div></div>
+<div class="info-card"><div class="fb-title">降采样策略</div><div class="fb-desc">大数据集先 veloxframe <code>.sample()</code> 采样或 rsarray 聚合（histogram/mean）再渲染——避免百万像素光栅化。</div></div>
+</div>
+
+<h3 class="section-title">实战四：时间序列分析联动</h3>
+<p>veloxframe 时间序列（date_range/rolling/resample）+ rsarray 数值 + rsplotlib 时序可视化——金融/传感器场景。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">timeseries.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/timeseries.png" alt="timeseries.py 运行效果" loading="lazy" /></div>
+<div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
+<span class="k">import</span> rsarray <span class="k">as</span> np
+<span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+<span class="c"># ① veloxframe 时间序列构造（date 保留为普通列——veloxframe 日期索引</span>
+<span class="c">#    元素为字符串，fill_between 等数值绘图需数值 x 轴；日期标签经 set_xticks）</span>
+dates = pd.date_range(<span class="s">'2026-01-01'</span>, periods=365, freq=<span class="s">'D'</span>)
+price = np.cumsum(np.random.randn(365) * 2) + 100   <span class="c"># rsarray 随机游走</span>
+df = pd.DataFrame({<span class="s">'date'</span>: [<span class="k">str</span>(d)[:10] <span class="k">for</span> d <span class="k">in</span> dates], <span class="s">'price'</span>: price})
+n = <span class="k">len</span>(df)
+xnum = np.asarray(<span class="k">range</span>(n), dtype=<span class="k">float</span>)            <span class="c"># 数值索引（fill_between 友好）</span>
+
+<span class="c"># ② veloxframe rolling 滚动统计</span>
+df[<span class="s">'ma20'</span>] = df[<span class="s">'price'</span>].rolling(20).mean()         <span class="c"># 20 日均线</span>
+df[<span class="s">'ma60'</span>] = df[<span class="s">'price'</span>].rolling(60).mean()         <span class="c"># 60 日均线</span>
+df[<span class="s">'std20'</span>] = df[<span class="s">'price'</span>].rolling(20).std()        <span class="c"># 20 日波动</span>
+
+<span class="c"># ③ 收益率计算（veloxframe 原生 pct_change——Series 直接支持）</span>
+returns = df[<span class="s">'price'</span>].pct_change()
+
+<span class="c"># ④ rsplotlib 时序可视化（twinx 双轴：价格 + 波动；数值 x + 日期标签）</span>
+fig, ax1 = plt.subplots(figsize=(12, 5))
+ax1.plot(xnum, df[<span class="s">'price'</span>].to_numpy(), lw=1.2, color=<span class="s">'steelblue'</span>, label=<span class="s">'价格'</span>)
+ax1.plot(xnum, df[<span class="s">'ma20'</span>].to_numpy(), lw=1.5, color=<span class="s">'orange'</span>, label=<span class="s">'MA20'</span>)
+ax1.plot(xnum, df[<span class="s">'ma60'</span>].to_numpy(), lw=1.5, color=<span class="s">'red'</span>, label=<span class="s">'MA60'</span>, ls=<span class="s">'--'</span>)
+ax1.set_ylabel(<span class="s">'价格'</span>)
+ax1.set_title(<span class="s">'年度价格趋势 + 双均线（veloxframe rolling）'</span>)
+ax1.legend(loc=<span class="s">'upper left'</span>)
+ax1.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+<span class="c"># 日期标签（每 60 天一个，避免拥挤）</span>
+tick_pos = xnum[::60]
+tick_labels = df[<span class="s">'date'</span>].to_numpy()[::60]
+ax1.set_xticks(tick_pos, tick_labels)
+
+ax2 = ax1.twinx()
+std_arr = df[<span class="s">'std20'</span>].to_numpy()
+ax2.fill_between(xnum, -std_arr, std_arr,
+                 color=<span class="s">'gray'</span>, alpha=0.2, label=<span class="s">'±1σ 波动带'</span>)
+ax2.set_ylabel(<span class="s">'波动率'</span>)
+ax2.legend(loc=<span class="s">'upper right'</span>)
+
+fig.tight_layout()
+fig.savefig(<span class="s">'timeseries_ma.png'</span>, dpi=150, bbox_inches=<span class="s">'tight'</span>)</code></pre></div></div>
+
+<h3 class="section-title">API 对照速查（numpy/pandas/matplotlib → 三库）</h3>
+<table class="data-table">
+<thead><tr><th>任务</th><th>numpy/pandas/matplotlib</th><th>rsarray/veloxframe/rsplotlib</th></tr></thead>
+<tbody>
+<tr><td>导入</td><td><code>import numpy as np</code></td><td><code>import rsarray as np</code>（API 同名）</td></tr>
+<tr><td>表格导入</td><td><code>import pandas as pd</code></td><td><code>import veloxframe as pd</code>（API 同名）</td></tr>
+<tr><td>绘图导入</td><td><code>import matplotlib.pyplot as plt</code></td><td><code>import rsplotlib.pyplot as plt</code>（API 同名）</td></tr>
+<tr><td>数组创建</td><td><code>np.array / np.arange / np.linspace</code></td><td>同名同语义</td></tr>
+<tr><td>Series→array</td><td><code>np.asarray(series)</code></td><td><code>series.to_numpy()</code>（真 ndarray，带 buffer）</td></tr>
+<tr><td>array→DataFrame</td><td><code>pd.DataFrame({'v': arr})</code></td><td>同名同语义</td></tr>
+<tr><td>直接绘图</td><td><code>plt.plot(list, list)</code></td><td><code>plt.plot(ndarray, ndarray)</code>（零拷贝，免 .tolist()）</td></tr>
+<tr><td>分组聚合</td><td><code>df.groupby(...).agg(...)</code></td><td>同名同语义</td></tr>
+<tr><td>滚动统计</td><td><code>series.rolling(n).mean()</code></td><td>同名同语义</td></tr>
+<tr><td>批量散点</td><td><code>plt.scatter(x, y)</code>（Python list 慢）</td><td><code>plt.scatter(ndarray, ndarray)</code>（Rust 批量快）</td></tr>
+</tbody></table>
+<div class="note"><strong>迁移提示</strong>：三库 API 与 numpy/pandas/matplotlib <strong>高度同名</strong>——多数场景仅需改 import 行即可迁移。差异集中在子集缺口（见各章"子集缺口"标注）与性能优势（Rust 端批量渲染显著快于 Python list 路径）。</div>
+
+<h3 class="section-title">联动最佳实践</h3>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">数据保持 Rust 表示</div><div class="fb-desc">全程用 rsarray/veloxframe 对象流转，<strong>不要 .tolist() 转 Python list</strong>——buffer 协议自动提取，转 list 反增开销。</div></div>
+<div class="info-card"><div class="fb-title">表格运算归 veloxframe</div><div class="fb-desc">筛选/分组/聚合/合并/缺失值用 veloxframe（SQL 式，列式高效）；纯数值向量化用 rsarray（广播/统计）。</div></div>
+<div class="info-card"><div class="fb-title">大数据降采样</div><div class="fb-desc">&gt;10 万点先 veloxframe <code>.sample()</code> 或 rsarray <code>histogram</code> 聚合再渲染——避免百万像素光栅化瓶颈。</div></div>
+<div class="info-card"><div class="fb-title">批量入口优先</div><div class="fb-desc">scatter/LineCollection 用 ndarray 直接喂（Rust 批量入口）；避免循环单点 <code>ax.plot</code> 调用。</div></div>
+<div class="info-card"><div class="fb-title">导出格式选择</div><div class="fb-desc">屏幕预览用 PNG（SSAA 抗锯齿）；出版/网页用 SVG（矢量无限缩放）；报告嵌入用 JPG（quality 可调）。</div></div>
+<div class="info-card"><div class="fb-title">中文字体配置</div><div class="fb-desc"><code>plt.rcParams['font.sans-serif'] = ['PingFang SC']</code> + <code>axes.unicode_minus = False</code>——CJK 需显式指定覆盖字体。</div></div>
+</div>
+
+<div class="tip"><strong>完整示例</strong>：本章所有代码均可直接运行（三库已安装：rsarray 1.2.11 / veloxframe 1.0.3 / rsplotlib 0.3.7）。用户脚本 <code>vswr_analyze.py</code> 即为三库联动的真实案例——veloxframe 读 CSV → rsarray 数值 → rsplotlib 生成 VSWR 分析报告。</div>
+</section>
+</div>
+  
+      <!-- 分页导航 -->
+      <nav class="page-nav" id="pageNav">
+        <button class="page-nav-btn" id="prevPage" aria-label="上一章">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          <span class="page-nav-label">上一章</span>
+        </button>
+        <span class="page-indicator" id="pageIndicator">1 / 28</span>
+        <button class="page-nav-btn" id="nextPage" aria-label="下一章">
+          <span class="page-nav-label">下一章</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </nav>
+    </main>
+    </div>
+    <button class="back-to-top" id="backToTop" aria-label="返回顶部"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
+    <script src="tutorial.js"></script>
+  </body>
+</html>

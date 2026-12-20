@@ -4263,8 +4263,18 @@ def _patch_figure_add_subplot():
                 row_end = row_start + 1
                 col_start = index_0 % ncols
                 col_end = col_start + 1
-            from .layout.gridspec import SubplotSpec
-            spec = SubplotSpec(None, row_start, row_end, col_start, col_end)
+            # 2026-12-20 修复（irregular_layout 位置重叠根因）：此前 gridspec=None
+            # 令 Rust SubplotSpec::new 以 num_rows=row_end.max(1) / num_cols=col_end.max(1)
+            # 兜底——add_subplot(2,2,3) 的 num_rows=1（应 2）、add_subplot(2,2,(1,2) 的
+            # num_cols=2 但 num_rows=1——三个子图位置全部算错并重叠。现传正确 GridSpec
+            # （nrows/ncols 权威），Rust get_position 走 gridspec=Some 分支按行高/列宽比例
+            # 正确计算（与 mpl add_subplot 网格语义一致）。
+            from .layout.gridspec import GridSpec, SubplotSpec
+            gs = GridSpec(nrows, ncols)
+            # 2026-12-20：传 Python GridSpec 包装对象（非 gs._impl Rust 对象）——
+            # SubplotSpec.__init__ 内部访问 gridspec._impl 取 Rust 实现；此前传
+            # gs._impl（Rust GridSpec 无 _impl 属性）→ AttributeError。
+            spec = SubplotSpec(gs, row_start, row_end, col_start, col_end)
             ax = _orig_add_subplot(self, spec)
         else:
             raise TypeError(
