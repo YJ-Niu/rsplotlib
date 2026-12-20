@@ -14,6 +14,9 @@ build/
 .venv/
 venv/
 uv.lock
+scripts/
+gen_scripts/
+examples/
 .atomcode/
 # IDE
 .vscode/
@@ -57,6 +60,12 @@ plots copy.py
 # testing/ 为正式测试目录（项目约定：所有测试放这里），
 # 豁免上方全局 test_*.py 忽略规则
 !testing/test_*.py
+
+# tutorial/ 为独立教程文件夹（用户 2026-12-20 指示），tutorial_images/
+# 内图片为教程必需组件——豁免上方全局 *.png 忽略规则（该规则针对根目录
+# 调试散点图残留；教程图片需随文件夹入库才能正确渲染）
+!tutorial/tutorial_images/*.png
+!tutorial/tutorial_images/**
 
 # pytest 缓存
 .pytest_cache/

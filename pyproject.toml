@@ -33,8 +33,11 @@ classifiers = [
 keywords = ["plotting", "matplotlib", "visualization", "rust", "scientific"]
 
 # Dependencies
+# 2026-12-19：移除 veloxframe——PyPI 不存在该包（CI `from versions: none`），
+# 且源码零引用（rspandas→veloxframe 重命名遗留的纯声明）。用户脚本的
+# veloxframe 是本地环境依赖，非 rsplotlib 包硬依赖（硬依赖致全部安装失败）。
 dependencies = [
-    "rsarray"
+    "rsarray",
 ]
 
 [tool.maturin]

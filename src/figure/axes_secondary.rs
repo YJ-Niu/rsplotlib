@@ -16,8 +16,18 @@ use plotters::style::text_anchor::{HPos, Pos, VPos};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
+use crate::core::colors::{parse_color, to_plotters_color};
 use crate::figure::axes::SecondaryAxisSpec;
 use crate::utils::font_stack;
+
+/// twin 刻度标签/轴标签颜色解析：`tick_params(labelcolor=...)` 写入的字符串
+/// 经 parse_color 转 plotters RGBColor；None/解析失败回退黑（与历史硬编码一致）。
+fn twin_label_rgb(color: Option<&str>) -> RGBColor {
+    color
+        .and_then(|s| parse_color(s, 0).ok())
+        .map(to_plotters_color)
+        .unwrap_or(RGBColor(0, 0, 0))
+}
 
 /// 将刻度数值格式化为简洁字符串（步长自适应小数位——mpl 对齐，委托
 /// axes_mesh::format_linear_tick_step；`step` 由调用方从刻度序列推导）。
@@ -52,6 +62,7 @@ fn draw_x_marks<DB: DrawingBackend>(
     label: &str,
     tick_font_px: f64,
     ss: f64,
+    label_rgb: RGBColor,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -90,9 +101,11 @@ where
         // 刻度值用字面 "sans-serif"（默认注册字体），与主轴 mesh 刻度标签
         // (axes.rs x/y_label_style) 完全一致；不走 select_family（其返回字体栈首个
         // 字体如 Helvetica，与主轴字体度量不同，同号字渲染偏大）。
+        // 2026-12-20：刻度标签颜色用 label_rgb（twin tick_params(labelcolor=...) 消费；
+        // 主轴/二级轴默认黑——与历史硬编码一致）。
         let style: TextStyle = ("sans-serif", tick_font_px)
             .into_font()
-            .color(&color)
+            .color(&label_rgb)
             .pos(Pos::new(HPos::Center, vpos));
         let ly = axis_y + dir * (tick_len + 3.0 * ss);
         root.draw_text(lbl, &style, (px.round() as i32, ly.round() as i32))
@@ -105,7 +118,7 @@ where
         let fam = font_stack::select_family(label);
         let style: TextStyle = (fam.as_str(), tick_font_px)
             .into_font()
-            .color(&color)
+            .color(&label_rgb)
             .pos(Pos::new(HPos::Center, vpos));
         root.draw_text(label, &style, (lx.round() as i32, ly.round() as i32))
             .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw x axis label: {}", e)))?;
@@ -130,6 +143,7 @@ fn draw_y_marks<DB: DrawingBackend>(
     label: &str,
     tick_font_px: f64,
     ss: f64,
+    label_rgb: RGBColor,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
@@ -170,9 +184,10 @@ where
         .map_err(|e| PyRuntimeError::new_err(format!("Failed to draw y tick: {}", e)))?;
 
         // 刻度值用字面 "sans-serif"，与主轴 mesh 刻度标签一致（见 draw_x_marks 注释）。
+        // 2026-12-20：刻度标签颜色用 label_rgb（twin tick_params(labelcolor=...) 消费）。
         let style: TextStyle = ("sans-serif", tick_font_px)
             .into_font()
-            .color(&color)
+            .color(&label_rgb)
             .pos(Pos::new(hpos, VPos::Center));
         let lx = axis_x + dir * (tick_len + 3.0 * ss);
         root.draw_text(lbl, &style, (lx.round() as i32, py_pix.round() as i32))
@@ -186,7 +201,7 @@ where
         let font: FontDesc = (fam.as_str(), tick_font_px).into();
         // 竖直排布（自下而上阅读），与主 y 轴标签一致。
         let style: TextStyle = font
-            .color(&color)
+            .color(&label_rgb)
             .transform(FontTransform::Rotate270)
             .pos(Pos::new(HPos::Center, VPos::Top));
         root.draw_text(label, &style, (lx.round() as i32, ly.round() as i32))
@@ -271,6 +286,8 @@ where
         None => return Ok(()),
     };
     let axis_y = if bottom { data_bottom } else { data_top };
+    // SecondaryAxisSpec 无 labelcolor 字段——黑色回退（与历史硬编码一致）。
+    let label_rgb = twin_label_rgb(None);
     draw_x_marks(
         root,
         !bottom,
@@ -282,6 +299,7 @@ where
         &spec.label,
         tick_font_px,
         ss,
+        label_rgb,
     )
 }
 
@@ -309,6 +327,8 @@ where
         None => return Ok(()),
     };
     let axis_x = if left { data_left } else { data_right };
+    // SecondaryAxisSpec 无 labelcolor 字段——黑色回退（与历史硬编码一致）。
+    let label_rgb = twin_label_rgb(None);
     draw_y_marks(
         root,
         !left,
@@ -320,6 +340,7 @@ where
         &spec.label,
         tick_font_px,
         ss,
+        label_rgb,
     )
 }
 
@@ -335,11 +356,15 @@ pub fn draw_twin_right_yaxis<DB: DrawingBackend>(
     label: &str,
     tick_font_px: f64,
     ss: f64,
+    label_color: Option<&str>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
 {
     let marks = linear_marks(y_min, y_max);
+    // 2026-12-20：twin 刻度标签/轴标签颜色消费（tick_params(labelcolor=...)——
+    // 此前硬编码黑，twin 副轴刻度标签不随 labelcolor 变色根因）。
+    let label_rgb = twin_label_rgb(label_color);
     draw_y_marks(
         root,
         true,
@@ -351,6 +376,7 @@ where
         label,
         tick_font_px,
         ss,
+        label_rgb,
     )
 }
 
@@ -366,11 +392,14 @@ pub fn draw_twin_top_xaxis<DB: DrawingBackend>(
     label: &str,
     tick_font_px: f64,
     ss: f64,
+    label_color: Option<&str>,
 ) -> PyResult<()>
 where
     DB::ErrorType: 'static,
 {
     let marks = linear_marks(x_min, x_max);
+    // 2026-12-20：twin 刻度标签/轴标签颜色消费（与 draw_twin_right_yaxis 同款）。
+    let label_rgb = twin_label_rgb(label_color);
     draw_x_marks(
         root,
         true,
@@ -382,5 +411,6 @@ where
         label,
         tick_font_px,
         ss,
+        label_rgb,
     )
 }
