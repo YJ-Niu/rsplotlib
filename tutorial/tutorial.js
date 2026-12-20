@@ -129,6 +129,9 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  // 2026-12-20：暴露 showPage 供搜索跳转使用（搜索匹配章节后切页）
+  window.__rsplotShowPage = showPage;
+
   // 侧边栏链接点击 → 切换到对应章节页
   tocLinks.forEach((link) => {
     link.addEventListener('click', (e) => {
@@ -204,22 +207,69 @@
     });
   }
 
-  /* ---------- 搜索（基础实现） ---------- */
+  /* ---------- 阅读进度条（2026-12-20——页面最顶部 3px，随滚动/翻页增长） ---------- */
+  const readProgress = document.getElementById('readProgress');
+  if (readProgress) {
+    const updateProgress = () => {
+      // 多源检测：window 滚动（主场景）+ 文档/ body 滚动高度兜底 + 当前页内滚动位置
+      let scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+      let scrollHeight = Math.max(
+        document.documentElement.scrollHeight,
+        document.body ? document.body.scrollHeight : 0
+      ) - Math.max(document.documentElement.clientHeight, window.innerHeight || 0);
+      // 分页结构：window 不滚时（内容在 .content 内），按当前页 DOM 位置估算
+      if (scrollHeight <= 0) {
+        const activePage = document.querySelector('.page.active');
+        if (activePage) {
+          const rect = activePage.getBoundingClientRect();
+          const total = activePage.scrollHeight;
+          const visible = Math.max(0, -rect.top);
+          scrollHeight = Math.max(total - (window.innerHeight || 0), 1);
+          scrollTop = Math.min(visible, scrollHeight);
+        }
+      }
+      const pct = scrollHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / scrollHeight) * 100)) : 0;
+      readProgress.style.width = pct + '%';
+    };
+    window.addEventListener('scroll', updateProgress, { passive: true });
+    window.addEventListener('resize', updateProgress, { passive: true });
+    // 翻页时刷新（showPage 切章后进度按新页重算）
+    const origShowPage = window.__rsplotShowPage;
+    if (typeof origShowPage === 'function') {
+      window.__rsplotShowPage = function (idx, updateHash) {
+        origShowPage(idx, updateHash);
+        requestAnimationFrame(updateProgress);
+      };
+    }
+    updateProgress();
+    // 初始 + 延迟二次刷新（图片加载后高度稳定）
+    setTimeout(updateProgress, 300);
+    window.addEventListener('load', updateProgress);
+  }
+
+  /* ---------- 演示图淡入（2026-12-20——加载完成 200ms 淡入，克制非炫技） ---------- */
+  document.querySelectorAll('.demo-img').forEach((img) => {
+    if (img.complete && img.naturalWidth > 0) {
+      img.classList.add('loaded');
+    } else {
+      img.addEventListener('load', () => img.classList.add('loaded'), { once: true });
+      img.addEventListener('error', () => img.classList.add('loaded'), { once: true });
+    }
+  });
+
+  /* ---------- 搜索（2026-12-20 修复：选择器匹配当前 .page/.section 分页结构） ---------- */
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
     let searchIndex = [];
 
-    // 构建可搜索文本索引
+    // 构建可搜索文本索引：按章节（.page）+ 小节标题（h3.section-title）双粒度。
+    // 此前选择器 article.chapter/.api-item 与当前 HTML 结构不匹配 → 索引恒空 → 搜索失效。
     function buildIndex() {
-      const items = document.querySelectorAll('article.chapter, .section-title, .api-item');
-      searchIndex = Array.from(items).map((el) => {
-        const rect = el.getBoundingClientRect();
-        return {
-          el,
-          text: el.textContent.toLowerCase(),
-          top: rect.top + window.scrollY,
-        };
-      });
+      const items = document.querySelectorAll('.page, h3.section-title');
+      searchIndex = Array.from(items).map((el) => ({
+        el,
+        text: el.textContent.toLowerCase(),
+      }));
     }
 
     buildIndex();
@@ -233,27 +283,59 @@
       clearTimeout(searchTimer);
       const query = e.target.value.trim().toLowerCase();
 
-      // 重置所有高亮
-      document.querySelectorAll('.search-highlight').forEach((h) => {
-        const parent = h.parentNode;
-        parent.replaceChild(document.createTextNode(h.textContent), h);
-        parent.normalize();
-      });
+      // 重置所有高亮与 flash
+      document.querySelectorAll('.search-flash').forEach((el) => el.classList.remove('search-flash'));
       document.querySelectorAll('.toc-link.flash').forEach((l) => l.classList.remove('flash'));
 
       if (!query) return;
 
       searchTimer = setTimeout(() => {
-        let firstMatch = null;
-        searchIndex.forEach((item) => {
-          if (item.text.includes(query)) {
-            if (!firstMatch) firstMatch = item;
-            item.el.classList.add('search-flash');
+        // ① 章节级匹配：标题优先（chapter-title 含查询词），正文回退。
+        //    分页结构下滚动无效——须切页到匹配章节。
+        let matchedPage = null;
+        const allPages = Array.from(document.querySelectorAll('.page'));
+        // 标题优先扫描
+        for (const p of allPages) {
+          const titleEl = p.querySelector('.chapter-title');
+          if (titleEl && titleEl.textContent.toLowerCase().includes(query)) {
+            matchedPage = p;
+            break;
           }
-        });
+        }
+        // 正文回退扫描
+        if (!matchedPage) {
+          for (const p of allPages) {
+            if (p.textContent.toLowerCase().includes(query)) {
+              matchedPage = p;
+              break;
+            }
+          }
+        }
+        if (matchedPage) {
+          const ch = matchedPage.getAttribute('data-ch');
+          const idx = allPages.findIndex((p) => p.getAttribute('data-ch') === ch);
+          if (idx >= 0 && typeof window.__rsplotShowPage === 'function') {
+            window.__rsplotShowPage(idx);
+          }
+          matchedPage.classList.add('search-flash');
+          // 侧边栏 TOC 同步 flash
+          const tocLink = document.querySelector(`.toc-link[data-ch="${ch}"]`);
+          if (tocLink) tocLink.classList.add('flash');
+        }
 
-        if (firstMatch) {
-          firstMatch.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // ② 小节级匹配：当前页内高亮 + 滚动到首个匹配小节
+        const currentActive = document.querySelector('.page.active');
+        if (currentActive) {
+          let firstSection = null;
+          currentActive.querySelectorAll('h3.section-title').forEach((h) => {
+            if (h.textContent.toLowerCase().includes(query)) {
+              if (!firstSection) firstSection = h;
+              h.classList.add('search-flash');
+            }
+          });
+          if (firstSection) {
+            firstSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
         }
       }, 200);
     });

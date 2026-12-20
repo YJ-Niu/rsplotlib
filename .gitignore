@@ -15,6 +15,7 @@ build/
 venv/
 uv.lock
 gen_scripts/
+examples/
 .atomcode/
 # IDE
 .vscode/

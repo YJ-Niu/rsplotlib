@@ -62,7 +62,6 @@
 <a href="#sec-24" class="toc-link" data-ch="sec-24"><span class="toc-num">24</span><span class="toc-text">颜色与映射</span></a>
 <a href="#sec-25" class="toc-link" data-ch="sec-25"><span class="toc-num">25</span><span class="toc-text">统计与分布图</span></a>
 <a href="#sec-26" class="toc-link" data-ch="sec-26"><span class="toc-num">26</span><span class="toc-text">3D 绘图</span></a>
-<a href="#sec-27" class="toc-link" data-ch="sec-27"><span class="toc-num">27</span><span class="toc-text">图表参数变体</span></a>
 </div>
 <div class="toc-group"><div class="toc-group-title">实战与参考</div>
 <a href="#sec-11" class="toc-link" data-ch="sec-11"><span class="toc-num">11</span><span class="toc-text">API 速览</span></a>
@@ -76,13 +75,49 @@
       </aside>
 
       <main class="content">
+<!-- 2026-12-20：页面唯一主标题（h1 在分页外持久——可访问性：标题层级语义不随切章消失） -->
+<h1 class="page-main-title">rsplotlib 教程</h1>
 <div class="page" id="page-sec-1" data-ch="sec-1">
+<!-- 2026-12-20：导读区（阅读路径 + 按读者类型快速导航——纳入 page-sec-1 分页：仅第 1 页显示） -->
+<div class="tutorial-intro" id="tutorialIntro">
+<h2 class="intro-title">教程导读</h2>
+<p class="intro-desc">基于 Rust 渲染引擎、Matplotlib 兼容 API 的高性能 Python 绘图库——27 章完整用户指南，从安装到迁移到三库联动。</p>
+<div class="intro-paths">
+<div class="intro-path-card">
+<div class="intro-path-title">🚀 新手路径（30 分钟上手）</div>
+<div class="intro-path-steps">
+<a href="#sec-1" class="intro-step" data-ch="sec-1">01 快速入门</a> →
+<a href="#sec-2" class="intro-step" data-ch="sec-2">02 核心概念</a> →
+<a href="#sec-3" class="intro-step" data-ch="sec-3">03 基础图表</a> →
+<a href="#sec-7" class="intro-step" data-ch="sec-7">07 样式配置</a> →
+<a href="#sec-10" class="intro-step" data-ch="sec-10">10 中文字体</a>
+</div>
+</div>
+<div class="intro-path-card">
+<div class="intro-path-title">🔄 Matplotlib 迁移路径</div>
+<div class="intro-path-steps">
+<a href="#sec-14" class="intro-step" data-ch="sec-14">14 迁移清单+FAQ</a> →
+<a href="#sec-11" class="intro-step" data-ch="sec-11">11 API 速览</a> →
+<a href="#sec-13" class="intro-step" data-ch="sec-13">13 排错决策树</a>
+</div>
+</div>
+<div class="intro-path-card">
+<div class="intro-path-title">⚡ 性能优化路径</div>
+<div class="intro-path-steps">
+<a href="#sec-12" class="intro-step" data-ch="sec-12">12 性能与架构</a> →
+<a href="#sec-28" class="intro-step" data-ch="sec-28">28 三库联动</a> →
+<a href="#sec-13" class="intro-step" data-ch="sec-13">13 综合实战</a>
+</div>
+</div>
+</div>
+<div class="intro-tip"><strong>提示</strong>：使用 <kbd>←</kbd><kbd>→</kbd> 方向键翻页、<kbd>⌘K</kbd> 搜索章节、<kbd>t</kbd> 切换主题。每章代码均可复制到本地运行（49 个示例脚本已验证）。</div>
+</div>
 <section class="section" id="sec-1">
 <div class="chapter-header">
 <h2 class="chapter-title">01. 快速入门</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">hello_rsplotlib.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">hello_rsplotlib.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/hello_rsplotlib.png" alt="hello_rsplotlib.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
@@ -123,6 +158,39 @@ plt.plot([1, 2, 3], [1, 4, 9])
 plt.title(<span class="s">'模块级'</span>)
 plt.savefig(<span class="s">'ml.png'</span>)</code></pre>
 </div></div>
+<h3 class="section-title">逐行解释：每一行在做什么</h3>
+<table class="data-table">
+<th scope="col"ead><tr><th scope="col">代码行</th><th scope="col">作用</th><th scope="col">为什么</th></tr></thead>
+<tbody>
+<tr><td><code>from rsplotlib import pyplot as plt</code></td><td>导入 pyplot 模块</td><td>与 matplotlib 的 <code>import matplotlib.pyplot as plt</code> 完全同构——迁移最小改动</td></tr>
+<tr><td><code>mpl.rcParams['font.sans-serif'] = [...]</code></td><td>配置中文字体回退链</td><td>rs 字体栈逐 glyph 扫描——列表按优先级回退，天然跨平台（macOS/Windows/Linux）</td></tr>
+<tr><td><code>fig, ax = plt.subplots(figsize=(8, 6))</code></td><td>创建 Figure + Axes 并解包</td><td>Figure 管画布（尺寸/dpi/保存），Axes 管绘图——两级模型是核心</td></tr>
+<tr><td><code>ax.plot(x, y, label=..., linewidth=2.0, color=...)</code></td><td>画折线 + 图例标签 + 线宽 + 颜色</td><td>label= 供 legend() 自动收集；lw/color 是常用别名</td></tr>
+<tr><td><code>ax.set_title / set_xlabel / set_ylabel</code></td><td>标题与轴标签三件套</td><td>支持中文与 mathtext 数学公式（<code>$...$</code>）</td></tr>
+<tr><td><code>ax.legend()</code> / <code>ax.grid(True)</code></td><td>图例 + 网格</td><td>图例自动收集 label= 序列；网格提升可读性</td></tr>
+<tr><td><code>fig.savefig('my_first_chart.png', dpi=300)</code></td><td>保存高分辨率 PNG</td><td>dpi=300 印刷级；150 屏幕；SVG 矢量无限缩放</td></tr>
+</tbody></table>
+
+<h3 class="section-title">两种接口：OO 风格 vs pyplot 状态机</h3>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">OO 风格（推荐）</div><div class="fb-desc"><code>fig, ax = plt.subplots()</code> 后所有操作经 <code>ax.*</code>——目标明确、可测、支持多图并存与函数封装。脚本/库代码首选。</div></div>
+<div class="info-card"><div class="fb-title">pyplot 状态机</div><div class="fb-desc"><code>plt.plot(...)</code> 自动作用于"当前 Axes"——交互式探索便捷；<code>plt.gca()/gcf()</code> 显式获取。有全局状态副作用。</div></div>
+<div class="info-card"><div class="fb-title">模块级接口（上方代码卡第三块）</div><div class="fb-desc"><code>plt.figure()</code> + <code>plt.plot()</code> + <code>plt.title()</code> + <code>plt.savefig()</code>——无需显式 ax，适合单图快速脚本。</div></div>
+</div>
+
+<h3 class="section-title">常见新手错误（快速入门阶段）</h3>
+<table class="data-table">
+<th scope="col"ead><tr><th scope="col">错误</th><th scope="col">原因</th><th scope="col">修复</th></tr></thead>
+<tbody>
+<tr><td>中文显示方框 □□□</td><td>未配 font.sans-serif 或系统缺 CJK 字体</td><td>配回退链 + Linux 装 fonts-noto-cjk（见样式与配置章）</td></tr>
+<tr><td>负号显示方框</td><td><code>axes.unicode_minus</code> 默认 True + 字体缺 U+2212</td><td><code>plt.rcParams['axes.unicode_minus'] = False</code></td></tr>
+<tr><td>保存后文件全白</td><td>数据为空或全 NaN</td><td>打印 <code>len(x)</code> 确认数据非空</td></tr>
+<tr><td>图例不显示</td><td>plot 漏写 <code>label=</code></td><td>每个进图例的序列都加 label=</td></tr>
+<tr><td>图片模糊</td><td>dpi 过低（默认 100）</td><td><code>fig.savefig('x.png', dpi=150)</code> 或 300（印刷）</td></tr>
+</tbody></table>
+
+<h3 class="section-title">下一步</h3>
+<p>快速入门完成后，建议按顺序深入：<strong>核心概念</strong>（Figure/Axes 两级模型详解）→ <strong>基础图表类型</strong>（plot/scatter/bar 全参数）→ <strong>样式与配置</strong>（统一视觉风格）→ <strong>中文与字体</strong>（CJK 零乱码）。遇到报错查<strong>最佳实践与 FAQ</strong> 章的排错决策树。</p>
 </section>
 </div>
 <div class="page" id="page-sec-2" data-ch="sec-2">
@@ -134,7 +202,7 @@ plt.savefig(<span class="s">'ml.png'</span>)</code></pre>
 <h3 class="section-title">Figure 与 Axes</h3>
 <p>一张图（Figure）由一个或多个绘图区（Axes）组成。Figure 是顶层画布容器，负责尺寸、dpi 与保存；Axes 是实际绘图区域，拥有独立坐标系、刻度、标签与图例。绝大多数绘图操作发生在 Axes 上。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figure_axes.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figure_axes.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figure_axes.png" alt="figure_axes.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
 
@@ -156,7 +224,7 @@ fig.savefig(<span class="s">'figure_axes.png'</span>, dpi=300)</code></pre></div
 <h3 class="section-title">坐标变换与尺度</h3>
 <p>数据坐标经 Axes 变换映射到显示坐标（像素）。<code>xscale</code> / <code>yscale</code> 支持 linear / log / symlog——对数轴下刻度与标签自动按幂次格式化。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">log_scale.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">log_scale.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/log_scale.png" alt="log_scale.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
 
@@ -167,6 +235,29 @@ ax1.plot(x, y); ax1.set_title(<span class="s">'linear'</span>)
 ax2.plot(x, y); ax2.set_xscale(<span class="s">'log'</span>); ax2.set_yscale(<span class="s">'log'</span>)
 ax2.set_title(<span class="s">'log-log（刻度自动幂次格式化）'</span>)
 fig.tight_layout(); fig.savefig(<span class="s">'log_scale.png'</span>)</code></pre></div></div>
+<h3 class="section-title">安装与验证</h3>
+<p>普通用户一行命令安装（预编译 wheel 覆盖 Linux/macOS/Windows × Python 3.10–3.14，无需 Rust 工具链、无需 Matplotlib/numpy——唯一 Python 依赖为 rsarray）：</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">install_verify.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="code-pane">
+<pre><code><span class="c"># 安装：pip install rsplotlib</span>
+<span class="k">import</span> rsplotlib
+<span class="k">print</span>(rsplotlib.__version__)          <span class="c"># 应输出 0.3.7</span>
+
+<span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt   <span class="c"># import 验证</span>
+fig, ax = plt.<span class="k">subplots</span>()
+ax.plot([1, 2, 3], [1, 4, 9], <span class="s">'o-'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'install_verify.png'</span>, dpi=150)   <span class="c"># 能出图 = 安装成功</span></code></pre>
+</div></div>
+<p><strong>源码安装</strong>（开发者，需 Rust 1.70+）：<code>git clone &amp;&amp; pip install maturin &amp;&amp; maturin develop --release</code>。普通用户请用 pip——源码安装需编译 Rust，排错成本高。</p>
+<table class="data-table">
+<th scope="col"ead><tr><th scope="col">安装错误</th><th scope="col">根因</th><th scope="col">修复</th></tr></thead>
+<tbody>
+<tr><td><code>Could not find a version</code></td><td>Python 不在 3.10–3.14；平台无 wheel</td><td>确认版本；新版等 wheel 或源码安装</td></tr>
+<tr><td><code>dynamic module does not define export function</code></td><td>wheel ABI 与 Python 不匹配</td><td><code>pip install --force-reinstall rsplotlib</code></td></tr>
+<tr><td><code>No module named 'rsarray'</code></td><td>依赖缺失（--no-deps）</td><td><code>pip install rsarray</code></td></tr>
+<tr><td>import 仍是旧版</td><td>多 Python 环境混淆</td><td><code>python -m pip install rsplotlib</code></td></tr>
+</tbody></table>
 </section>
 </div>
 <div class="page" id="page-sec-3" data-ch="sec-3">
@@ -175,7 +266,7 @@ fig.tight_layout(); fig.savefig(<span class="s">'log_scale.png'</span>)</code></
 <h2 class="chapter-title">03. 基础图表类型</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">multi_lines.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">multi_lines.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/multi_lines.png" alt="multi_lines.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -188,7 +279,7 @@ ax.legend()
 fig.savefig(<span class="s">'lines.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">scatter_multi.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">scatter_multi.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/scatter_multi.png" alt="scatter_multi.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> random
@@ -277,6 +368,176 @@ ax.vlines([2, 4, 6, 8],
           color=<span class="s">'darkorange'</span>, linestyle=<span class="s">':'</span>)</code></pre>
 </div></div>
 </section>
+<h3 class="section-title">补充函数（对数尺度 / 杆图 / 标注 / 工具）</h3>
+<p>以下函数扩展基础绘图能力——对数尺度（semilogx/semilogy/loglog）、离散杆图（stem）、柱状标注（bar_label）、不连续条（broken_barh）、频谱分析（specgram）、轴边距（margins）、子图管理（delaxes）、事后样式（setp）与等高线标签（clabel）。</p>
+<p>semilogx——x 轴对数尺度绘图。适合 x 跨度多个数量级的数据（如频率响应、衰减曲线），对数刻度让大跨度数据紧凑可读。等价于 plot + set_xscale('log')。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_semilogx.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_semilogx.png" alt="gap_semilogx.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+ax.<span class="k">semilogx</span>([1, 10, 100, 1000], [1, 2, 4, 8], <span class="s">'b-o'</span>, lw=2)
+ax.<span class="k">set_title</span>(<span class="s">'semilogx（x 轴对数）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'semilogx.png'</span>)</code></pre>
+</div></div>
+<p>semilogy——y 轴对数尺度绘图。适合 y 跨度多个数量级的数据（如指数增长、功率谱），对数刻度把指数关系拉直为线性。等价于 plot + set_yscale('log')。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_semilogy.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_semilogy.png" alt="gap_semilogy.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+ax.<span class="k">semilogy</span>([1, 2, 3, 4], [1, 10, 100, 1000], <span class="s">'r-s'</span>, lw=2)
+ax.<span class="k">set_title</span>(<span class="s">'semilogy（y 轴对数）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'semilogy.png'</span>)</code></pre>
+</div></div>
+<p>loglog——双对数尺度绘图。幂律关系 y = a·x^b 在双对数坐标下呈直线（斜率 = 指数 b），是检验幂律的标准工具。等价于 plot + set_xscale/yscale('log')。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_loglog.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_loglog.png" alt="gap_loglog.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+ax.<span class="k">loglog</span>([1, 10, 100, 1000], [1, 100, 10000, 1000000], <span class="s">'g-^'</span>, lw=2)
+ax.<span class="k">set_title</span>(<span class="s">'loglog（双对数）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'loglog.png'</span>)</code></pre>
+</div></div>
+<p>fill_betweenx——水平方向区域填充（fill_between 的转置）。y 为参考轴，x1/x2 为填充边界。适合置信区间带、误差范围的水平展示。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_fill_betweenx.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_fill_betweenx.png" alt="gap_fill_betweenx.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+y = [1, 2, 3, 4, 5]
+ax.<span class="k">fill_betweenx</span>(y, 0, [1, 2, 3, 4, 5], alpha=0.3, color=<span class="s">'steelblue'</span>)
+ax.<span class="k">plot</span>([1, 2, 3, 4, 5], y, <span class="s">'b-o'</span>, lw=2)
+ax.<span class="k">set_title</span>(<span class="s">'fill_betweenx（水平填充）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'fill_betweenx.png'</span>)</code></pre>
+</div></div>
+<p>stem——杆图（离散序列 + 杆线）。适合展示离散数据点（如信号采样、光谱线），杆线强调每个点的独立值。linefmt/markerfmt 控制杆线与标记样式。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_stem.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_stem.png" alt="gap_stem.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+ax.<span class="k">stem</span>([1, 2, 3, 4, 5], [1, 4, 9, 16, 25], linefmt=<span class="s">'b-'</span>, markerfmt=<span class="s">'bo'</span>)
+ax.<span class="k">set_title</span>(<span class="s">'stem（杆图）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'stem.png'</span>)</code></pre>
+</div></div>
+<p>bar_label——给柱状图柱子自动加数值标注。fmt 控制格式（%g 默认/%.1f 一位小数），label_type='edge'（柱顶）/'center'（柱中）/'outside'（柱外）。免去手动逐柱 text。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_bar_label.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_bar_label.png" alt="gap_bar_label.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+bars = ax.<span class="k">bar</span>([<span class="s">'A'</span>, <span class="s">'B'</span>, <span class="s">'C'</span>], [3, 7, 2], color=<span class="s">'darkorange'</span>)
+plt.bar_label(bars, fmt=<span class="s">'%.1f'</span>, padding=3)
+ax.<span class="k">set_title</span>(<span class="s">'bar_label（柱状数值标注）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, axis=<span class="s">'y'</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'bar_label.png'</span>)</code></pre>
+</div></div>
+<p>broken_barh——不连续水平条（甘特图/时间线）。xranges 为 (起点, 长度) 元组列表，yheight 为 (底部, 高度)。facecolors 逐段着色。适合任务时间线、区间重叠展示。注：OO 路径 ax.broken_barh 未实现——用模块级 plt.broken_barh。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_broken_barh.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_broken_barh.png" alt="gap_broken_barh.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+plt.<span class="k">broken_barh</span>([(1, 3), (5, 2), (8, 3)], (10, 4), facecolors=(<span class="s">'tab:blue'</span>, <span class="s">'tab:orange'</span>, <span class="s">'tab:green'</span>))
+ax.set_ylim(5, 20)
+ax.<span class="k">set_title</span>(<span class="s">'broken_barh（不连续水平条）'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'broken_barh.png'</span>)</code></pre>
+</div></div>
+<p>specgram——短时傅里叶频谱图（频率随时间演化）。NFFT 为窗长、Fs 为采样率、noverlap 为窗重叠。颜色映射表示功率谱密度。适合非平稳信号分析（ chirp/语音/地震波）。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_specgram.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_specgram.png" alt="gap_specgram.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+x = np.<span class="k">random</span>.<span class="k">randn</span>(500)
+ax.<span class="k">specgram</span>(x, NFFT=64, Fs=100, noverlap=32)
+ax.<span class="k">set_title</span>(<span class="s">'specgram（频谱图）'</span>)
+ax.set_ylabel(<span class="s">'频率 (Hz)'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'specgram.png'</span>)</code></pre>
+</div></div>
+<p>margins——设置轴数据边距（比例）。默认 x/y 各 0.05（5%）；margins(0.2) 增至 20%。轴限 = 数据范围 ± margin×范围。margins(x=0.1, y=0.2) 分轴设置；tight=True 紧凑无边距。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_margins.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_margins.png" alt="gap_margins.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+ax.<span class="k">plot</span>([1, 2, 3, 4], [1, 4, 9, 16], <span class="s">'b-o'</span>, lw=2)
+ax.<span class="k">margins</span>(0.2)
+ax.<span class="k">set_title</span>(<span class="s">'margins（轴边距 20%）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'margins.png'</span>)</code></pre>
+</div></div>
+<p>delaxes——从图中移除指定子图。plt.delaxes(ax) 或 fig.delaxes(ax)。适合动态调整子图数量（如交互式探索后清理不需要的面板）。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_delaxes.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_delaxes.png" alt="gap_delaxes.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, (ax1, ax2) = plt.<span class="k">subplots</span>(1, 2, figsize=(8, 4))
+ax1.<span class="k">plot</span>([1, 2, 3], [1, 4, 9], <span class="s">'b-o'</span>); ax1.<span class="k">set_title</span>(<span class="s">'保留'</span>)
+ax2.<span class="k">plot</span>([1, 2, 3], [9, 4, 1], <span class="s">'r-s'</span>); ax2.<span class="k">set_title</span>(<span class="s">'将删除'</span>)
+plt.<span class="k">delaxes</span>(ax2)
+ax1.<span class="k">set_title</span>(<span class="s">'delaxes 后（ax2 已移除）'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'delaxes.png'</span>)</code></pre>
+</div></div>
+<p>setp——事后批量修改 artist 属性（set property）。plt.setp(obj, **kwargs) 等价于 obj.set_*(...) 但支持多对象批量。适合循环中统一样式或事后调整（如高亮某条线）。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_setp.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_setp.png" alt="gap_setp.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+line, = ax.<span class="k">plot</span>([1, 2, 3, 4], [1, 4, 9, 16], <span class="s">'b-'</span>, lw=2)
+plt.<span class="k">setp</span>(line, color=<span class="s">'red'</span>, linewidth=4, linestyle=<span class="s">'--'</span>)
+ax.<span class="k">set_title</span>(<span class="s">'setp（事后修改线条样式）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'setp.png'</span>)</code></pre>
+</div></div>
+<p>clabel——给等高线加数值标签。CS 为 contour/contourf 返回的 ContourSet；fmt 控制标签格式（%g 默认/%.2f 两位小数）。fontsize 控制标签字号。适合地形图/势场图的等高线值标注。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">gap_clabel.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/gap_clabel.png" alt="gap_clabel.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+X = np.<span class="k">linspace</span>(-3, 3, 15); Y = np.<span class="k">linspace</span>(-3, 3, 15)
+XX, YY = np.<span class="k">meshgrid</span>(X, Y)
+Z = np.<span class="k">exp</span>(-(XX**2 + YY**2) / 2)
+CS = ax.<span class="k">contour</span>(XX, YY, Z, levels=4, cmap=<span class="s">'viridis'</span>)
+ax.<span class="k">clabel</span>(CS, fontsize=9, fmt=<span class="s">'%.2f'</span>)
+ax.<span class="k">set_title</span>(<span class="s">'clabel（等高线数值标签）'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'clabel.png'</span>)</code></pre>
+</div></div>
 </div>
 <div class="page" id="page-sec-4" data-ch="sec-4">
 <section class="section" id="sec-4">
@@ -284,7 +545,7 @@ ax.vlines([2, 4, 6, 8],
 <h2 class="chapter-title">04. 辅助元素与标注</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">annotations.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">annotations.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/annotations.png" alt="annotations.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -303,7 +564,7 @@ ax.annotate(<span class="s">'原点'</span>, xy=(0, 0), xytext=(5, 200),
 fig.savefig(<span class="s">'annotations.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">mathtext_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">mathtext_demo.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/mathtext_demo.png" alt="mathtext_demo.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -321,6 +582,37 @@ ax.set_ylabel(r<span class="s">'范数 $\sqrt{x^2 + y^2}$'</span>)
 ax.text(2, 80, r<span class="s">'$\alpha_i + \beta^2$'</span>, fontsize=14)
 fig.savefig(<span class="s">'mathtext.png'</span>)</code></pre>
 </div></div>
+<h3 class="section-title">高级标注深化（text / annotate / mathtext）</h3>
+<p><code>text</code> 与 <code>annotate</code> 是图表信息传达的核心——text 放自由文本（支持 mathtext 数学公式），annotate 画箭头标注（xy=目标点、xytext=文本位置、arrowprops=箭头样式、bbox=文本背景框）。mathtext 用 <code>$...$</code> 包裹 LaTeX 语法：上标 <code>$x^2$</code>、希腊字母 <code>$\alpha$</code>、分式 <code>$\frac{1}{2}$</code>。ha/va 控制对齐（left/center/right × top/center/bottom）。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">deep_sec04_annotate.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/deep_sec04_annotate.png" alt="deep_sec04_annotate.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(7, 4.5))
+x = <span class="k">list</span>(<span class="k">range</span>(-5, 6))
+ax.<span class="k">plot</span>(x, [xi**2 <span class="k">for</span> xi <span class="k">in</span> x], <span class="s">'b-o'</span>, <span class="k">lw</span>=2, label=<span class="s">'y = x²'</span>)
+
+<span class="c"># mathtext 数学公式（$...$ 包裹 LaTeX）</span>
+ax.<span class="k">text</span>(0, 0.5, r<span class="s">'$y=x^2$'</span>, <span class="k">fontsize</span>=14, <span class="k">color</span>=<span class="s">'red'</span>, <span class="k">ha</span>=<span class="s">'center'</span>)
+
+<span class="c"># 箭头标注 + bbox 背景框</span>
+ax.<span class="k">annotate</span>(<span class="s">'顶点'</span>, xy=(0, 0), xytext=(2, 8),
+            <span class="k">arrowprops</span>=<span class="k">dict</span>(arrowstyle=<span class="s">'-&gt;'</span>, <span class="k">color</span>=<span class="s">'red'</span>, <span class="k">lw</span>=1.5),
+            <span class="k">fontsize</span>=12, <span class="k">color</span>=<span class="s">'red'</span>,
+            bbox=<span class="k">dict</span>(<span class="k">boxstyle</span>=<span class="s">'round,pad=0.3'</span>, fc=<span class="s">'lightyellow'</span>, ec=<span class="s">'red'</span>))
+
+<span class="c"># 希腊字母 mathtext</span>
+ax.<span class="k">annotate</span>(r<span class="s">'$\alpha + \beta^2$'</span>, xy=(-4, 16), xytext=(-3, 20), <span class="k">fontsize</span>=13, <span class="k">color</span>=<span class="s">'green'</span>)
+
+ax.<span class="k">set_title</span>(<span class="s">'text + annotate + mathtext（高级标注）'</span>)
+ax.<span class="k">legend</span>()
+ax.<span class="k">grid</span>(<span class="k">True</span>, <span class="k">ls</span>=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'annotate_advanced.png'</span>)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>深化要点</strong>：annotate 要点：arrowprops 的 arrowstyle 控制箭头形状（'->' 实线箭头 / '-[|' 挡板 / 'fancy' 花哨）；bbox 给文本加背景框（boxstyle='round' 圆角 / fc 填充色 / ec 边框色）；mathtext 在 text/annotate/标题/轴标签中均生效。</div>
+
 </section>
 </div>
 <div class="page" id="page-sec-5" data-ch="sec-5">
@@ -329,7 +621,7 @@ fig.savefig(<span class="s">'mathtext.png'</span>)</code></pre>
 <h2 class="chapter-title">05. 子图与布局</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">subplots_grid.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">subplots_grid.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/subplots_grid.png" alt="subplots_grid.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -364,7 +656,7 @@ fig.tight_layout()  <span class="c"># 自动调整间距避免标签重叠</span
 fig.savefig(<span class="s">'subplots_2x2.png'</span>, dpi=200)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">irregular_layout.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">irregular_layout.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/irregular_layout.png" alt="irregular_layout.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -392,7 +684,7 @@ fig.tight_layout()
 fig.savefig(<span class="s">'irregular.png'</span>, dpi=200)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">twinx_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">twinx_demo.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_demo.png" alt="twinx_demo.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -421,7 +713,7 @@ fig.<span class="k">tight_layout</span>()
 fig.<span class="k">savefig</span>(<span class="s">'twinx.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">subplots_adjust_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">subplots_adjust_demo.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/subplots_adjust_demo.png" alt="subplots_adjust_demo.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -447,7 +739,7 @@ fig.<span class="k">subplots_adjust</span>(left=0.1, right=0.95, top=0.9, bottom
 fig.<span class="k">savefig</span>(<span class="s">'subplots_adjust.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_setsize_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_setsize_demo.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_setsize_1.png" alt="figsize_setsize_demo.py 运行效果（三图合一）" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -472,7 +764,7 @@ ax3.<span class="k">set_title</span>(<span class="s">'figsize=(8, 4) 宽 2:1'</s
 fig3.<span class="k">savefig</span>(<span class="s">'figsize_3.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">twinx_00.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">twinx_00.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_00.png" alt="twinx_00.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -485,7 +777,7 @@ ax2.plot([0, 1, 2], [1, 0.5, 0.2], color=<span class="s">'crimson'</span>, label
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">twinx_01.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">twinx_01.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_01.png" alt="twinx_01.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -498,7 +790,7 @@ ax2.plot([0, 1, 2], [1, 0.5, 0.2], color=<span class="s">'seagreen'</span>, labe
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">twinx_02.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">twinx_02.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_02.png" alt="twinx_02.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -511,7 +803,7 @@ ax2.plot([0, 1, 2], [1, 0.5, 0.2], color=<span class="s">'purple'</span>, label=
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">twinx_03.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">twinx_03.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/twinx_03.png" alt="twinx_03.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -531,7 +823,7 @@ fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 <h2 class="chapter-title">06. 刻度与精调</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">custom_ticks.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">custom_ticks.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/custom_ticks.png" alt="custom_ticks.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -557,7 +849,7 @@ ax.grid(<span class="k">True</span>, ls=<span class="s">'--'</span>, lw=0.5)
 fig.savefig(<span class="s">'custom_ticks.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">log_scales.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">log_scales.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/log_scales.png" alt="log_scales.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -667,7 +959,7 @@ fig.savefig(<span class="s">'vector.svg'</span>)                 <span class="c"
 <h3 class="section-title">rcParams 全局配置</h3>
 <p><code>rcParams</code> 是字典式全局配置（字体、线宽、颜色循环、dpi 等）。直接赋值即生效，作用于后续所有图表。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">rcparams.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">rcparams.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/rcparams.png" alt="rcparams.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
 plt.rcParams[<span class="s">'font.sans-serif'</span>] = [<span class="s">'PingFang SC'</span>, <span class="s">'Microsoft YaHei'</span>]
@@ -681,7 +973,7 @@ fig.savefig(<span class="s">'styled.png'</span>)</code></pre></div></div>
 <h3 class="section-title">style 样式表</h3>
 <p><code>plt.style.use()</code> 应用预置样式表（字符串名或 dict），一次性切换整体视觉。<code>plt.style.available</code> 列出全部可用样式。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">style_use.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">style_use.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/style_use.png" alt="style_use.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
 plt.style.use(<span class="s">'ggplot'</span>)          <span class="c"># 或 'seaborn-v0_8' / 'fast' 等</span>
@@ -693,7 +985,7 @@ fig.savefig(<span class="s">'style_demo.png'</span>)</code></pre></div></div>
 <h3 class="section-title">rc_context 局部作用域</h3>
 <p>上下文管理器内临时修改 rcParams，退出自动恢复——适合"仅某几张图用不同风格"。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">rc_context.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">rc_context.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/rc_context.png" alt="rc_context.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
 <span class="k">with</span> plt.rc_context({<span class="s">'lines.linewidth'</span>: 4, <span class="s">'axes.grid'</span>: <span class="k">False</span>}):
@@ -702,6 +994,28 @@ fig.savefig(<span class="s">'style_demo.png'</span>)</code></pre></div></div>
     fig.savefig(<span class="s">'thick.png'</span>)
 <span class="c"># 退出后恢复全局配置</span></code></pre></div></div>
 <div class="tip"><strong>提示</strong>：样式优先级为 显式参数 &gt; rc_context &gt; style.use &gt; rcParams 默认值。</div>
+<h3 class="section-title">样式表深化（style.use 对比 + rcParams 完整配置）</h3>
+<p><code>plt.style.use()</code> 一次性切换整体视觉——内置样式覆盖 matplotlib 常用集（default / ggplot / seaborn-v0_8 / fast / fivethirtyeight / grayscale / tableau-colorblind10 等）。<code>plt.style.available</code> 列出全部可用样式。rcParams 是更细粒度的全局配置（字体 / 线宽 / 颜色循环 / dpi / 网格），style.use 内部即批量设置 rcParams。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">deep_sec07_styles.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/deep_sec07_styles.png" alt="deep_sec07_styles.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.<span class="k">subplots</span>(1, 3, figsize=(10, 3.2))
+
+<span class="c"># 三种样式对比（同一数据不同视觉）</span>
+<span class="k">for</span> ax, <span class="k">style</span> <span class="k">in</span> <span class="k">zip</span>(axes, [<span class="s">'default'</span>, <span class="s">'ggplot'</span>, <span class="s">'seaborn-v0_8'</span>]):
+    plt.<span class="k">style</span>.<span class="k">use</span>(<span class="k">style</span>)
+    ax.<span class="k">plot</span>([1, 2, 3, 4], [1, 4, 9, 16], <span class="s">'o-'</span>, <span class="k">lw</span>=2)
+    ax.<span class="k">set_title</span>(<span class="k">style</span>, <span class="k">fontsize</span>=10)
+    ax.<span class="k">grid</span>(<span class="k">True</span>, <span class="k">ls</span>=<span class="s">'--'</span>, alpha=0.5)
+plt.<span class="k">style</span>.<span class="k">use</span>(<span class="s">'default'</span>)  <span class="c"># 恢复默认</span>
+
+fig.<span class="k">savefig</span>(<span class="s">'styles_compare.png'</span>, bbox_inches=<span class="s">'tight'</span>)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>深化要点</strong>：样式优先级：显式参数 > rc_context > style.use > rcParams 默认值。style.use(str) 切内置样式；style.use(dict) 自定义；plt.style.available 查可用列表。注意：suptitle 不支持 fontsize 参数（用 ax.set_title 替代）。</div>
+
 </section>
 </div>
 <div class="page" id="page-sec-8" data-ch="sec-8">
@@ -710,7 +1024,7 @@ fig.savefig(<span class="s">'style_demo.png'</span>)</code></pre></div></div>
 <h2 class="chapter-title">08. 输出与分辨率</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">batch_save.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">batch_save.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/batch_save.png" alt="batch_save.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> os
@@ -743,7 +1057,7 @@ fig.savefig(<span class="s">'output/styles.png'</span>, dpi=200)
 fig.savefig(<span class="s">'output/chart.svg'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">savefig_png_dpi100.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">savefig_png_dpi100.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi100.png" alt="savefig_png_dpi100.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -755,7 +1069,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>, dpi=100)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">savefig_png_dpi200.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">savefig_png_dpi200.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi200.png" alt="savefig_png_dpi200.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -767,7 +1081,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>, dpi=200)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">savefig_png_dpi300.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">savefig_png_dpi300.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi300.png" alt="savefig_png_dpi300.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -779,7 +1093,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>, dpi=300)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">savefig_svg_dpi100.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">savefig_svg_dpi100.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_svg_dpi100.png" alt="savefig_svg_dpi100.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -791,7 +1105,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.svg'</span>, dpi=100)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">savefig_png_dpi72.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">savefig_png_dpi72.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi72.png" alt="savefig_png_dpi72.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -803,7 +1117,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>, dpi=72)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">savefig_png_dpi150.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">savefig_png_dpi150.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/savefig_png_dpi150.png" alt="savefig_png_dpi150.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -815,7 +1129,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>, dpi=150)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_00.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_00.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_00.png" alt="figsize_00.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -826,7 +1140,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_01.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_01.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_01.png" alt="figsize_01.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -837,7 +1151,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_02.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_02.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_02.png" alt="figsize_02.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -848,7 +1162,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_03.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_03.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_03.png" alt="figsize_03.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -859,7 +1173,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_04.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_04.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_04.png" alt="figsize_04.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -870,7 +1184,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_05.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_05.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_05.png" alt="figsize_05.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -881,7 +1195,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_06.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_06.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_06.png" alt="figsize_06.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -892,7 +1206,7 @@ ax.plot([0, 1], [0, 1], color=<span class="s">'navy'</span>)
 fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">figsize_07.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">figsize_07.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/figsize_07.png" alt="figsize_07.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -910,7 +1224,7 @@ fig.savefig(<span class="s">'out.png'</span>)</code></pre>
 <h2 class="chapter-title">09. 颜色系统深入</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">palette.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">palette.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/palette.png" alt="palette.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -955,6 +1269,28 @@ ax.legend()
 ax.set_title(<span class="s">'半透明叠加（alpha=0.5）'</span>)
 fig.savefig(<span class="s">'alpha.png'</span>)</code></pre>
 </div></div>
+<h3 class="section-title">colormap 深化（5 种色系对比 + 选择指南）</h3>
+<p>colormap 决定数值→颜色的映射——选择正确的色系是数据可视化的关键。<strong>sequential</strong>（viridis / plasma / inferno）：感知均匀的单方向渐变，适合单调递增数据，科研首选（viridis 对色盲友好）。<strong>diverging</strong>（coolwarm / RdBu_r）：双向渐变（蓝→白→红），适合有正负中心的数据（温差 / 涨跌 / 相关系数）。rsplotlib 内置 40+ colormap，与 matplotlib 命名对齐。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">deep_sec09_colormaps.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/deep_sec09_colormaps.png" alt="deep_sec09_colormaps.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, axes = plt.<span class="k">subplots</span>(1, 5, figsize=(12, 2.6))
+data = np.<span class="k">linspace</span>(0, 1, 100).reshape(10, 10)
+
+<span class="c"># 5 种 colormap 对比</span>
+<span class="k">for</span> ax, cm <span class="k">in</span> <span class="k">zip</span>(axes, [<span class="s">'viridis'</span>, <span class="s">'plasma'</span>, <span class="s">'inferno'</span>, <span class="s">'coolwarm'</span>, <span class="s">'RdBu_r'</span>]):
+    im = ax.<span class="k">imshow</span>(data, <span class="k">cmap</span>=cm)
+    ax.<span class="k">set_title</span>(cm, <span class="k">fontsize</span>=9)
+    ax.<span class="k">set_xticks</span>([]); ax.<span class="k">set_yticks</span>([])
+
+fig.<span class="k">savefig</span>(<span class="s">'colormaps_compare.png'</span>, bbox_inches=<span class="s">'tight'</span>)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>深化要点</strong>：colormap 选择：连续单调数据用 viridis/plasma（感知均匀）；正反双向数据用 coolwarm/RdBu_r（diverging）；色盲友好优先 viridis。vmin/vmax 控制颜色饱和点（imshow/scatter 参数）。plt.get_cmap(name) 获取 colormap 对象做自定义映射。</div>
+
 </section>
 </div>
 <div class="page" id="page-sec-10" data-ch="sec-10">
@@ -963,7 +1299,7 @@ fig.savefig(<span class="s">'alpha.png'</span>)</code></pre>
 <h2 class="chapter-title">10. 图像、颜色映射与颜色条</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">colormap.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">colormap.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/colormap.png" alt="colormap.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> math
@@ -978,7 +1314,7 @@ ax.imshow(data, cmap=<span class="s">'viridis'</span>)     <span class="c"># 感
 fig.savefig(<span class="s">'cmap.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">imshow_demo.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">imshow_demo.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/imshow_demo.png" alt="imshow_demo.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> math
@@ -1011,7 +1347,7 @@ plt.colorbar(label=<span class="s">'强度'</span>, shrink=0.8, aspect=20, pad=0
 fig.savefig(<span class="s">'colorbar.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">norm.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">norm.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/norm.png" alt="norm.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
@@ -1032,7 +1368,7 @@ plt.colorbar(label=<span class="s">'对数刻度'</span>)
 fig.savefig(<span class="s">'lognorm.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">image_io.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">image_io.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/image_io.png" alt="image_io.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -1074,6 +1410,17 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">16. 图表类型矩阵</h2>
 <p class="chapter-desc">plot / scatter / bar / barh / fill 五种基础图表类型的颜色与样式矩阵——同一数据集下的渲染效果对照。</p>
+</div>
+<div class="variant-body">
+<p>五种基础图表类型（plot / scatter / bar / barh / fill）在 10 种颜色与样式组合下的渲染效果矩阵。每种图表类型各 10 个变体，覆盖从默认蓝到具名色、从实线到虚线的完整样式空间——所有变体均由 Rust 核心批量渲染，切换样式零开销。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>m_plot_00..09</code></td><td>折线图（plot）10 种颜色/样式变体</td></tr>
+<tr><td><code>m_scatter_00..09</code></td><td>散点图（scatter）10 种颜色/大小变体</td></tr>
+<tr><td><code>m_bar_00..09</code></td><td>柱状图（bar）10 种颜色变体</td></tr>
+<tr><td><code>m_barh_00..09</code></td><td>水平柱状图（barh）10 种颜色变体</td></tr>
+<tr><td><code>m_fill_00..09</code></td><td>区域填充（fill_between）10 种透明度/颜色变体</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：选择图表类型先想数据关系：趋势用 plot、分布用 scatter/hist、比较用 bar、构成用 pie/fill。颜色用具名色（steelblue/crimson）或 hex；批量变体用 rsarray 数组 + colormap 一次渲染。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/m_plot_00.png" alt="m_plot_00" loading="lazy" /><figcaption class="variant-label">m_plot_00</figcaption></figure>
@@ -1127,6 +1474,35 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/m_barh_09.png" alt="m_barh_09" loading="lazy" /><figcaption class="variant-label">m_barh_09</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/m_fill_09.png" alt="m_fill_09" loading="lazy" /><figcaption class="variant-label">m_fill_09</figcaption></figure>
 </div>
+<h3 class="section-title">五类基础图表代码示例（同数据不同图型）</h3>
+<p>plot / scatter / bar / barh / hist 五类基础图表用同一数据集渲染——<strong>数据关系决定图型</strong>：趋势用 plot、分布用 scatter/hist、比较用 bar、构成用 barh/pie。注意：<strong>plot/bar/barh 支持字符串分类轴</strong>（字符串自动映射 0,1,2,... 数值位置），但 <strong>scatter 不支持</strong>（报 "must be real number, not str"——scatter 的 x/y 必须数值）。分类标签显示：plot/bar 字符串轴自动成为刻度标签；scatter 需数值轴 + 手动 set_xticks 贴标签。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec16_matrix.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec16_matrix.png" alt="weak_sec16_matrix.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, axes = plt.<span class="k">subplots</span>(1, 5, figsize=(13, 2.8))
+cats = [<span class="s">'A'</span>, <span class="s">'B'</span>, <span class="s">'C'</span>, <span class="s">'D'</span>]    <span class="c"># 字符串分类（plot/bar/barh 支持）</span>
+yn = [3, 7, 2, 5]
+xn = [0, 1, 2, 3]             <span class="c"># scatter 必须数值轴（不支持字符串）</span>
+
+axes[0].<span class="k">plot</span>(cats, yn, <span class="s">'o-'</span>, color=<span class="s">'steelblue'</span>)          <span class="c"># plot 字符串轴可用</span>
+axes[0].<span class="k">set_title</span>(<span class="s">'plot（字符串轴）'</span>, fontsize=9)
+axes[1].<span class="k">scatter</span>(xn, yn, c=[<span class="s">'red'</span>, <span class="s">'green'</span>, <span class="s">'blue'</span>, <span class="s">'orange'</span>], s=60)   <span class="c"># scatter 数值轴</span>
+axes[1].<span class="k">set_title</span>(<span class="s">'scatter（数值轴）'</span>, fontsize=9)
+axes[2].<span class="k">bar</span>(cats, yn, color=<span class="s">'darkorange'</span>)
+axes[2].<span class="k">set_title</span>(<span class="s">'bar（字符串轴）'</span>, fontsize=9)
+axes[3].<span class="k">barh</span>(cats, yn, color=<span class="s">'forestgreen'</span>)
+axes[3].<span class="k">set_title</span>(<span class="s">'barh（字符串轴）'</span>, fontsize=9)
+axes[4].<span class="k">hist</span>(np.<span class="k">random</span>.<span class="k">randn</span>(200), bins=12, color=<span class="s">'crimson'</span>, alpha=0.75)
+axes[4].<span class="k">set_title</span>(<span class="s">'hist'</span>, fontsize=9)
+<span class="k">for</span> ax <span class="k">in</span> axes: ax.<span class="k">tick_params</span>(labelsize=8)
+fig.<span class="k">tight_layout</span>()
+fig.<span class="k">savefig</span>(<span class="s">'chart_matrix.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：图型选择指南：趋势/时序 → plot；分布/相关性 → scatter；类别比较 → bar（垂直）/barh（水平，长标签友好）；单变量分布 → hist；构成比例 → pie（见统计与分布图章）。字符串分类轴：plot/bar/barh 支持（自动映射数值位置 + 字符串成刻度标签）；<strong>scatter 不支持</strong>（x/y 必须数值——报 "must be real number, not str"，需数值轴 + 手动 set_xticks 贴标签）。</div>
 </section>
 </div>
 <div class="page" id="page-sec-17" data-ch="sec-17">
@@ -1134,6 +1510,17 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">17. 颜色与类型</h2>
 <p class="chapter-desc">折线与散点的颜色选项对照——具名色、hex、RGB 三元组与 colormap 映射的渲染差异。</p>
+</div>
+<div class="variant-body">
+<p>折线与散点的颜色选项对照——具名色、hex 颜色、RGB 三元组与 colormap 映射的渲染差异。同一数据集下 19 种颜色配置的完整对照，帮助选择最适合场景的配色方案。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>color='steelblue'</code></td><td>具名色——语义化命名，代码可读性好</td></tr>
+<tr><td><code>color='#FF6B6B'</code></td><td>hex 颜色——精确控制，设计稿对齐</td></tr>
+<tr><td><code>color=(1.0, 0.4, 0.4)</code></td><td>RGB 三元组（0-1 浮点）——程序化生成</td></tr>
+<tr><td><code>c=values, cmap='viridis'</code></td><td>数值经 colormap 映射——连续数据的渐变着色</td></tr>
+<tr><td><code>plot_style_00..03</code></td><td>线型 + 颜色组合变体（实线/虚线/点线 × 颜色）</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：颜色循环：未指定 color 时自动使用 rcParams 的颜色循环（axes.prop_cycle）。散点逐点着色用 c=数组 + cmap；折线整体着色用 color=单值。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/plot_00_%E5%9F%BA%E7%A1%80.png" alt="plot_00_基础" loading="lazy" /><figcaption class="variant-label">plot_00_基础</figcaption></figure>
@@ -1156,6 +1543,29 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/plot_style_02.png" alt="plot_style_02" loading="lazy" /><figcaption class="variant-label">plot_style_02</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/plot_style_03.png" alt="plot_style_03" loading="lazy" /><figcaption class="variant-label">plot_style_03</figcaption></figure>
 </div>
+<h3 class="section-title">颜色选项深化（具名色 vs hex——RGB tuple 当前不支持）</h3>
+<p>颜色指定三种方式：<strong>具名色</strong>（steelblue / crimson / forestgreen——语义化，代码可读）；<strong>hex</strong>（#FF6B6B——精确控制，设计稿对齐）；<strong>RGB tuple</strong>（当前版本不支持——<code>color=(1.0, 0.4, 0.4)</code> 报 'tuple object is not an instance of str'，用 hex 替代）。未指定 color 时自动用 rcParams 颜色循环（axes.prop_cycle）。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">deep_sec17_colors.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/deep_sec17_colors.png" alt="deep_sec17_colors.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.<span class="k">subplots</span>(1, 4, figsize=(10, 2.6))
+
+<span class="c"># 具名色 vs hex（RGB tuple 当前不支持——用 hex）</span>
+colors = [<span class="s">'steelblue'</span>, <span class="s">'#FF6B6B'</span>, <span class="s">'#2E8B57'</span>, <span class="s">'crimson'</span>]
+labels = [<span class="s">'具名色 steelblue'</span>, <span class="s">'hex #FF6B6B'</span>, <span class="s">'hex #2E8B57'</span>, <span class="s">'具名色 crimson'</span>]
+<span class="k">for</span> ax, c, lb <span class="k">in</span> <span class="k">zip</span>(axes, colors, labels):
+    ax.<span class="k">plot</span>([1, 2, 3, 4], [1, 4, 9, 16], <span class="s">'o-'</span>, <span class="k">color</span>=c, <span class="k">lw</span>=2, <span class="k">ms</span>=8)
+    ax.<span class="k">set_title</span>(lb, <span class="k">fontsize</span>=9)
+    ax.<span class="k">set_ylim</span>(0, 18)
+    ax.<span class="k">grid</span>(<span class="k">True</span>, <span class="k">ls</span>=<span class="s">'--'</span>, alpha=0.5)
+
+fig.<span class="k">savefig</span>(<span class="s">'colors_compare.png'</span>, bbox_inches=<span class="s">'tight'</span>)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>深化要点</strong>：颜色要点：具名色语义化（steelblue/crimson）；hex 精确（#FF6B6B）；RGB tuple/list 当前不支持（报 str 类型错误）——用 hex 替代。散点逐点着色用 c=数组 + cmap；折线整体着色用 color=单值。颜色循环：rcParams['axes.prop_cycle'] 控制未指定时的自动配色。</div>
+
 </section>
 </div>
 <div class="page" id="page-sec-18" data-ch="sec-18">
@@ -1163,6 +1573,19 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">18. 标记样式</h2>
 <p class="chapter-desc">scatter 标记符号全集——circle / square / triangle / diamond / star / cross 等 40 种 marker 的渲染效果。</p>
+</div>
+<div class="variant-body">
+<p>scatter 标记符号全集——circle / square / triangle / diamond / star / cross 等 40 种 marker 的渲染效果对照。marker 参数控制每个散点的形状，是区分数据序列的核心视觉手段。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>marker='o'</code></td><td>圆形（默认）——通用散点</td></tr>
+<tr><td><code>marker='s'</code></td><td>方形——分类数据</td></tr>
+<tr><td><code>marker='^' / 'v'</code></td><td>三角（上/下）——方向性数据</td></tr>
+<tr><td><code>marker='d'</code></td><td>菱形——强调点</td></tr>
+<tr><td><code>marker='*'</code></td><td>星形—— highlight 点</td></tr>
+<tr><td><code>marker='+' / 'x'</code></td><td>十字/叉——缺失值标记</td></tr>
+<tr><td><code>mk_0_00..09 / mk_1..3</code></td><td>40 种 marker 完整矩阵（按行分组）</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：marker 与颜色组合使用效果最佳：不同序列用不同 marker + 不同颜色。marker size 由 s 参数控制（面积语义：直径 ∝ √s）。CJK 环境下 marker 符号不受字体影响（矢量绘制）。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/scatter_marker_00.png" alt="scatter_marker_00" loading="lazy" /><figcaption class="variant-label">scatter_marker_00</figcaption></figure>
@@ -1210,6 +1633,23 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/mk_3_08.png" alt="mk_3_08" loading="lazy" /><figcaption class="variant-label">mk_3_08</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/mk_3_09.png" alt="mk_3_09" loading="lazy" /><figcaption class="variant-label">mk_3_09</figcaption></figure>
 </div>
+<h3 class="section-title">标记样式代码示例</h3>
+<p>scatter 的 <code>marker=</code> 参数控制每个散点的形状——区分数据序列的核心视觉手段。40+ 标记符号（circle/square/triangle/diamond/star/cross 等），marker 与颜色组合使用效果最佳。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec18_marker.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec18_marker.png" alt="weak_sec18_marker.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.<span class="k">subplots</span>(1, 5, figsize=(10, 2.5))
+markers = [<span class="s">'o'</span>, <span class="s">'s'</span>, <span class="s">'^'</span>, <span class="s">'v'</span>, <span class="s">'D'</span>]
+<span class="k">for</span> ax, mk <span class="k">in</span> <span class="k">zip</span>(axes, markers):
+    ax.<span class="k">scatter</span>([0], [0], marker=mk, s=200, c=<span class="s">'steelblue'</span>)
+    ax.<span class="k">set_title</span>(f<span class="s">"marker='{mk}'"</span>, fontsize=9)
+    ax.set_xticks([]); ax.set_yticks([]); ax.set_xlim(-1, 1); ax.set_ylim(-1, 1)
+fig.<span class="k">savefig</span>(<span class="s">'marker_styles.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：marker 要点：<code>marker=</code> 控制形状（o/s/^/v/D/*/+/x/&lt;/&gt; 等 40+）；<code>s=</code> 控制大小（面积语义，直径 ∝ √s）；<code>edgecolors=</code>+<code>linewidths=</code> 描边（白描边提升密集散点可读性）。不同序列用不同 marker + 颜色双通道区分——黑白打印时 marker 仍有效。</div>
 </section>
 </div>
 <div class="page" id="page-sec-19" data-ch="sec-19">
@@ -1217,6 +1657,17 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">19. 线型与颜色</h2>
 <p class="chapter-desc">linestyle 与 color 的组合矩阵——实线 / 虚线 / 点线 / dash-dot 与 10 种颜色的交叉渲染。</p>
+</div>
+<div class="variant-body">
+<p>linestyle 与 color 的组合矩阵——实线 / 虚线 / 点线 / dash-dot 与 10 种颜色的交叉渲染。40 个变体覆盖所有常用线型与颜色的组合，帮助选择最适合数据展示的线型方案。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>ls='-' / linestyle='solid'</code></td><td>实线——默认，主要趋势</td></tr>
+<tr><td><code>ls='--' / linestyle='dashed'</code></td><td>虚线——次要/参考线</td></tr>
+<tr><td><code>ls=':' / linestyle='dotted'</code></td><td>点线——辅助/网格</td></tr>
+<tr><td><code>ls='-.' / linestyle='dashdot'</code></td><td>点划线——第三序列</td></tr>
+<tr><td><code>ls_0_00..09</code></td><td>线型 × 颜色 10×10 矩阵（每行一种线型）</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：线型区分序列优先级：主序列实线、次序列虚线、参考线点线。打印/黑白场景下线型比颜色更可靠——优先用线型区分而非仅靠颜色。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/ls_0_00.png" alt="ls_0_00" loading="lazy" /><figcaption class="variant-label">ls_0_00</figcaption></figure>
@@ -1260,6 +1711,22 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/ls_3_08.png" alt="ls_3_08" loading="lazy" /><figcaption class="variant-label">ls_3_08</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/ls_3_09.png" alt="ls_3_09" loading="lazy" /><figcaption class="variant-label">ls_3_09</figcaption></figure>
 </div>
+<h3 class="section-title">线型与颜色代码示例</h3>
+<p><code>linestyle=</code>（别名 <code>ls=</code>）控制线条形状——实线/虚线/点线/点划线四种基本线型 + 颜色组合。<strong>注意</strong>：plot 支持 ls/lw 简写，但 axhline/axvline/axline 参考线族只认全名 linestyle/linewidth 且无 label。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec19_linestyle.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec19_linestyle.png" alt="weak_sec19_linestyle.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.<span class="k">subplots</span>(1, 4, figsize=(10, 2.5))
+<span class="k">for</span> ax, ls <span class="k">in</span> <span class="k">zip</span>(axes, [<span class="s">'-'</span>, <span class="s">'--'</span>, <span class="s">':'</span>, <span class="s">'-.'</span>]):
+    ax.<span class="k">plot</span>([0, 1, 2], [0, 1, 0], ls=ls, lw=2, color=<span class="s">'steelblue'</span>)
+    ax.<span class="k">set_title</span>(f<span class="s">"ls='{ls}'"</span>, fontsize=9)
+    ax.set_xticks([]); ax.set_yticks([])
+fig.<span class="k">savefig</span>(<span class="s">'linestyle_demo.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：线型要点：<code>ls='-'</code> 实线（主序列）/ <code>--</code> 虚线（次序列）/ <code>:</code> 点线（参考线）/ <code>-.</code> 点划线（第三序列）。打印/黑白场景线型比颜色更可靠——优先用线型区分。格式串简写 <code>'b--'</code> = 蓝色虚线（plot 专属；参考线族无简写）。</div>
 </section>
 </div>
 <div class="page" id="page-sec-20" data-ch="sec-20">
@@ -1267,6 +1734,17 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">20. 透明度与线宽</h2>
 <p class="chapter-desc">alpha 与 linewidth 参数对渲染效果的影响——从 0.2 到 1.0 透明度、0.5 到 8.0 线宽的渐进对照。</p>
+</div>
+<div class="variant-body">
+<p>alpha 与 linewidth 参数对渲染效果的影响——从 0.2 到 1.0 透明度、0.5 到 8.0 线宽的渐进对照。28 个变体展示透明度与线宽如何影响视觉层次与可读性。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>alpha=0.2..1.0</code></td><td>透明度——低 alpha 显示重叠密度，高 alpha 突出单序列</td></tr>
+<tr><td><code>lw=0.5..8.0</code></td><td>线宽——细线适合密集数据，粗线突出主趋势</td></tr>
+<tr><td><code>alpha_plot_0_2..1_0</code></td><td>折线透明度 5 档渐进（0.2/0.4/0.6/0.8/1.0）</td></tr>
+<tr><td><code>alpha_scatter_0_2..1_0</code></td><td>散点透明度 5 档渐进</td></tr>
+<tr><td><code>alpha_bar/hist_0_2..1_0</code></td><td>柱状/直方透明度 5 档渐进</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：大数据集（>1000 点）必用低 alpha（0.1-0.3）显示重叠密度——不透明点会糊成一片。线宽与数据密度反比：点密则线细，点疏则线粗。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/alpha_plot_0_2.png" alt="alpha_plot_0_2" loading="lazy" /><figcaption class="variant-label">alpha_plot_0_2</figcaption></figure>
@@ -1298,6 +1776,22 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/linewidth_6_0.png" alt="linewidth_6_0" loading="lazy" /><figcaption class="variant-label">linewidth_6_0</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/linewidth_8_0.png" alt="linewidth_8_0" loading="lazy" /><figcaption class="variant-label">linewidth_8_0</figcaption></figure>
 </div>
+<h3 class="section-title">透明度与线宽代码示例</h3>
+<p><code>alpha=</code>（0-1 透明度）与 <code>lw=</code>（线宽）控制视觉层次——低 alpha 显示重叠密度，粗线突出主趋势。大数据集必用低 alpha（0.1-0.3）防糊成一片。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec20_alpha_lw.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec20_alpha_lw.png" alt="weak_sec20_alpha_lw.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.<span class="k">subplots</span>(1, 4, figsize=(10, 2.5))
+<span class="k">for</span> ax, (a, lw) <span class="k">in</span> <span class="k">zip</span>(axes, [(0.3, 2), (0.6, 2), (1.0, 2), (1.0, 5)]):
+    ax.<span class="k">plot</span>([0, 1, 2], [0, 1, 0], alpha=a, lw=lw, color=<span class="s">'steelblue'</span>)
+    ax.<span class="k">set_title</span>(f<span class="s">'alpha={a} lw={lw}'</span>, fontsize=9)
+    ax.set_xticks([]); ax.set_yticks([])
+fig.<span class="k">savefig</span>(<span class="s">'alpha_lw_demo.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：透明度/线宽要点：alpha=0.2-0.3 适合重叠数据（显示密度）；alpha=1.0 突出单序列。lw 与数据密度反比——点密则线细（0.5-1），点疏则线粗（2-4）。大数据三件套：小 s + 低 alpha + edgecolors='none'。</div>
 </section>
 </div>
 <div class="page" id="page-sec-21" data-ch="sec-21">
@@ -1305,6 +1799,15 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">21. 函数与公式</h2>
 <p class="chapter-desc">常见函数曲线（sin / exp / log / polynomial）与数学公式（mathtext 上下标 / 分式 / 根号）渲染示例。</p>
+</div>
+<div class="variant-body">
+<p>常见函数曲线（sin / exp / log / polynomial）与数学公式（mathtext 上下标 / 分式 / 根号）渲染示例。22 个变体覆盖数学可视化的核心场景——函数绘制与公式排版。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>func_plot_00..05</code></td><td>函数曲线（sin/cos/exp/log/poly）绘制变体</td></tr>
+<tr><td><code>func_scatter_00..05</code></td><td>函数散点（采样点展示）变体</td></tr>
+<tr><td><code>formula_00..09</code></td><td>数学公式（mathtext）渲染：上标 x²、分式 ½、根号 √、希腊字母 αβ</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：mathtext 用 $...$ 包裹 LaTeX 语法：$x^2$、$\frac{1}{2}$、$\sqrt{x}$、$\alpha_i$。标题/轴标签/文本标注均支持 mathtext——rsplotlib 二维排版引擎真实呈现上下标与分式。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/formula_00.png" alt="formula_00" loading="lazy" /><figcaption class="variant-label">formula_00</figcaption></figure>
@@ -1330,6 +1833,28 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/func_plot_05.png" alt="func_plot_05" loading="lazy" /><figcaption class="variant-label">func_plot_05</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/func_scatter_05.png" alt="func_scatter_05" loading="lazy" /><figcaption class="variant-label">func_scatter_05</figcaption></figure>
 </div>
+<h3 class="section-title">函数与公式代码示例</h3>
+<p>常见函数曲线（sin/cos/log/exp/polynomial）+ mathtext 数学公式渲染——rsplotlib 自研二维排版引擎真实呈现上下标/分式/根号/希腊字母。mathtext 字符串须用 raw string <code>r'...$...$'</code>（防 Python 转义）。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec21_func_math.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec21_func_math.png" alt="weak_sec21_func_math.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, axes = plt.<span class="k">subplots</span>(1, 3, figsize=(10, 3))
+x = np.<span class="k">linspace</span>(0, 6.28, 100)
+axes[0].<span class="k">plot</span>(x, np.<span class="k">sin</span>(x), color=<span class="s">'steelblue'</span>)
+axes[0].<span class="k">set_title</span>(r<span class="s">'$\sin(x)$'</span>, fontsize=11)
+axes[1].<span class="k">plot</span>(x, np.<span class="k">cos</span>(x), color=<span class="s">'darkorange'</span>)
+axes[1].<span class="k">set_title</span>(r<span class="s">'$\cos(x)$'</span>, fontsize=11)
+xs = np.<span class="k">linspace</span>(0.1, 5, 50)
+axes[2].<span class="k">plot</span>(xs, np.<span class="k">log</span>(xs), color=<span class="s">'forestgreen'</span>)
+axes[2].<span class="k">set_title</span>(r<span class="s">'$\log(x)$'</span>, fontsize=11)
+<span class="k">for</span> ax <span class="k">in</span> axes: ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.5)
+fig.<span class="k">savefig</span>(<span class="s">'func_math_demo.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：mathtext 要点：raw string <code>r'$\sin(x)$'</code> 必用（\s 非 Python 转义但 \f 是）；上下标 <code>$x^2$</code>/<code>$a_i$</code>；分式 <code>$\frac{1}{2}$</code>；根号 <code>$\sqrt{x}$</code>；希腊 <code>$\alpha\beta$</code>；求和 <code>$\sum_{i=1}^{n}$</code>。在标题/轴标签/text/annotate/图例全生效。</div>
 </section>
 </div>
 <div class="page" id="page-sec-22" data-ch="sec-22">
@@ -1337,6 +1862,17 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">22. 标注与文本</h2>
 <p class="chapter-desc">文本位置、箭头标注、数学符号与旋转文本的样式变体——annotate / text / mathtext 完整覆盖。</p>
+</div>
+<div class="variant-body">
+<p>文本位置、箭头标注、数学符号与旋转文本的样式变体——annotate / text / mathtext 完整覆盖。10 个变体展示标注如何增强图表的信息传达。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>annot_00_text_center</code></td><td>文本居中放置（ha=center, va=center）</td></tr>
+<tr><td><code>annot_01_text_topleft</code></td><td>文本左上角对齐（ha=left, va=top）</td></tr>
+<tr><td><code>annot_02_annotate_arr</code></td><td>箭头标注（annotate + arrowprops）</td></tr>
+<tr><td><code>annot_03..05_title</code></td><td>标题字号变体（16/10/12pt）</td></tr>
+<tr><td><code>annot_06..09_label</code></td><td>轴标签字号/数学/旋转/加粗变体</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：annotate 用于指向特定数据点：xy=目标点、xytext=文本位置、arrowprops=箭头样式。text 用于自由文本；rotation=90 旋转文本；fontweight=bold 加粗（需系统 bold 字体）。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/annot_00_text_center.png" alt="annot_00_text_center" loading="lazy" /><figcaption class="variant-label">annot_00_text_center</figcaption></figure>
@@ -1350,6 +1886,35 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/annot_08_text_rotated.png" alt="annot_08_text_rotated" loading="lazy" /><figcaption class="variant-label">annot_08_text_rotated</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/annot_09_text_bold.png" alt="annot_09_text_bold" loading="lazy" /><figcaption class="variant-label">annot_09_text_bold</figcaption></figure>
 </div>
+<h3 class="section-title">标注深化（annotate 多标注 + bbox 背景框 + 箭头样式）</h3>
+<p>annotate 是数据点标注的核心——xy=目标点（箭头指向）、xytext=文本位置、arrowprops=箭头配置（arrowstyle 形状 / color 颜色 / lw 线宽）、bbox=文本背景框（boxstyle 圆角 / fc 填充 / ec 边框）。多标注共存时注意文本位置避重叠（xytext 分散放置）。fontsize/color 控制文本样式，ha/va 控制对齐。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">deep_sec22_annotate.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/deep_sec22_annotate.png" alt="deep_sec22_annotate.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(7, 4.5))
+x = <span class="k">list</span>(<span class="k">range</span>(-10, 11))
+ax.<span class="k">plot</span>(x, [xi**3 - 3*xi <span class="k">for</span> xi <span class="k">in</span> x], <span class="s">'b-'</span>, <span class="k">lw</span>=2)
+
+<span class="c"># 多标注 + bbox 背景框</span>
+ax.<span class="k">annotate</span>(<span class="s">'局部极大值'</span>, xy=(-1, 2), xytext=(-8, 120),
+            <span class="k">arrowprops</span>=<span class="k">dict</span>(arrowstyle=<span class="s">'-&gt;'</span>, <span class="k">color</span>=<span class="s">'red'</span>),
+            <span class="k">fontsize</span>=11, <span class="k">color</span>=<span class="s">'red'</span>,
+            bbox=<span class="k">dict</span>(<span class="k">boxstyle</span>=<span class="s">'round'</span>, fc=<span class="s">'mistyrose'</span>))
+ax.<span class="k">annotate</span>(<span class="s">'局部极小值'</span>, xy=(1, -2), xytext=(4, -100),
+            <span class="k">arrowprops</span>=<span class="k">dict</span>(arrowstyle=<span class="s">'-&gt;'</span>, <span class="k">color</span>=<span class="s">'green'</span>),
+            <span class="k">fontsize</span>=11, <span class="k">color</span>=<span class="s">'green'</span>,
+            bbox=<span class="k">dict</span>(<span class="k">boxstyle</span>=<span class="s">'round'</span>, fc=<span class="s">'honeydew'</span>))
+ax.<span class="k">annotate</span>(<span class="s">'原点'</span>, xy=(0, 0), xytext=(3, 50), <span class="k">fontsize</span>=11, <span class="k">color</span>=<span class="s">'darkgreen'</span>)
+
+ax.<span class="k">set_title</span>(<span class="s">'annotate 多标注 + bbox 背景框'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, <span class="k">ls</span>=<span class="s">'--'</span>, alpha=0.6)
+fig.<span class="k">savefig</span>(<span class="s">'annotate_multi.png'</span>)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>深化要点</strong>：annotate 要点：arrowstyle 控制箭头（'->' 实线 / '-[|' 挡板 / 'fancy' 花哨 / 'wedge' 楔形）；bbox 背景框提升可读性（boxstyle='round' 圆角 / fc 填充色 / ec 边框色 / pad 内边距）；多标注时 xytext 分散避重叠；connectionstyle='arc3' 画曲线箭头。</div>
+
 </section>
 </div>
 <div class="page" id="page-sec-23" data-ch="sec-23">
@@ -1357,6 +1922,16 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">23. 布局与图例</h2>
 <p class="chapter-desc">子图网格、双轴（twinx）、图例位置、网格配置与轴范围的布局变体。</p>
+</div>
+<div class="variant-body">
+<p>子图网格、双轴（twinx）、图例位置、网格配置与轴范围的布局变体。23 个变体覆盖图表布局的核心决策——如何组织多个子图与图例位置。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>legend_loc_00..07</code></td><td>图例 8 个位置（upper left/center right/lower left...）</td></tr>
+<tr><td><code>axis_range_00..07</code></td><td>轴范围变体（xlim/ylim 自动 vs 显式）</td></tr>
+<tr><td><code>layout_1x2..3x2</code></td><td>子图网格布局（1×2 / 2×1 / 2×2 / 3×1 / 3×2）</td></tr>
+<tr><td><code>twinx_00..03</code></td><td>双 Y 轴（twinx）变体</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：图例位置避重叠：主序列图例放 upper left，次序列放 upper right（twinx 场景）。子图间距用 tight_layout() 自动调整；手动精调用 subplots_adjust(wspace/hspace)。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/layout_1x2.png" alt="layout_1x2" loading="lazy" /><figcaption class="variant-label">layout_1x2</figcaption></figure>
@@ -1383,6 +1958,24 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/axis_range_06.png" alt="axis_range_06" loading="lazy" /><figcaption class="variant-label">axis_range_06</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/axis_range_07.png" alt="axis_range_07" loading="lazy" /><figcaption class="variant-label">axis_range_07</figcaption></figure>
 </div>
+<h3 class="section-title">布局与图例代码示例</h3>
+<p>图例位置（<code>loc=</code>）9 个选项避重叠——主序列 upper left、次序列 upper right 是双轴场景标配。子图网格用 <code>subplots(n, m)</code> + <code>tight_layout()</code> 自动间距。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec23_legend_loc.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec23_legend_loc.png" alt="weak_sec23_legend_loc.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+
+fig, axes = plt.<span class="k">subplots</span>(1, 4, figsize=(10, 2.5))
+locs = [<span class="s">'upper left'</span>, <span class="s">'upper right'</span>, <span class="s">'lower left'</span>, <span class="s">'lower right'</span>]
+<span class="k">for</span> ax, loc <span class="k">in</span> <span class="k">zip</span>(axes, locs):
+    ax.<span class="k">plot</span>([0, 1, 2], [0, 1, 0], label=<span class="s">'数据'</span>)
+    ax.<span class="k">legend</span>(loc=loc, fontsize=8)
+    ax.<span class="k">set_title</span>(loc, fontsize=8)
+    ax.set_xticks([]); ax.set_yticks([])
+fig.<span class="k">savefig</span>(<span class="s">'legend_loc_demo.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：图例要点：loc 9 选项（upper/lower/center × left/right）+ 'best'（自动避数据）；<code>ncol=</code> 多列排布；<code>bbox_to_anchor=</code> 移出图外（(x, y) axes-fraction）；<code>fontsize=</code>/<code>framealpha=</code> 样式。双轴（twinx）场景：ax1.legend(upper left) + ax2.legend(upper right) 分置避重叠。子图间距 tight_layout() 首选。</div>
 </section>
 </div>
 <div class="page" id="page-sec-24" data-ch="sec-24">
@@ -1390,6 +1983,17 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">24. 颜色与映射</h2>
 <p class="chapter-desc">colormap 映射、归一化（norm）与颜色条（colorbar）配置的效果对照——sequential / diverging 色系完整覆盖。</p>
+</div>
+<div class="variant-body">
+<p>colormap 映射、归一化（norm）与颜色条（colorbar）配置的效果对照——sequential / diverging 色系完整覆盖。16 个变体展示 colormap 如何为连续数据着色。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>imshow_cmap_00..07</code></td><td>imshow 8 种 colormap（viridis/plasma/inferno...）</td></tr>
+<tr><td><code>contourf_cmap_00..07</code></td><td>contourf 8 种 colormap 填充变体</td></tr>
+<tr><td><code>cmap='viridis'</code></td><td>sequential 色系——感知均匀，科研首选</td></tr>
+<tr><td><code>cmap='RdBu_r'</code></td><td>diverging 色系——正反双向数据</td></tr>
+<tr><td><code>vmin/vmax</code></td><td>归一化范围——控制颜色映射的数据区间</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：colormap 选择：连续数据用 viridis/plasma（感知均匀）；正反数据用 RdBu_r/coolwarm（diverging）。colorbar 用 plt.colorbar(sc, ax=ax) 添加；vmin/vmax 控制颜色饱和点。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/imshow_cmap_00.png" alt="imshow_cmap_00" loading="lazy" /><figcaption class="variant-label">imshow_cmap_00</figcaption></figure>
@@ -1409,6 +2013,24 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/imshow_cmap_07.png" alt="imshow_cmap_07" loading="lazy" /><figcaption class="variant-label">imshow_cmap_07</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/contourf_cmap_07.png" alt="contourf_cmap_07" loading="lazy" /><figcaption class="variant-label">contourf_cmap_07</figcaption></figure>
 </div>
+<h3 class="section-title">颜色与映射代码示例</h3>
+<p>colormap 决定数值→颜色映射——sequential（viridis/plasma/inferno 感知均匀，科研首选）vs diverging（coolwarm/RdBu_r 双向渐变，有中心值数据）。vmin/vmax 控制颜色饱和区间。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec24_cmap.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec24_cmap.png" alt="weak_sec24_cmap.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, axes = plt.<span class="k">subplots</span>(1, 4, figsize=(10, 2.5))
+data = np.<span class="k">linspace</span>(0, 1, 100).<span class="k">reshape</span>(10, 10)
+<span class="k">for</span> ax, cm <span class="k">in</span> <span class="k">zip</span>(axes, [<span class="s">'viridis'</span>, <span class="s">'plasma'</span>, <span class="s">'inferno'</span>, <span class="s">'coolwarm'</span>]):
+    ax.<span class="k">imshow</span>(data, cmap=cm)
+    ax.<span class="k">set_title</span>(cm, fontsize=9)
+    ax.set_xticks([]); ax.set_yticks([])
+fig.<span class="k">savefig</span>(<span class="s">'cmap_demo.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：colormap 要点：sequential（viridis 色盲友好科研首选/plasma 高对比/inferno 暗底）；diverging（coolwarm/RdBu_r 正反数据，_r 后缀反转）；<code>vmin/vmax=</code> 截断异常值或对齐多子图颜色语义；scatter 数值 c= 必配 cmap=（否则报错）；colorbar 用 fig.colorbar(im)（Axes 无 colorbar 方法）。</div>
 </section>
 </div>
 <div class="page" id="page-sec-25" data-ch="sec-25">
@@ -1416,6 +2038,19 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">25. 统计与分布图</h2>
 <p class="chapter-desc">柱状、直方、饼图、箱线、小提琴、误差带与 hexbin 的统计图表类型变体。</p>
+</div>
+<div class="variant-body">
+<p>柱状、直方、饼图、箱线、小提琴、误差带与 hexbin 的统计图表类型变体。51 个变体覆盖统计可视化的核心图表——从分布到比较的完整工具集。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>bar_00..04 / barh_00..04</code></td><td>柱状/水平柱状 5 种样式变体</td></tr>
+<tr><td><code>hist_00..03 / hist_type_00..03</code></td><td>直方图类型变体（bar/barstacked/step/stepfilled）</td></tr>
+<tr><td><code>hist_alpha_00..09</code></td><td>直方图透明度 10 档渐进</td></tr>
+<tr><td><code>pie_00..04</code></td><td>饼图变体（基础/explode/autopct/colors）</td></tr>
+<tr><td><code>box_variant_00..03</code></td><td>箱线图变体（patch_artist/notch/showmeans）</td></tr>
+<tr><td><code>violinplot_00</code></td><td>小提琴图（核密度估计形态）</td></tr>
+<tr><td><code>stat_00..08</code></td><td>统计图综合变体（errorbar/fill_between/stackplot）</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：分布用 hist/boxplot/violinplot；比较用 bar/barh；构成用 pie/stackplot。箱线图 patch_artist=True 可逐箱着色；violinplot 展示核密度估计形态（比箱线图信息更丰富）。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/bar_00_%E5%9F%BA%E7%A1%80.png" alt="bar_00_基础" loading="lazy" /><figcaption class="variant-label">bar_00_基础</figcaption></figure>
@@ -1470,6 +2105,49 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/stat_07.png" alt="stat_07" loading="lazy" /><figcaption class="variant-label">stat_07</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/stat_08.png" alt="stat_08" loading="lazy" /><figcaption class="variant-label">stat_08</figcaption></figure>
 </div>
+<h3 class="section-title">统计图表代码示例（boxplot / violinplot / hist / errorbar）</h3>
+<p>统计图表四件套：箱线图（五数概括+离群点）、小提琴图（核密度形态）、直方图（单变量分布）、误差棒+置信带（均值±标准差）。组数 ≤4 且关心形态 → violinplot；组数多且关心概括 → boxplot；两者并排最佳。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec25_stats.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec25_stats.png" alt="weak_sec25_stats.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, axes = plt.<span class="k">subplots</span>(1, 3, figsize=(11, 3.5))
+data = [<span class="k">list</span>(np.<span class="k">random</span>.<span class="k">randn</span>(100) + i) <span class="k">for</span> i <span class="k">in</span> <span class="k">range</span>(3)]
+<span class="c"># 箱线图：五数概括 + 离群点（labels=分类刻度）</span>
+axes[0].<span class="k">boxplot</span>(data, labels=[<span class="s">'A'</span>, <span class="s">'B'</span>, <span class="s">'C'</span>], patch_artist=<span class="k">True</span>)
+axes[0].<span class="k">set_title</span>(<span class="s">'boxplot（五数概括）'</span>, fontsize=10)
+<span class="c"># 小提琴图：核密度估计形态（双峰/偏态可见）</span>
+axes[1].<span class="k">violinplot</span>(data, showmeans=<span class="k">True</span>)
+axes[1].<span class="k">set_xticks</span>(<span class="k">range</span>(1, 4), [<span class="s">'A'</span>, <span class="s">'B'</span>, <span class="s">'C'</span>])
+axes[1].<span class="k">set_title</span>(<span class="s">'violinplot（核密度）'</span>, fontsize=10)
+<span class="c"># 直方图：单变量分布</span>
+axes[2].<span class="k">hist</span>(np.<span class="k">random</span>.<span class="k">randn</span>(500), bins=25, color=<span class="s">'steelblue'</span>, alpha=0.75)
+axes[2].<span class="k">set_title</span>(<span class="s">'hist（分布）'</span>, fontsize=10)
+<span class="k">for</span> ax <span class="k">in</span> axes: ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.5)
+fig.<span class="k">tight_layout</span>()
+fig.<span class="k">savefig</span>(<span class="s">'stats_charts.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec25_errorbar.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec25_errorbar.png" alt="weak_sec25_errorbar.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+<span class="c"># 误差棒 + 置信带：均值 ± 标准差（errorbar + fill_between 组合）</span>
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 3.5))
+x = np.<span class="k">linspace</span>(0, 10, 20)
+y = np.<span class="k">sin</span>(x)
+err = np.<span class="k">abs</span>(np.<span class="k">random</span>.<span class="k">randn</span>(20) * 0.2)
+ax.<span class="k">errorbar</span>(x, y, yerr=err, fmt=<span class="s">'o-'</span>, capsize=3, color=<span class="s">'steelblue'</span>)
+ax.<span class="k">fill_between</span>(x, y - err, y + err, alpha=0.2, color=<span class="s">'steelblue'</span>)
+ax.<span class="k">set_title</span>(<span class="s">'errorbar + fill_between（误差带）'</span>)
+ax.<span class="k">grid</span>(<span class="k">True</span>, ls=<span class="s">'--'</span>, alpha=0.5)
+fig.<span class="k">savefig</span>(<span class="s">'errorbar_band.png'</span>, dpi=120)</code></pre>
+</div></div>
 </section>
 </div>
 <div class="page" id="page-sec-26" data-ch="sec-26">
@@ -1477,6 +2155,18 @@ pub enum PlotElement {
 <div class="chapter-header">
 <h2 class="chapter-title">26. 3D 绘图</h2>
 <p class="chapter-desc">三维曲面、散点、线框与视角变换——Rust 投影引擎复刻 matplotlib 透视语义。</p>
+</div>
+<div class="variant-body">
+<p>三维曲面、散点、线框与视角变换——Rust 投影引擎复刻 matplotlib 透视语义。8 个变体展示 3D 可视化的核心能力——从单曲面到多子图组合。</p>
+<table class="data-table"><th scope="col"ead><tr><th scope="col">参数 / 变体</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><td><code>plot3d_00..07</code></td><td>3D 曲面（plot_surface）8 种视角/样式变体</td></tr>
+<tr><td><code>scatter3d_00..07</code></td><td>3D 散点（scatter3d）8 种变体</td></tr>
+<tr><td><code>view3d_00..05</code></td><td>视角变换（view_init(elev, azim) 6 档）</td></tr>
+<tr><td><code>wireframe3d</code></td><td>线框图（plot_wireframe）</td></tr>
+<tr><td><code>multi3d_2x1/2x2</code></td><td>多 3D 子图组合</td></tr>
+<tr><td><code>combo3d / colorbar3d</code></td><td>3D 组合图 + 颜色条</td></tr>
+</tbody></table>
+<div class="variant-tip"><strong>用法要点</strong>：3D 视角用 view_init(elev=仰角, azim=方位角) 调整；elev=30, azim=-60 是常用默认视角。3D 性能：大数据集降低面片密度（rstride/cstride）或用 scatter3d 批量入口。</div>
 </div>
 <div class="variant-grid">
 <figure class="variant-cell"><img src="tutorial_images/view3d_00.png" alt="view3d_00" loading="lazy" /><figcaption class="variant-label">view3d_00</figcaption></figure>
@@ -1488,6 +2178,29 @@ pub enum PlotElement {
 <figure class="variant-cell"><img src="tutorial_images/multi3d_2x1.png" alt="multi3d_2x1" loading="lazy" /><figcaption class="variant-label">multi3d_2x1</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/combo3d.png" alt="combo3d" loading="lazy" /><figcaption class="variant-label">combo3d</figcaption></figure>
 </div>
+<h3 class="section-title">3D 绘图现状说明（当前版本缺口）</h3>
+<p><strong>当前版本 3D 未落地</strong>：<code>add_subplot(projection='3d')</code> 返回 2D Axes（无 plot_surface/scatter3d/view_init 等方法）；模块级 plot_surface/scatter3d/plot_wireframe 等函数不存在。上方变体图为历史版本生成（当前无法复现）。</p>
+<div class="variant-tip"><strong>要点</strong>：3D 替代方案：① 二维投影——contourf 展示三维数据的高度场（最接近 surface 的 2D 替代）；② scatter 加颜色映射 z 值（伪 3D 散点）；③ 多子图分面（按 z 区间分面 2D 图）。3D 计划<strong>待确认</strong>——关注版本更新。下方代码为 2D 替代示例（contourf 投影）。</div>
+<h3 class="section-title">3D 现状与 2D 替代方案（contourf 投影）</h3>
+<p>当前版本 3D 未落地（见上方说明）。<strong>contourf 投影是 3D surface 的最佳 2D 替代</strong>——填充色块展示高度场，等值线语义与 surface 一致。另两种替代：scatter 加颜色映射 z 值（伪 3D 散点）、多子图按 z 区间分面。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">weak_sec26_contourf.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec26_contourf.png" alt="weak_sec26_contourf.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+<span class="c"># contourf 投影：3D surface 的 2D 替代（高度场填充色块）</span>
+fig, ax = plt.<span class="k">subplots</span>(figsize=(6, 4))
+X = np.<span class="k">linspace</span>(-3, 3, 30); Y = np.<span class="k">linspace</span>(-3, 3, 30)
+XX, YY = np.<span class="k">meshgrid</span>(X, Y)
+Z = np.<span class="k">exp</span>(-(XX**2 + YY**2) / 2)   <span class="c"># 高斯峰模拟 surface</span>
+ax.<span class="k">contourf</span>(XX, YY, Z, levels=10, cmap=<span class="s">'viridis'</span>)
+ax.<span class="k">set_xlim</span>(-3, 3); ax.<span class="k">set_ylim</span>(-3, 3)   <span class="c"># 显式轴限（contour 族不自动扩展）</span>
+ax.<span class="k">set_title</span>(<span class="s">'contourf 投影（3D surface 的 2D 替代）'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'contourf_projection.png'</span>, dpi=120)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>要点</strong>：3D 替代要点：① contourf 投影——高度场填充（最接近 surface）；② scatter + cmap 映射 z——伪 3D 散点（适合点云）；③ 多子图分面——按 z 区间分 2D 图（适合大范围）。contour/contourf 必须显式 set_xlim/set_ylim（轴限不自动扩展）。3D 计划待确认——关注版本更新。</div>
 </section>
 </div>
 <div class="page" id="page-sec-11" data-ch="sec-11">
@@ -1498,7 +2211,7 @@ pub enum PlotElement {
 </div>
 <h3 class="section-title">绘图函数（pyplot / Axes）</h3>
 <table class="data-table">
-<thead><tr><th>函数</th><th>用途</th><th>关键参数</th></tr></thead>
+<th scope="col"ead><tr><th scope="col">函数</th><th scope="col">用途</th><th scope="col">关键参数</th></tr></thead>
 <tbody>
 <tr><td><code>plot</code></td><td>折线 / 散点</td><td><code>x, y, fmt, color, lw, ls, marker, label</code></td></tr>
 <tr><td><code>scatter</code></td><td>散点（每点独立颜色/大小）</td><td><code>x, y, s, c, cmap, marker, alpha</code></td></tr>
@@ -1525,7 +2238,7 @@ pub enum PlotElement {
 </div>
 <h3 class="section-title">Figure 方法</h3>
 <table class="data-table">
-<thead><tr><th>方法</th><th>用途</th></tr></thead>
+<th scope="col"ead><tr><th scope="col">方法</th><th scope="col">用途</th></tr></thead>
 <tbody>
 <tr><td><code>subplots / add_subplot / add_axes</code></td><td>创建子图（网格 / 索引 / 矩形三种形态）</td></tr>
 <tr><td><code>savefig</code></td><td>保存（png / jpg / svg / pdf；<code>dpi, bbox_inches, transparent, format</code>）</td></tr>
@@ -1535,6 +2248,18 @@ pub enum PlotElement {
 <tr><td><code>clf / close / clear</code></td><td>清除与关闭</td></tr>
 </tbody></table>
 <div class="note"><strong>与 matplotlib 的差异</strong>：rsplotlib 渲染在 Rust 端完成（plotters 后端），字体度量 / 刻度算法 / colormap 与 mpl 对齐但实现独立；hist2d/contour 真引擎、violinplot 列箱取向等为已记录子集缺口。</div>
+<h3 class="section-title">子集缺口记录（未实现 / 异常函数）</h3>
+<p>以下 pyplot 函数在当前版本存在子集缺口——诚实记录，避免误用：</p>
+<table class="data-table">
+<th scope="col"ead><tr><th scope="col">函数</th><th scope="col">状态</th><th scope="col">说明 / 替代方案</th></tr></thead>
+<tbody>
+<tr><td><code>streamplot</code></td><td>OO 路径异常</td><td>ax.streamplot 报 "must be real number, not list"——向量场流线图未落地。替代：quiver（向量箭头）或 contourf（势场填充）。</td></tr>
+<tr><td><code>clim</code></td><td>OO 路径未实现</td><td>ax.clim 属性不存在；plt.clim 报 "No mappable was found"。替代：scatter/imshow 的 vmin/vmax 参数直接控制颜色范围。</td></tr>
+<tr><td><code>quiverkey</code></td><td>quiver 返回 None</td><td>ax.quiver 返回 None（无 Quiver key 对象）——quiverkey 依赖该对象而失败。替代：text 手动标注比例尺。</td></tr>
+<tr><td><code>xkcd</code></td><td>未实现</td><td>xkcd 手绘风格主题未落地。替代：plt.style.use 内置样式（ggplot/seaborn 等）。</td></tr>
+</tbody></table>
+<div class="note"><strong>说明</strong>：以上缺口为当前版本子集限制——函数签名存在但实现不完整或未落地。</div>
+
 </section>
 </div>
 <div class="page" id="page-sec-12" data-ch="sec-12">
@@ -1554,7 +2279,7 @@ pub enum PlotElement {
 <h3 class="section-title">零拷贝数据传入</h3>
 <p>数值数据经 <strong>PEP 688 buffer 协议</strong>（<code>__buffer__</code>）直接读取 Rust 侧——rsarray / numpy 数组零拷贝进入渲染管线，避免 Python list 逐元素转换开销。百万级散点同样流畅。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">zero_copy.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">zero_copy.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/zero_copy.png" alt="zero_copy.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> rsarray <span class="k">as</span> np
 <span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -1573,6 +2298,29 @@ fig.savefig(<span class="s">'million_points.png'</span>, dpi=150)</code></pre></
 <div class="info-card"><div class="fb-title">预解析颜色</div><div class="fb-desc">scatter 逐点颜色构建时一次算好 RgbColor——渲染直接索引。</div></div>
 </div>
 <div class="tip"><strong>性能提示</strong>：大数据集优先用 rsarray / numpy 数组；批量入口优于循环单点调用；SVG 适合出版级矢量图。</div>
+<h3 class="section-title">批量渲染深化（buffer 零拷贝 + scatter_multi 性能验证）</h3>
+<p>rsplotlib 的性能核心是 <strong>buffer 零拷贝</strong>：rsarray/numpy 数组经 PEP 688 <code>__buffer__</code> 协议直接进 Rust 渲染管线，无 Python list 中间层。<strong>scatter_multi</strong> 批量入口单次 pyo3 调用渲染全数据集（scatter 内部自动路由）。实测 5 万点散点流畅渲染——百万点需降采样或降低 alpha/s 减少光栅化负担。</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">deep_sec12_batch.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="demo-pane"><img class="demo-img" src="tutorial_images/deep_sec12_batch.png" alt="deep_sec12_batch.py 运行效果" loading="lazy" /></div>
+<div class="code-pane">
+<pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
+<span class="k">import</span> rsarray <span class="k">as</span> np
+
+fig, ax = plt.<span class="k">subplots</span>(figsize=(7, 5))
+
+<span class="c"># 5 万点——buffer 零拷贝传入 Rust</span>
+x = np.<span class="k">random</span>.<span class="k">randn</span>(50_000)
+y = np.<span class="k">random</span>.<span class="k">randn</span>(50_000)
+c = np.<span class="k">random</span>.rand(50_000)
+
+<span class="c"># scatter 自动路由 scatter_multi（Rust 批量渲染）</span>
+ax.<span class="k">scatter</span>(x, y, c=c, <span class="k">cmap</span>=<span class="s">'viridis'</span>, s=2, alpha=0.3, edgecolors=<span class="s">'none'</span>)
+ax.<span class="k">set_title</span>(<span class="s">'5 万点批量渲染（buffer 零拷贝 + scatter_multi）'</span>)
+fig.<span class="k">savefig</span>(<span class="s">'batch_render.png'</span>, dpi=130)</code></pre>
+</div></div>
+<div class="variant-tip"><strong>深化要点</strong>：性能要点：① 用 rsarray/numpy 数组（buffer 零拷贝）而非 Python list；② scatter_multi/LineCollection 批量入口优于循环单点；③ 大数据集降 alpha（0.1-0.3）+ 小 s（1-3）减少光栅化；④ &gt;10 万点先降采样（veloxframe .sample() 或 rsarray histogram）再渲染。注意：py_to_vec_f64 已修复 rsarray ndarray 误当标量根因（buffer 提取优先）。</div>
+
 </section>
 </div>
 <div class="page" id="page-sec-13" data-ch="sec-13">
@@ -1581,7 +2329,7 @@ fig.savefig(<span class="s">'million_points.png'</span>, dpi=150)</code></pre></
 <h2 class="chapter-title">13. 综合实战</h2>
 </div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">sales_report.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">sales_report.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/sales_report.png" alt="sales_report.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">from</span> rsplotlib <span class="k">import</span> pyplot <span class="k">as</span> plt
@@ -1680,7 +2428,7 @@ ax.set_title(<span class="s">'特征重要性排序'</span>)
 fig.savefig(<span class="s">'feature_importance.png'</span>)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">finance.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">finance.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/finance.png" alt="finance.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -1716,7 +2464,7 @@ fig.tight_layout()
 fig.savefig(<span class="s">'stock.png'</span>, dpi=200)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">science_template.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">science_template.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/science_template.png" alt="science_template.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> math
@@ -1749,7 +2497,7 @@ fig.tight_layout()
 fig.savefig(<span class="s">'science.png'</span>, dpi=300)</code></pre>
 </div></div>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">dashboard.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">dashboard.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/dashboard.png" alt="dashboard.py 运行效果" loading="lazy" /></div>
 <div class="code-pane">
 <pre><code><span class="k">import</span> rsplotlib.pyplot <span class="k">as</span> plt
@@ -1817,6 +2565,55 @@ fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
 <details class="faq-item"><summary>fontweight='bold' 不生效？</summary><div class="faq-body">rsplotlib 注册了真实 bold 字体（macOS: Arial Bold / Linux: DejaVuSans-Bold / Windows: aribld.ttf）到字体栈 Bold 槽。若系统缺失 bold 字体文件，glyph_cache lookup 回退 Normal 槽。CJK bold 缺字形时同样回退。</div></details>
 <details class="faq-item"><summary>如何在脚本中避免 pyplot 状态机？</summary><div class="faq-body">始终用 OO 接口：<code>fig, ax = plt.subplots()</code> 后所有操作经 <code>ax.*</code>。pyplot 模块级函数仅用于交互式快速绘图。Figure/Axes 句柄支持 <code>set_*</code>/<code>get_*</code> 事后修改。</div></details>
 <details class="faq-item"><summary>3D 绘图性能如何？</summary><div class="faq-body">proj3d.rs 复刻 matplotlib 透视语义（dist=10/focal=1/box_aspect 4:4:3），autofit 自动适配。大数据集 3D 建议降低面片密度（<code>rstride/cstride</code>）或用 <code>scatter3d</code> 批量入口。</div></details>
+<h3 class="section-title">Matplotlib 迁移检查清单（5 步自查）</h3>
+<p>90% 的 Matplotlib 代码只需改 import 行即可在 rsplotlib 运行（<code>import matplotlib.pyplot as plt</code> → <code>from rsplotlib import pyplot as plt</code>）。迁移前跑 5 步自查：</p>
+<div class="code-card">
+<div class="code-card-header"><span class="code-file">migration_checklist.sh</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
+<div class="code-pane">
+<pre><code><span class="c"># ① import 行替换：matplotlib.pyplot→rsplotlib.pyplot；numpy→rsarray</span>
+<span class="c"># ② 颜色格式扫描：tuple 改 hex（RGB tuple 不支持）</span>
+grep -n <span class="s">"color=(\|c=(\|facecolor=("</span> your_code.py
+<span class="c"># ③ 子图索引扫描：subplots(n,m) 且 n&gt;1 且 m&gt;1 —— axes[i] 改 axes[行][列]</span>
+grep -nE <span class="s">"axes\[[0-9]+\]\.(plot|bar|scatter|hist|set_)"</span> your_code.py
+<span class="c"># ④ 不支持 API 扫描：对照下表 grep</span>
+grep -nE <span class="s">"plt\.cm|plt\.use\(|hist2d|streamplot|\.clim|quiverkey|xkcd|projection.*3d"</span> your_code.py
+<span class="c"># ⑤ 跑通验证：逐图 savefig 出图 + 目检（中文/负号/mathtext/colormap）</span></code></pre>
+</div></div>
+<h3 class="section-title">不支持 / 行为不同 API 清单（迁移必查）</h3>
+<table class="data-table">
+<th scope="col"ead><tr><th scope="col">API / 行为</th><th scope="col">状态</th><th scope="col">替代方案</th></tr></thead>
+<tbody>
+<tr><td><code>plt.cm</code>（colormap 注册表）</td><td>不存在</td><td><code>plt.get_cmap(name)</code></td></tr>
+<tr><td><code>plt.use('style')</code>（旧式函数）</td><td>不存在</td><td><code>plt.style.use('style')</code></td></tr>
+<tr><td><code>plt.hist2d</code> / <code>tricontour</code></td><td>不存在</td><td><code>hexbin</code> / <code>contour</code>（预网格化）</td></tr>
+<tr><td><code>ax.streamplot</code></td><td>OO 路径报错</td><td><code>quiver</code> 向量箭头</td></tr>
+<tr><td><code>ax.clim</code></td><td>OO 属性不存在</td><td><code>imshow/scatter</code> 的 <code>vmin/vmax</code></td></tr>
+<tr><td><code>plt.quiverkey</code></td><td>quiver 返回 None 而失败</td><td><code>text</code> 手动标注比例尺</td></tr>
+<tr><td><code>plt.xkcd</code> 手绘主题</td><td>未实现</td><td><code>plt.style.use</code> 内置样式</td></tr>
+<tr><td><code>ax.broken_barh</code>（OO）</td><td>不可用</td><td>模块级 <code>plt.broken_barh</code></td></tr>
+<tr><td>3D（plot_surface 等）</td><td>未落地（projection='3d' 返回 2D Axes）</td><td>2D 替代（contourf 投影）——待确认</td></tr>
+<tr><td><code>color=(r, g, b)</code> tuple</td><td>报错（str 类型检查）</td><td>hex <code>'#FF6666'</code></td></tr>
+<tr><td>rcParams 无限键空间</td><td>仅 29 固定键</td><td>查 <code>_DEFAULT_RC</code>；非法键 KeyError</td></tr>
+<tr><td><code>subplots(2,2)</code> 单维索引 <code>axes[i]</code></td><td>返回行子集（无绘图方法）</td><td><code>axes[行][列]</code> 或 <code>flatten()</code></td></tr>
+<tr><td><code>hlines(range(...))</code></td><td>range 对象报错</td><td><code>list(range(...))</code></td></tr>
+<tr><td><code>contour</code> 轴限自动扩展</td><td>不自动（裁剪到默认范围）</td><td>显式 <code>set_xlim/set_ylim</code></td></tr>
+<tr><td><code>set_axis_off</code> / <code>pie(textprops)</code> / <code>hist(edgecolor)</code> / <code>tight_layout(pad=)</code></td><td>不存在/不支持</td><td><code>axis('off')</code> / 移除参数</td></tr>
+</tbody></table>
+<h3 class="section-title">排错决策树（五大类）</h3>
+<div class="info-grid">
+<div class="info-card"><div class="fb-title">安装类</div><div class="fb-desc">版本不在 3.10–3.14 → 等 wheel 或源码；ABI 不匹配 → force-reinstall；rsarray 缺失 → pip install rsarray；多环境 → python -m pip。</div></div>
+<div class="info-card"><div class="fb-title">字体类</div><div class="fb-desc">中文方框 → 配 font.sans-serif 回退链 + Linux 装 fonts-noto-cjk；仅负号方框 → axes.unicode_minus=False；FontUnavailable → apt install fonts-dejavu-core。</div></div>
+<div class="info-card"><div class="fb-title">显示/保存类</div><div class="fb-desc">show() 行为异常 → savefig 后手动打开（rs 以出图为主）；空白图 → 数据空/NaN；边距大 → bbox_inches='tight'；模糊 → dpi 150/300 或 SVG。</div></div>
+<div class="info-card"><div class="fb-title">API 报错类</div><div class="fb-desc">Top 8：_AxesArray 二维索引 / rcParams 29 键 / tuple 颜色 / 参考线全名 / hlines range / streamplot / contour 轴限 / clim——对照上表修复。</div></div>
+</div>
+<p><strong>最小复现原则</strong>：遇无法定位的报错先写 3-5 行最小复现（剥离无关代码）——能跑通则问题在被剥离部分；跑不通报错最后一行即根因。</p>
+<h3 class="section-title">FAQ 六类速查</h3>
+<details class="faq-item"><summary>需要安装 numpy 吗？</summary><div class="faq-body">不需要。唯一 Python 依赖是 rsarray（Rust ndarray，numpy 风格 API，pip 自动装）。rsarray 数组与 rsplotlib 渲染管线 buffer 零拷贝互通；也兼容 numpy 的 __array_interface__/__buffer__ 协议。</div></details>
+<details class="faq-item"><summary>seaborn / basemap / mplot3d 能用吗？</summary><div class="faq-body">不能——这些扩展库依赖 matplotlib 内部 API。替代：plt.style.use('seaborn-v0_8') 等内置样式（rs 内置 10 样式）；basemap 地图用 cartopy 类需求暂无替代（待确认）；3D 用 contourf 投影。</div></details>
+<details class="faq-item"><summary>百万点散点卡吗？</summary><div class="faq-body">不卡——前提传 rsarray/numpy 数组（buffer 零拷贝）而非 Python list。配合 s=1-3 + alpha=0.1-0.3 + edgecolors='none' 三件套，实测秒级。</div></details>
+<details class="faq-item"><summary>支持哪些输出格式？</summary><div class="faq-body">PNG（dpi 控制）/ JPG（quality 1-100）/ SVG（矢量无限缩放、天然透明）/ PDF（已验证可用——format='pdf' 或 .pdf 扩展名）。文件对象（BytesIO）支持（format= 显式指定）。位图 transparent=True 当前显式告警忽略（子集）。</div></details>
+<details class="faq-item"><summary>style.available 为什么报错？</summary><div class="faq-body">plt.style.available 是列表属性不是函数——plt.style.available() 报 TypeError。去掉括号：plt.style.available（返回 10 个内置样式名的 list）。</div></details>
+<details class="faq-item"><summary>mathtext 里的中文乱码？</summary><div class="faq-body">mathtext 引擎只用拉丁数学字体——中文放 $...$ 外。混排：set_xlabel(r'时间 $t$（秒）')（中文在数学域外）。Python 字符串须 raw string r'...'（防 \f 等转义）。</div></details>
 </section>
 </div>
 <div class="page" id="page-sec-15" data-ch="sec-15">
@@ -1827,7 +2624,7 @@ fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
 </div>
 <h3 class="section-title">图表类型</h3>
 <table class="data-table">
-<thead><tr><th>类别</th><th>已支持</th><th>子集缺口</th></tr></thead>
+<th scope="col"ead><tr><th scope="col">类别</th><th scope="col">已支持</th><th scope="col">子集缺口</th></tr></thead>
 <tbody>
 <tr><td>2D 基础</td><td>plot · scatter · bar · barh · hist · pie · errorbar · fill · fill_between · stackplot · stem · step · eventplot · quiver · hexbin · hist2d</td><td>—</td></tr>
 <tr><td>统计</td><td>boxplot · violinplot · ecdf · psd · cohere · acorr · xcorr · angle_spectrum · csd · magnitude_spectrum · specgram</td><td>violinplot 列箱取向（行语义）</td></tr>
@@ -1837,7 +2634,7 @@ fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
 </tbody></table>
 <h3 class="section-title">样式与标注</h3>
 <table class="data-table">
-<thead><tr><th>类别</th><th>已支持</th><th>说明</th></tr></thead>
+<th scope="col"ead><tr><th scope="col">类别</th><th scope="col">已支持</th><th scope="col">说明</th></tr></thead>
 <tbody>
 <tr><td>颜色</td><td>具名色 · hex · RGB/RGBA · colormap（40+）· Norm · 颜色循环</td><td>colormap 与 mpl 对齐</td></tr>
 <tr><td>线型</td><td>实线 · 虚线 · 点线 · dash-dot · 自定义 dashes · linewidth · alpha</td><td>—</td></tr>
@@ -1848,7 +2645,7 @@ fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
 </tbody></table>
 <h3 class="section-title">输出与布局</h3>
 <table class="data-table">
-<thead><tr><th>类别</th><th>已支持</th><th>说明</th></tr></thead>
+<th scope="col"ead><tr><th scope="col">类别</th><th scope="col">已支持</th><th scope="col">说明</th></tr></thead>
 <tbody>
 <tr><td>保存格式</td><td>PNG · JPG（quality）· SVG · PDF · 文件对象（BytesIO）</td><td>transparent 位图 RGBA 为子集</td></tr>
 <tr><td>分辨率</td><td>dpi（72-600）· figsize · bbox_inches='tight' · SSAA 2×</td><td>—</td></tr>
@@ -1856,6 +2653,38 @@ fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
 <tr><td>刻度</td><td>AutoLocator/MaxNLocator/FixedLocator · 步长自适应 · log 幂次上标 · rotation</td><td>与 mpl AutoLocator 对齐</td></tr>
 </tbody></table>
 <div class="note"><strong>完整 API 参考</strong>：本表为速查概览。详细参数与示例见对应章节。</div>
+<h3 class="section-title">术语表（30+ 术语速查）</h3>
+<table class="data-table">
+<th scope="col"ead><tr><th scope="col">术语</th><th scope="col">解释</th></tr></thead>
+<tbody>
+<tr><td><strong>Figure</strong></td><td>顶层画布容器——尺寸/dpi/保存/多子图管理。一张图 = 一个 Figure。</td></tr>
+<tr><td><strong>Axes</strong></td><td>绘图区——独立坐标系/刻度/标签/图例/网格。Figure 可含多个 Axes。</td></tr>
+<tr><td><strong>pyplot 状态机</strong></td><td>plt.* 模块级函数自动作用于"当前 Figure/Axes"。便捷但有副作用——脚本推荐 OO。</td></tr>
+<tr><td><strong>OO 风格</strong></td><td>fig, ax = plt.subplots() 后 ax.plot(...)——显式持有、可测试、多图并存。</td></tr>
+<tr><td><strong>_AxesArray</strong></td><td>rs 子图容器——subplots(n,m)（n&gt;1 且 m&gt;1）返回 2D，须 axes[行][列] 或 flatten()。</td></tr>
+<tr><td><strong>子图（Subplot）</strong></td><td>Figure 内一个绘图区。subplots(nrows,ncols) 网格；add_subplot/add_axes 手动。</td></tr>
+<tr><td><strong>twinx / twiny</strong></td><td>共享 x（或 y）轴双轴——右（顶）轴独立刻度。双 Y 轴标配。</td></tr>
+<tr><td><strong>locator</strong></td><td>自动刻度定位算法——AutoLocator/MaxNLocator/FixedLocator。rs 对齐 mpl AutoLocator。</td></tr>
+<tr><td><strong>分类轴</strong></td><td>字符串坐标自动映射 0,1,2,... + 字符串成刻度标签。bar(['A','B'],...) 即分类轴。</td></tr>
+<tr><td><strong>mathtext</strong></td><td>$...$ LaTeX 数学排版——上下标/分式/根号/希腊/求和。raw string r'...' 必用。</td></tr>
+<tr><td><strong>style / 样式表</strong></td><td>plt.style.use(name_or_dict) 切换视觉。内置 10 样式。available 是列表属性。</td></tr>
+<tr><td><strong>rcParams</strong></td><td>字典式全局配置。rs 仅 29 固定键（_DEFAULT_RC）——非法键 KeyError。</td></tr>
+<tr><td><strong>rc_context</strong></td><td>上下文管理器局部修改 rcParams，退出恢复。防全局污染。</td></tr>
+<tr><td><strong>colormap（色图）</strong></td><td>数值→颜色映射。50+ 内置。sequential vs diverging（_r 后缀反转）。</td></tr>
+<tr><td><strong>norm（归一化）</strong></td><td>数据值→[0,1] 映射。vmin/vmax 简化；LogNorm/Normalize 完整。</td></tr>
+<tr><td><strong>colorbar</strong></td><td>colormap 图例。fig.colorbar(mappable)（Axes 无 colorbar 方法）。</td></tr>
+<tr><td><strong>buffer 零拷贝</strong></td><td>PEP 688 __buffer__——数组连续内存 Rust 直读，无 Python 对象分配。大数据第一原则。</td></tr>
+<tr><td><strong>rsarray</strong></td><td>rsplotlib 唯一 Python 依赖——Rust ndarray（numpy 风格 API）。</td></tr>
+<tr><td><strong>scatter_multi / 批量入口</strong></td><td>Rust 层批量渲染——scatter 自动路由。比循环单点快一个数量级。</td></tr>
+<tr><td><strong>SSAA 超采样</strong></td><td>2× 超采样抗锯齿——位图 2 倍光栅化再缩回。SVG 天然无需。</td></tr>
+<tr><td><strong>大数据三件套</strong></td><td>小 s（1-3）+ 低 alpha（0.1-0.3）+ edgecolors='none'。超限先降采样。</td></tr>
+<tr><td><strong>字体栈 / 回退链</strong></td><td>font.sans-serif 列表按优先级——逐 glyph 扫描回退。天然跨平台。</td></tr>
+<tr><td><strong>axes.unicode_minus</strong></td><td>负号字符——默认 U+2212（缺字形方框）；False 用 ASCII hyphen。中文必设。</td></tr>
+<tr><td><strong>savefig</strong></td><td>保存图形——dpi/format/quality/bbox_inches/facecolor。PNG/JPG/SVG。</td></tr>
+<tr><td><strong>bbox_inches='tight'</strong></td><td>保存按内容边界裁剪多余边距。</td></tr>
+<tr><td><strong>子集缺口</strong></td><td>rs 未实现/行为不同的 mpl API 集合——迁移必查（见上表）。</td></tr>
+<tr><td><strong>待确认项</strong></td><td>0.3.7 未完全验证：3D 计划/show() 行为/LogNorm 路径/bins 算法名/violinplot bw_method。（PDF 输出已验证可用——format='pdf'）</td></tr>
+</tbody></table>
 </section>
 </div>
 <div class="page" id="page-sec-28" data-ch="sec-28">
@@ -1867,7 +2696,7 @@ fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
 
 <h3 class="section-title">三库定位与分工</h3>
 <table class="data-table">
-<thead><tr><th>库</th><th>定位</th><th>核心能力</th><th>类比</th></tr></thead>
+<th scope="col"ead><tr><th scope="col">库</th><th scope="col">定位</th><th scope="col">核心能力</th><th scope="col">类比</th></tr></thead>
 <tbody>
 <tr><td><code>rsarray</code></td><td>Rust 数值数组（ndarray）</td><td>N 维数组 · 广播 · 向量化运算 · 统计聚合 · buffer 协议</td><td>numpy</td></tr>
 <tr><td><code>veloxframe</code></td><td>Rust DataFrame（表格）</td><td>列式存储 · 筛选/分组/聚合 · CSV/JSON IO · 时间序列</td><td>pandas</td></tr>
@@ -1894,7 +2723,7 @@ fig.savefig(<span class="s">'chinese_font.png'</span>)</code></pre>
 <h3 class="section-title">基础互通：三向数据转换</h3>
 <p>三库间任意方向转换均经 buffer 协议或列提取，保持 Rust 内存表示。以下验证六个核心转换路径全部可行：</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">interop_basic.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">interop_basic.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/interop_basic.png" alt="interop_basic.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
 <span class="k">import</span> rsarray <span class="k">as</span> np
@@ -1932,7 +2761,7 @@ g = df.groupby(<span class="s">'x'</span>)[<span class="s">'y'</span>].mean()   
 <h3 class="section-title">实战一：CSV → 表格处理 → 数值计算 → 可视化</h3>
 <p>端到端完整工作流：读 CSV、清洗、分组聚合、数值派生、多子图可视化、批量导出——三库各司其职。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">workflow_csv.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">workflow_csv.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/workflow_csv.png" alt="workflow_csv.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
 <span class="k">import</span> rsarray <span class="k">as</span> np
@@ -1985,7 +2814,7 @@ fig.savefig(r<span class="s">'/Users/user/Desktop/rust_project/rsplotlib/tutoria
 <h3 class="section-title">实战二：三库协同的统计图表</h3>
 <p>箱线图、小提琴图、误差棒等统计图表——veloxframe 提供分组结构、rsarray 计算分位数、rsplotlib 渲染。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">stat_charts.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">stat_charts.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/stat_charts.png" alt="stat_charts.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
 <span class="k">import</span> rsarray <span class="k">as</span> np
@@ -2028,7 +2857,7 @@ fig3.savefig(<span class="s">'stat_errorbar.png'</span>, dpi=150)</code></pre></
 <h3 class="section-title">实战三：大规模数据性能优化</h3>
 <p>百万级数据点的三库协同——buffer 零拷贝 + 批量渲染入口 + 降采样策略，确保流畅。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">perf_million.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">perf_million.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/perf_million.png" alt="perf_million.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
 <span class="k">import</span> rsarray <span class="k">as</span> np
@@ -2069,7 +2898,7 @@ fig2.savefig(<span class="s">'million_hist.png'</span>, dpi=150)</code></pre></d
 <h3 class="section-title">实战四：时间序列分析联动</h3>
 <p>veloxframe 时间序列（date_range/rolling/resample）+ rsarray 数值 + rsplotlib 时序可视化——金融/传感器场景。</p>
 <div class="code-card">
-<div class="code-card-header"><span class="code-file">timeseries.py</span><button class="copy-btn" data-copy>复制</button></div>
+<div class="code-card-header"><span class="code-file">timeseries.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/timeseries.png" alt="timeseries.py 运行效果" loading="lazy" /></div>
 <div class="code-pane"><pre><code><span class="k">import</span> veloxframe <span class="k">as</span> pd
 <span class="k">import</span> rsarray <span class="k">as</span> np
@@ -2117,7 +2946,7 @@ fig.savefig(<span class="s">'timeseries_ma.png'</span>, dpi=150, bbox_inches=<sp
 
 <h3 class="section-title">API 对照速查（numpy/pandas/matplotlib → 三库）</h3>
 <table class="data-table">
-<thead><tr><th>任务</th><th>numpy/pandas/matplotlib</th><th>rsarray/veloxframe/rsplotlib</th></tr></thead>
+<th scope="col"ead><tr><th scope="col">任务</th><th scope="col">numpy/pandas/matplotlib</th><th scope="col">rsarray/veloxframe/rsplotlib</th></tr></thead>
 <tbody>
 <tr><td>导入</td><td><code>import numpy as np</code></td><td><code>import rsarray as np</code>（API 同名）</td></tr>
 <tr><td>表格导入</td><td><code>import pandas as pd</code></td><td><code>import veloxframe as pd</code>（API 同名）</td></tr>
@@ -2158,8 +2987,17 @@ fig.savefig(<span class="s">'timeseries_ma.png'</span>, dpi=150, bbox_inches=<sp
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
       </nav>
+      <!-- 2026-12-20：快捷键提示栏（discoverability——←/→ 翻页 / ⌘K 搜索 / t 主题） -->
+      <div class="kbd-hints" aria-label="键盘快捷键提示">
+        <span class="kbd-hint"><kbd>←</kbd><kbd>→</kbd> 翻页</span>
+        <span class="kbd-hint"><kbd>⌘K</kbd> 搜索</span>
+        <span class="kbd-hint"><kbd>t</kbd> 主题</span>
+        <span class="kbd-hint"><kbd>Esc</kbd> 关闭</span>
+      </div>
     </main>
     </div>
+    <!-- 2026-12-20：阅读进度条（顶部 2px 随滚动增长——导航功能性） -->
+    <div class="read-progress" id="readProgress" aria-hidden="true"></div>
     <button class="back-to-top" id="backToTop" aria-label="返回顶部"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
     <script src="tutorial.js"></script>
   </body>
