@@ -1704,6 +1704,48 @@ kbd {
   transition: border-color var(--dur-mid) var(--ease-out), box-shadow var(--dur-mid) var(--ease-out), transform var(--dur-mid) var(--ease-out), background var(--dur-mid) var(--ease-out);
 }
 
+/* 2026-12-20：四阶段学习路径——阶段色标识（左上角色条区分难度递进） */
+.intro-path-card {
+  position: relative;
+  padding-left: calc(var(--sp-4) + 3px);
+}
+
+.intro-path-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: var(--r-md) 0 0 var(--r-md);
+}
+
+.intro-stage-1::before { background: #1a7f37; }   /* 新手绿 */
+.intro-stage-2::before { background: #0969da; }   /* 进阶蓝 */
+.intro-stage-3::before { background: #9a6700; }   /* 高级橙 */
+.intro-stage-4::before { background: #8250df; }   /* 大神紫 */
+
+[data-theme="dark"] .intro-stage-1::before { background: #3fb950; }
+[data-theme="dark"] .intro-stage-2::before { background: #58a6ff; }
+[data-theme="dark"] .intro-stage-3::before { background: #d29922; }
+[data-theme="dark"] .intro-stage-4::before { background: #bc8cff; }
+
+.intro-path-goal {
+  font-size: 12px;
+  color: var(--fg-muted);
+  margin-bottom: var(--sp-3);
+  line-height: 1.5;
+}
+
+.intro-path-meta {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--border-subtle);
+  font-size: 11px;
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+}
+
 .intro-path-card:hover {
   background: var(--grad-card-hover);
   border-color: var(--brand);
