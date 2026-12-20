@@ -132,6 +132,37 @@
   // 2026-12-20：暴露 showPage 供搜索跳转使用（搜索匹配章节后切页）
   window.__rsplotShowPage = showPage;
 
+  /* ---------- 速查表跳转（2026-12-20——data-jump 委托：切章 + 滚动定位到示例代码/图片） ---------- */
+  // 速查表链接（API 名/排错条目/场景条目）点击 → 切到目标章节页 + 滚动到首个代码卡/图。
+  // 分页结构下普通 #hash 锚点无效（目标章节可能未激活）——必须切页后再滚动。
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a.jump-link');
+    if (!link) return;
+    e.preventDefault();
+    const targetCh = link.getAttribute('data-jump');
+    if (!targetCh) return;
+    const idx = pageOrder.indexOf(targetCh);
+    if (idx < 0) return;
+    showPage(idx);
+    // 切页后滚动到目标章节首个代码卡（示例代码+图片所在）；无代码卡则滚到章顶
+    requestAnimationFrame(() => {
+      const targetPage = document.querySelector(`.page[data-ch="${targetCh}"]`);
+      if (!targetPage) return;
+      const firstCard = targetPage.querySelector('.code-card');
+      const scrollTarget = firstCard || targetPage;
+      scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // 高亮反馈：目标代码卡闪一下（search-flash 复用）
+      if (firstCard) {
+        firstCard.classList.add('search-flash');
+        setTimeout(() => firstCard.classList.remove('search-flash'), 1500);
+      }
+    });
+    // 移动端侧边栏自动关闭
+    if (window.innerWidth <= 768) {
+      document.getElementById('sidebar')?.classList.remove('open');
+    }
+  });
+
   // 侧边栏链接点击 → 切换到对应章节页
   tocLinks.forEach((link) => {
     link.addEventListener('click', (e) => {

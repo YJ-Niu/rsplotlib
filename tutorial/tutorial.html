@@ -81,36 +81,61 @@
 <!-- 2026-12-20：导读区（阅读路径 + 按读者类型快速导航——纳入 page-sec-1 分页：仅第 1 页显示） -->
 <div class="tutorial-intro" id="tutorialIntro">
 <h2 class="intro-title">教程导读</h2>
-<p class="intro-desc">基于 Rust 渲染引擎、Matplotlib 兼容 API 的高性能 Python 绘图库——27 章完整用户指南，从安装到迁移到三库联动。</p>
+<p class="intro-desc">基于 Rust 渲染引擎、Matplotlib 兼容 API 的高性能 Python 绘图库——27 章完整用户指南。四阶段学习路径：从零基础新手到性能大神，每阶段标注难度与目标。</p>
 <div class="intro-paths">
-<div class="intro-path-card">
-<div class="intro-path-title">🚀 新手路径（30 分钟上手）</div>
+<div class="intro-path-card intro-stage-1">
+<div class="intro-path-title">🌱 阶段一：新手（零基础 → 能画图）</div>
+<div class="intro-path-goal">目标：装好库、画出第一张图、理解 Figure/Axes、中文不乱码</div>
 <div class="intro-path-steps">
-<a href="#sec-1" class="intro-step" data-ch="sec-1">01 快速入门</a> →
-<a href="#sec-2" class="intro-step" data-ch="sec-2">02 核心概念</a> →
-<a href="#sec-3" class="intro-step" data-ch="sec-3">03 基础图表</a> →
-<a href="#sec-7" class="intro-step" data-ch="sec-7">07 样式配置</a> →
-<a href="#sec-10" class="intro-step" data-ch="sec-10">10 中文字体</a>
+<a href="#sec-1" class="intro-step" data-jump="sec-1">01 快速入门</a> →
+<a href="#sec-2" class="intro-step" data-jump="sec-2">02 核心概念</a> →
+<a href="#sec-3" class="intro-step" data-jump="sec-3">03 基础图表</a> →
+<a href="#sec-4" class="intro-step" data-jump="sec-4">04 辅助标注</a> →
+<a href="#sec-5" class="intro-step" data-jump="sec-5">05 子图布局</a> →
+<a href="#sec-7" class="intro-step" data-jump="sec-7">07 样式配置</a> →
+<a href="#sec-8" class="intro-step" data-jump="sec-8">08 输出保存</a>
 </div>
+<div class="intro-path-meta">难度 ★☆☆☆☆ · 约 2 小时 · 前置：Python 基础</div>
 </div>
-<div class="intro-path-card">
-<div class="intro-path-title">🔄 Matplotlib 迁移路径</div>
+<div class="intro-path-card intro-stage-2">
+<div class="intro-path-title">📈 阶段二：进阶（能画图 → 画好图）</div>
+<div class="intro-path-goal">目标：掌握全部图表类型、数学公式、样式体系、刻度精调——出版级图表质量</div>
 <div class="intro-path-steps">
-<a href="#sec-14" class="intro-step" data-ch="sec-14">14 迁移清单+FAQ</a> →
-<a href="#sec-11" class="intro-step" data-ch="sec-11">11 API 速览</a> →
-<a href="#sec-13" class="intro-step" data-ch="sec-13">13 排错决策树</a>
+<a href="#sec-6" class="intro-step" data-jump="sec-6">06 刻度精调</a> →
+<a href="#sec-9" class="intro-step" data-jump="sec-9">09 颜色系统</a> →
+<a href="#sec-10" class="intro-step" data-jump="sec-10">10 图像色条</a> →
+<a href="#sec-21" class="intro-step" data-jump="sec-21">21 函数公式</a> →
+<a href="#sec-22" class="intro-step" data-jump="sec-22">22 标注文本</a> →
+<a href="#sec-23" class="intro-step" data-jump="sec-23">23 布局图例</a> →
+<a href="#sec-25" class="intro-step" data-jump="sec-25">25 统计分布</a>
 </div>
+<div class="intro-path-meta">难度 ★★☆☆☆ · 约 3 小时 · 前置：阶段一完成</div>
 </div>
-<div class="intro-path-card">
-<div class="intro-path-title">⚡ 性能优化路径</div>
+<div class="intro-path-card intro-stage-3">
+<div class="intro-path-title">🚀 阶段三：高级（画好图 → 画大图/迁移）</div>
+<div class="intro-path-goal">目标：大数据集性能优化、Matplotlib 代码迁移、三库联动工作流、综合实战</div>
 <div class="intro-path-steps">
-<a href="#sec-12" class="intro-step" data-ch="sec-12">12 性能与架构</a> →
-<a href="#sec-28" class="intro-step" data-ch="sec-28">28 三库联动</a> →
-<a href="#sec-13" class="intro-step" data-ch="sec-13">13 综合实战</a>
+<a href="#sec-12" class="intro-step" data-jump="sec-12">12 性能架构</a> →
+<a href="#sec-28" class="intro-step" data-jump="sec-28">28 三库联动</a> →
+<a href="#sec-14" class="intro-step" data-jump="sec-14">14 迁移+FAQ</a> →
+<a href="#sec-13" class="intro-step" data-jump="sec-13">13 综合实战</a>
+</div>
+<div class="intro-path-meta">难度 ★★★☆☆ · 约 2 小时 · 前置：阶段二完成 + rsarray/veloxframe</div>
+</div>
+<div class="intro-path-card intro-stage-4">
+<div class="intro-path-title">🎓 阶段四：大神（精通 → 专家级掌握）</div>
+<div class="intro-path-goal">目标：吃透 API 全景、排错自愈、3D/极坐标/信号处理边缘场景、贡献生态</div>
+<div class="intro-path-steps">
+<a href="#sec-11" class="intro-step" data-jump="sec-11">11 API 速览</a> →
+<a href="#sec-26" class="intro-step" data-jump="sec-26">26 3D 绘图</a> →
+<a href="#sec-16" class="intro-step" data-jump="sec-16">16-24 变体画廊</a> →
+<a href="#sec-15" class="intro-step" data-jump="sec-15">15 速查表+术语</a> →
+<a href="#sec-14" class="intro-step" data-jump="sec-14">14 排错决策树</a>
+</div>
+<div class="intro-path-meta">难度 ★★★★☆ · 按需查阅 · 前置：全阶段 + 实际项目经验</div>
 </div>
 </div>
-</div>
-<div class="intro-tip"><strong>提示</strong>：使用 <kbd>←</kbd><kbd>→</kbd> 方向键翻页、<kbd>⌘K</kbd> 搜索章节、<kbd>t</kbd> 切换主题。每章代码均可复制到本地运行（49 个示例脚本已验证）。</div>
+<div class="intro-tip"><strong>提示</strong>：使用 <kbd>←</kbd><kbd>→</kbd> 方向键翻页、<kbd>⌘K</kbd> 搜索章节、<kbd>t</kbd> 切换主题。每章代码均可复制到本地运行（49 个示例脚本已验证）。不确定从哪开始？点上方<strong>阶段一</strong>第一步。</div>
 </div>
 <section class="section" id="sec-1">
 <div class="chapter-header">
@@ -2626,33 +2651,78 @@ grep -nE <span class="s">"plt\.cm|plt\.use\(|hist2d|streamplot|\.clim|quiverkey|
 <table class="data-table">
 <th scope="col"ead><tr><th scope="col">类别</th><th scope="col">已支持</th><th scope="col">子集缺口</th></tr></thead>
 <tbody>
-<tr><td>2D 基础</td><td>plot · scatter · bar · barh · hist · pie · errorbar · fill · fill_between · stackplot · stem · step · eventplot · quiver · hexbin · hist2d</td><td>—</td></tr>
-<tr><td>统计</td><td>boxplot · violinplot · ecdf · psd · cohere · acorr · xcorr · angle_spectrum · csd · magnitude_spectrum · specgram</td><td>violinplot 列箱取向（行语义）</td></tr>
-<tr><td>图像 / 场</td><td>imshow · pcolor · pcolormesh · contour · contourf · matshow · spy · streamplot</td><td>—</td></tr>
-<tr><td>3D</td><td>plot_surface · plot_wireframe · scatter3d · contour3d · bar3d · quiver3d · colorbar3d · view3d</td><td>—</td></tr>
-<tr><td>极坐标</td><td>polar · plot（极坐标模式）· set_thetagrids · set_rgrids</td><td>—</td></tr>
+<tr><td>2D 基础</td><td><a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="plot">plot</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="scatter">scatter</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="bar">bar</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="barh">barh</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="hist">hist</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="pie">pie</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="errorbar">errorbar</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="fill">fill</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="fill_between">fill_between</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="stackplot">stackplot</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="stem">stem</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="step">step</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="eventplot">eventplot</a> · <a href="#sec-3" class="jump-link" data-jump="sec-3" data-jump-target="quiver">quiver</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="hexbin">hexbin</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="hist2d">hist2d</a></td><td>—</td></tr>
+<tr><td>统计</td><td><a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="boxplot">boxplot</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="violinplot">violinplot</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="ecdf">ecdf</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="psd">psd</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="cohere">cohere</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="acorr">acorr</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="xcorr">xcorr</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="angle_spectrum">angle_spectrum</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="csd">csd</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="magnitude_spectrum">magnitude_spectrum</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="specgram">specgram</a></td><td><a href="#sec-25" class="jump-link" data-jump="sec-25" data-jump-target="violinplot">violinplot</a> 列箱取向（行语义）</td></tr>
+<tr><td>图像 / 场</td><td><a href="#sec-10" class="jump-link" data-jump="sec-10" data-jump-target="imshow">imshow</a> · <a href="#sec-10" class="jump-link" data-jump="sec-10" data-jump-target="pcolor">pcolor</a> · <a href="#sec-10" class="jump-link" data-jump="sec-10" data-jump-target="pcolormesh">pcolormesh</a> · <a href="#sec-10" class="jump-link" data-jump="sec-10" data-jump-target="contour">contour</a> · <a href="#sec-10" class="jump-link" data-jump="sec-10" data-jump-target="contourf">contourf</a> · <a href="#sec-10" class="jump-link" data-jump="sec-10" data-jump-target="matshow">matshow</a> · <a href="#sec-10" class="jump-link" data-jump="sec-10" data-jump-target="spy">spy</a> · <a href="#sec-14" class="jump-link" data-jump="sec-14" data-jump-target="streamplot">streamplot</a></td><td>—</td></tr>
+<tr><td>3D</td><td><a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="plot_surface">plot_surface</a> · <a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="plot_wireframe">plot_wireframe</a> · <a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="scatter3d">scatter3d</a> · <a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="contour3d">contour3d</a> · <a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="bar3d">bar3d</a> · <a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="quiver3d">quiver3d</a> · <a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="colorbar3d">colorbar3d</a> · <a href="#sec-26" class="jump-link" data-jump="sec-26" data-jump-target="view3d">view3d</a></td><td>—</td></tr>
+<tr><td>极坐标</td><td><a href="#sec-5" class="jump-link" data-jump="sec-5" data-jump-target="polar">polar</a> · plot（极坐标模式）· <a href="#sec-6" class="jump-link" data-jump="sec-6" data-jump-target="set_thetagrids">set_thetagrids</a> · <a href="#sec-6" class="jump-link" data-jump="sec-6" data-jump-target="set_rgrids">set_rgrids</a></td><td>—</td></tr>
 </tbody></table>
 <h3 class="section-title">样式与标注</h3>
 <table class="data-table">
 <th scope="col"ead><tr><th scope="col">类别</th><th scope="col">已支持</th><th scope="col">说明</th></tr></thead>
 <tbody>
-<tr><td>颜色</td><td>具名色 · hex · RGB/RGBA · colormap（40+）· Norm · 颜色循环</td><td>colormap 与 mpl 对齐</td></tr>
-<tr><td>线型</td><td>实线 · 虚线 · 点线 · dash-dot · 自定义 dashes · linewidth · alpha</td><td>—</td></tr>
-<tr><td>标记</td><td>40+ marker · marker size · edgecolor</td><td>—</td></tr>
-<tr><td>文本</td><td>text · annotate · mathtext（上下标/分式/根号）· 旋转 · bold</td><td>bold 需系统 bold 字体</td></tr>
-<tr><td>图例</td><td>legend（loc/ncol/bbox_to_anchor）· figlegend · 句柄事后修改</td><td>—</td></tr>
-<tr><td>网格</td><td>grid（major/minor · linestyle · alpha · color）</td><td>—</td></tr>
+<tr><td>颜色</td><td>具名色 · hex · RGB/RGBA · colormap（40+）· <a href="#sec-9" class="jump-link" data-jump="sec-9" data-jump-target="Norm">Norm</a> · 颜色循环</td><td><a href="#sec-9" class="jump-link" data-jump="sec-9" data-jump-target="colormap">colormap</a> 与 mpl 对齐</td></tr>
+<tr><td>线型</td><td>实线 · 虚线 · 点线 · dash-dot · 自定义 dashes · <a href="#sec-20" class="jump-link" data-jump="sec-20" data-jump-target="linewidth">linewidth</a> · <a href="#sec-20" class="jump-link" data-jump="sec-20" data-jump-target="alpha">alpha</a></td><td>—</td></tr>
+<tr><td>标记</td><td>40+ <a href="#sec-18" class="jump-link" data-jump="sec-18" data-jump-target="marker">marker</a> · <a href="#sec-18" class="jump-link" data-jump="sec-18" data-jump-target="marker">marker</a> size · edgecolor</td><td>—</td></tr>
+<tr><td>文本</td><td><a href="#sec-4" class="jump-link" data-jump="sec-4" data-jump-target="text">text</a> · <a href="#sec-4" class="jump-link" data-jump="sec-4" data-jump-target="annotate">annotate</a> · mathtext（上下标/分式/根号）· 旋转 · <a href="#sec-7" class="jump-link" data-jump="sec-7" data-jump-target="bold">bold</a></td><td><a href="#sec-7" class="jump-link" data-jump="sec-7" data-jump-target="bold">bold</a> 需系统 <a href="#sec-7" class="jump-link" data-jump="sec-7" data-jump-target="bold">bold</a> 字体</td></tr>
+<tr><td>图例</td><td>legend（loc/ncol/bbox_to_anchor）· <a href="#sec-23" class="jump-link" data-jump="sec-23" data-jump-target="figlegend">figlegend</a> · 句柄事后修改</td><td>—</td></tr>
+<tr><td>网格</td><td>grid（major/minor · <a href="#sec-19" class="jump-link" data-jump="sec-19" data-jump-target="linestyle">linestyle</a> · <a href="#sec-20" class="jump-link" data-jump="sec-20" data-jump-target="alpha">alpha</a> · color）</td><td>—</td></tr>
 </tbody></table>
 <h3 class="section-title">输出与布局</h3>
 <table class="data-table">
 <th scope="col"ead><tr><th scope="col">类别</th><th scope="col">已支持</th><th scope="col">说明</th></tr></thead>
 <tbody>
-<tr><td>保存格式</td><td>PNG · JPG（quality）· SVG · PDF · 文件对象（BytesIO）</td><td>transparent 位图 RGBA 为子集</td></tr>
-<tr><td>分辨率</td><td>dpi（72-600）· figsize · bbox_inches='tight' · SSAA 2×</td><td>—</td></tr>
-<tr><td>布局</td><td>tight_layout · subplots_adjust · constrained · gridspec · subplot_mosaic · twinx/twiny</td><td>—</td></tr>
-<tr><td>刻度</td><td>AutoLocator/MaxNLocator/FixedLocator · 步长自适应 · log 幂次上标 · rotation</td><td>与 mpl AutoLocator 对齐</td></tr>
+<tr><td>保存格式</td><td>PNG · JPG（quality）· SVG · PDF · 文件对象（BytesIO）</td><td><a href="#sec-14" class="jump-link" data-jump="sec-14" data-jump-target="transparent">transparent</a> 位图 RGBA 为子集</td></tr>
+<tr><td>分辨率</td><td>dpi（72-600）· <a href="#sec-8" class="jump-link" data-jump="sec-8" data-jump-target="figsize">figsize</a> · bbox_inches=&#x27;tight&#x27; · <a href="#sec-12" class="jump-link" data-jump="sec-12" data-jump-target="SSAA">SSAA</a> 2×</td><td>—</td></tr>
+<tr><td>布局</td><td><a href="#sec-5" class="jump-link" data-jump="sec-5" data-jump-target="tight_layout">tight_layout</a> · <a href="#sec-5" class="jump-link" data-jump="sec-5" data-jump-target="subplots_adjust">subplots_adjust</a> · <a href="#sec-5" class="jump-link" data-jump="sec-5" data-jump-target="constrained">constrained</a> · <a href="#sec-5" class="jump-link" data-jump="sec-5" data-jump-target="gridspec">gridspec</a> · <a href="#sec-5" class="jump-link" data-jump="sec-5" data-jump-target="subplot_mosaic">subplot_mosaic</a> · twinx/twiny</td><td>—</td></tr>
+<tr><td>刻度</td><td>AutoLocator/MaxNLocator/FixedLocator · 步长自适应 · <a href="#sec-6" class="jump-link" data-jump="sec-6" data-jump-target="log">log</a> 幂次上标 · <a href="#sec-4" class="jump-link" data-jump="sec-4" data-jump-target="rotation">rotation</a></td><td>与 mpl <a href="#sec-6" class="jump-link" data-jump="sec-6" data-jump-target="AutoLocator">AutoLocator</a> 对齐</td></tr>
 </tbody></table>
 <div class="note"><strong>完整 API 参考</strong>：本表为速查概览。详细参数与示例见对应章节。</div>
+<h3 class="section-title">排错速查（报错 → 修复 → 跳转）</h3>
+<p>高频报错的根因与修复——点击条目跳转到对应章节详解。</p>
+<table class="data-table">
+<thead><tr><th>报错 / 现象</th><th>根因</th><th>修复</th><th>详解</th></tr></thead>
+<tbody>
+<tr><td><code>'_AxesArray' object has no attribute 'plot'</code></td><td>subplots(n,m) 单维索引返回行</td><td><code>axes[行][列]</code> 或 <code>flatten()</code></td><td><a href="#sec-5" class="jump-link" data-jump="sec-5">05 子图与布局</a></td></tr>
+<tr><td><code>KeyError: '...' is not a valid rc parameter</code></td><td>rcParams 仅 29 固定键</td><td>查 <code>_DEFAULT_RC</code> 全表</td><td><a href="#sec-7" class="jump-link" data-jump="sec-7">07 样式与配置</a></td></tr>
+<tr><td><code>'tuple' object is not an instance of 'str'</code></td><td>RGB tuple 颜色不支持</td><td>hex <code>'#FF6666'</code></td><td><a href="#sec-9" class="jump-link" data-jump="sec-9">09 颜色系统</a></td></tr>
+<tr><td><code>axhline() got ... 'ls' / 'label'</code></td><td>参考线族无简写无 label</td><td><code>linestyle=/linewidth=</code> 全名</td><td><a href="#sec-4" class="jump-link" data-jump="sec-4">04 辅助元素</a></td></tr>
+<tr><td><code>must be real number, not range</code></td><td>hlines/vlines 不接受 range</td><td><code>list(range(...))</code></td><td><a href="#sec-12" class="jump-link" data-jump="sec-12">12 性能与架构</a></td></tr>
+<tr><td><code>must be real number, not list</code>（streamplot）</td><td>OO streamplot 未落地</td><td><code>quiver</code> 替代</td><td><a href="#sec-14" class="jump-link" data-jump="sec-14">14 FAQ</a></td></tr>
+<tr><td>contour 图形空白</td><td>轴限不自动扩展</td><td>显式 <code>set_xlim/set_ylim</code></td><td><a href="#sec-10" class="jump-link" data-jump="sec-10">10 图像色条</a></td></tr>
+<tr><td><code>'Axes' object has no attribute 'clim'</code></td><td>OO clim 不存在</td><td><code>vmin/vmax</code> 参数</td><td><a href="#sec-10" class="jump-link" data-jump="sec-10">10 图像色条</a></td></tr>
+<tr><td><code>'Axes' object has no attribute 'set_axis_off'</code></td><td>方法不存在</td><td><code>ax.axis('off')</code></td><td><a href="#sec-14" class="jump-link" data-jump="sec-14">14 FAQ</a></td></tr>
+<tr><td>中文显示方框 □□□</td><td>未配字体或系统缺 CJK</td><td>回退链 + fonts-noto-cjk</td><td><a href="#sec-7" class="jump-link" data-jump="sec-7">07 样式配置</a></td></tr>
+<tr><td>负号显示方框</td><td>axes.unicode_minus 默认 True</td><td><code>rcParams['axes.unicode_minus'] = False</code></td><td><a href="#sec-7" class="jump-link" data-jump="sec-7">07 样式配置</a></td></tr>
+<tr><td>mathtext 原样显示 $...$</td><td>字符串非 raw（\f 被转义）</td><td>raw string <code>r'...$...$'</code></td><td><a href="#sec-21" class="jump-link" data-jump="sec-21">21 函数与公式</a></td></tr>
+<tr><td>图例不显示</td><td>plot 漏写 label=</td><td>每个序列加 <code>label=</code></td><td><a href="#sec-23" class="jump-link" data-jump="sec-23">23 布局与图例</a></td></tr>
+<tr><td>子图标签重叠</td><td>默认间距不足</td><td><code>fig.tight_layout()</code></td><td><a href="#sec-5" class="jump-link" data-jump="sec-5">05 子图与布局</a></td></tr>
+<tr><td>百万点卡顿</td><td>Python list 传入</td><td>rsarray 数组 + 三件套</td><td><a href="#sec-12" class="jump-link" data-jump="sec-12">12 性能与架构</a></td></tr>
+</tbody></table>
+
+<h3 class="section-title">按场景速查（我想画 X → 去哪章）</h3>
+<p>按需求场景直接定位章节与示例——新手友好入口。</p>
+<table class="data-table">
+<thead><tr><th>我想……</th><th>用这个</th><th>去这里</th></tr></thead>
+<tbody>
+<tr><td>画趋势 / 时序折线</td><td><code>plot</code> + <code>axhline/axvline</code> 参考线</td><td><a href="#sec-3" class="jump-link" data-jump="sec-3">03 基础图表</a> · <a href="#sec-4" class="jump-link" data-jump="sec-4">04 辅助元素</a></td></tr>
+<tr><td>看分布 / 相关性</td><td><code>scatter</code>（逐点颜色）/ <code>hist</code></td><td><a href="#sec-3" class="jump-link" data-jump="sec-3">03 基础图表</a> · <a href="#sec-25" class="jump-link" data-jump="sec-25">25 统计分布</a></td></tr>
+<tr><td>比较类别 / 排名</td><td><code>bar</code> / <code>barh</code>（长标签用 barh）</td><td><a href="#sec-3" class="jump-link" data-jump="sec-3">03 基础图表</a></td></tr>
+<tr><td>看构成比例</td><td><code>pie</code>（explode 突出）/ <code>stackplot</code></td><td><a href="#sec-25" class="jump-link" data-jump="sec-25">25 统计分布</a></td></tr>
+<tr><td>看五数概括 / 离群点</td><td><code>boxplot</code>（patch_artist 着色）</td><td><a href="#sec-25" class="jump-link" data-jump="sec-25">25 统计分布</a></td></tr>
+<tr><td>看核密度形态（双峰/偏态）</td><td><code>violinplot</code></td><td><a href="#sec-25" class="jump-link" data-jump="sec-25">25 统计分布</a></td></tr>
+<tr><td>画热力图 / 图像</td><td><code>imshow</code> + <code>colorbar</code></td><td><a href="#sec-10" class="jump-link" data-jump="sec-10">10 图像色条</a></td></tr>
+<tr><td>画等高线 / 地形</td><td><code>contour</code> + <code>clabel</code> / <code>contourf</code></td><td><a href="#sec-10" class="jump-link" data-jump="sec-10">10 图像色条</a></td></tr>
+<tr><td>画 3D（当前 2D 替代）</td><td><code>contourf</code> 投影（3D 未落地）</td><td><a href="#sec-26" class="jump-link" data-jump="sec-26">26 3D 绘图</a></td></tr>
+<tr><td>双 Y 轴（价格+成交量）</td><td><code>twinx()</code> + 右轴 labelcolor</td><td><a href="#sec-5" class="jump-link" data-jump="sec-5">05 子图与布局</a></td></tr>
+<tr><td>多子图仪表盘</td><td><code>subplots(2,2)</code> + <code>tight_layout</code></td><td><a href="#sec-5" class="jump-link" data-jump="sec-5">05 子图与布局</a> · <a href="#sec-13" class="jump-link" data-jump="sec-13">13 综合实战</a></td></tr>
+<tr><td>数学公式 / 希腊字母</td><td>mathtext <code>$...$</code>（raw string）</td><td><a href="#sec-21" class="jump-link" data-jump="sec-21">21 函数与公式</a></td></tr>
+<tr><td>中文图表（零乱码）</td><td>font.sans-serif 回退链 + unicode_minus</td><td><a href="#sec-7" class="jump-link" data-jump="sec-7">07 样式配置</a></td></tr>
+<tr><td>出版级矢量图</td><td><code>savefig('x.svg')</code> + dpi=300</td><td><a href="#sec-8" class="jump-link" data-jump="sec-8">08 输出分辨率</a></td></tr>
+<tr><td>百万点流畅渲染</td><td>rsarray 数组 + scatter_multi + 三件套</td><td><a href="#sec-12" class="jump-link" data-jump="sec-12">12 性能与架构</a> · <a href="#sec-28" class="jump-link" data-jump="sec-28">28 三库联动</a></td></tr>
+<tr><td>从 Matplotlib 迁移</td><td>5 步迁移清单 + 不支持对照</td><td><a href="#sec-14" class="jump-link" data-jump="sec-14">14 FAQ 迁移</a></td></tr>
+<tr><td>报错排查</td><td>排错决策树 + Top 报错速查</td><td><a href="#sec-14" class="jump-link" data-jump="sec-14">14 排错</a> · 上方排错速查表</td></tr>
+</tbody></table>
 <h3 class="section-title">术语表（30+ 术语速查）</h3>
 <table class="data-table">
 <th scope="col"ead><tr><th scope="col">术语</th><th scope="col">解释</th></tr></thead>

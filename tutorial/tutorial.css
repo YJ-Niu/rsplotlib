@@ -1550,6 +1550,34 @@ kbd {
   }
 }
 
+/* ---------- 速查表跳转链接（2026-12-20——data-jump 切章+滚动定位） ---------- */
+.jump-link {
+  color: var(--brand);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--brand);
+  padding-bottom: 1px;
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  cursor: pointer;
+}
+
+.jump-link:hover {
+  color: var(--brand-hover);
+  border-bottom-style: solid;
+  background: var(--brand-soft);
+  border-radius: 2px;
+}
+
+/* 表格内跳转链接：紧凑内边距不打乱行高 */
+.data-table .jump-link {
+  padding: 1px 3px;
+  white-space: nowrap;
+}
+
+/* 跳转目标代码卡高亮反馈（search-flash 复用——2026-12-20 视觉增强层已定义动画） */
+.code-card.search-flash {
+  animation: flash 1.5s ease;
+}
+
 /* ============================================
    2026-12-20：视觉增强层——克制的精致感
    原则：细渐变做层次（非大面积炫色）、微动效做反馈（非入场炫技）、
