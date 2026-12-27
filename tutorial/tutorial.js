@@ -62,6 +62,38 @@
     });
   });
 
+  /* ---------- 图表变体画廊：点击打开源码详情页（2026-12-21） ---------- */
+  // 图表变体分组（sec-16..26）每章 variant-grid 的图片 → 新标签页打开
+  // variant_source.html?img=<文件名>&ch=<章id>，详情页展示大图 + 生成源码。
+  // 委托绑定：图片元素多（311+），逐个绑事件浪费；且 variant_source.html 不存在
+  // 时点击无副作用，不需要额外校验。
+  document.addEventListener('click', (e) => {
+    const img = e.target.closest('.variant-cell img');
+    if (!img) return;
+    e.preventDefault();
+    const cell = img.closest('.variant-cell');
+    const page = img.closest('.page');
+    const ch = page ? page.getAttribute('data-ch') : '';
+    // src 可能是 URL 编码（中文文件名如 plot_00_基础.png → %E5%9F%BA...）
+    // variant_source.html 用 URLSearchParams 读取，这里传解码后的文件名
+    const fileName = decodeURIComponent(img.getAttribute('src').split('/').pop());
+    const url = `variant_source.html?img=${encodeURIComponent(fileName)}&ch=${encodeURIComponent(ch)}`;
+    window.open(url, '_blank', 'noopener');
+  });
+
+  // 键盘可达性：variant-cell 图片加 tabindex + role + title，支持 Enter/Space 打开
+  document.querySelectorAll('.variant-cell img').forEach((img) => {
+    img.setAttribute('tabindex', '0');
+    img.setAttribute('role', 'link');
+    img.setAttribute('title', '点击查看生成源码');
+    img.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        img.click();  // 触发上面的委托 click
+      }
+    });
+  });
+
   /* ---------- 复制代码 ---------- */
   document.querySelectorAll('[data-copy]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
@@ -150,7 +182,9 @@
       if (!targetPage) return;
       const firstCard = targetPage.querySelector('.code-card');
       const scrollTarget = firstCard || targetPage;
-      scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // 2026-12-20：instant 立即定位（保证任何环境都到位）+ smooth 视觉过渡双保险——
+      // 此前纯 smooth 在虚拟时间/打印等环境动画被跳过导致定位不完成（card.top 仍 1583）。
+      scrollTarget.scrollIntoView({ behavior: 'instant', block: 'start' });
       // 高亮反馈：目标代码卡闪一下（search-flash 复用）
       if (firstCard) {
         firstCard.classList.add('search-flash');

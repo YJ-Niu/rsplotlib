@@ -1578,6 +1578,37 @@ kbd {
   animation: flash 1.5s ease;
 }
 
+/* ---------- 跳转链接章节号提示（2026-12-20——sec-11 API 链接尾部 →NN 小标） ---------- */
+.jump-hint {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--fg-faint);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  vertical-align: baseline;
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.jump-link:hover .jump-hint {
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: var(--brand);
+}
+
+/* info-card 内链接：紧凑排列（多 API / 分隔不打乱行） */
+.fb-desc .jump-link {
+  margin-right: 2px;
+}
+
+.fb-desc .jump-hint {
+  margin-left: 2px;
+  padding: 0 3px;
+}
+
 /* ============================================
    2026-12-20：视觉增强层——克制的精致感
    原则：细渐变做层次（非大面积炫色）、微动效做反馈（非入场炫技）、
@@ -1875,4 +1906,58 @@ kbd {
 [data-theme="dark"] .section:hover > .chapter-header .chapter-title::before,
 [data-theme="dark"] .chapter-title:hover::before {
   opacity: 0.9;
+}
+
+/* ============================================
+   2026-12-21：图表变体画廊——点击 affordance
+   variant-grid 图片可点击打开源码详情页（variant_source.html）
+   ============================================ */
+
+/* 图片容器：cursor 提示 + hover 光晕 + 角标提示 */
+.variant-cell {
+  position: relative;
+}
+
+.variant-cell img {
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.variant-cell img:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+[data-theme="dark"] .variant-cell img:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* 右上角「源码」角标（hover 时淡入） */
+.variant-cell::after {
+  content: '源码';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--bg-base);
+  background: var(--brand);
+  border-radius: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+  z-index: 1;
+}
+
+.variant-cell:hover::after {
+  opacity: 0.9;
+}
+
+/* 键盘焦点：outline 高亮（无障碍） */
+.variant-cell img:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 6px;
 }

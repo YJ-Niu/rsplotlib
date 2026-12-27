@@ -4247,6 +4247,33 @@ def _patch_figure_add_subplot():
         if len(args) == 0:
             # matplotlib: add_subplot() 等价于 add_subplot(1, 1, 1)
             args = (1, 1, 1)
+        # 3D 路由（projection='3d'）：与 plt.subplot 同款——创建 Axes3D 推入
+        # axes3d_list（渲染分派靠该列表非空）。此前 add_subplot(projection='3d')
+        # 误创建 2D Axes（无 plot_surface/scatter3d/view_init 等方法）。
+        projection = kwargs.pop('projection', None)
+        if projection is not None and str(projection).lower() == '3d':
+            if len(args) == 1 and isinstance(args[0], int) and not isinstance(args[0], bool):
+                # 三位整数形式（如 131）：拆成 (nrows, ncols, index)
+                pos = args[0]
+                if 100 <= pos <= 999:
+                    args = (pos // 100, (pos // 10) % 10, pos % 10)
+                else:
+                    args = (1, 1, 1)
+            elif len(args) == 3:
+                pass  # 已是 (nrows, ncols, index)
+            else:
+                args = (1, 1, 1)
+            nrows, ncols, index = args
+            if isinstance(index, tuple):
+                index = index[0] if index else 1
+            ax = self.add_subplot_3d(nrows, ncols, index)
+            if kwargs:
+                # Axes3D 无 .set()——逐个 setattr 常用属性（title/labels/limits）
+                for k, v in kwargs.items():
+                    setter = f'set_{k}'
+                    if hasattr(ax, setter):
+                        getattr(ax, setter)(v)
+            return ax
         if len(args) == 1:
             ax = _orig_add_subplot(self, args[0])
         elif len(args) == 3:

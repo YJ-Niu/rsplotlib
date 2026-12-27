@@ -1458,7 +1458,29 @@ pub fn subplots<'a>(
     crate::figure::figure::register_figure(py, number, &fig_py);
     set_current_figure(fig_py.clone_ref(py));
 
-    if total == 1 {
+    // 3D 路由（projection='3d'）：创建 Axes3D 推入 axes3d_list，与 plt.subplot
+    // 同款路径——渲染分派靠 axes3d_list 非空（figure.rs render），各 Axes3D 按
+    // cell (nrows,ncols,index) 分配区域。此前 subplots(subplot_kw={'projection':
+    // '3d'}) 误创建 2D Axes（projection 字段记 '3d' 但无 3D 方法/不入渲染列表）。
+    if proj_str.eq_ignore_ascii_case("3d") {
+        let fig_obj = fig_py.bind(py).as_any().clone();
+        if total == 1 {
+            let ax3 = fig_py
+                .bind(py)
+                .call_method("add_subplot_3d", (1usize, 1usize, 1usize), None)?;
+            PyTuple::new(py, [fig_obj, ax3])
+        } else {
+            let mut py_axes: Vec<Bound<'_, PyAny>> = Vec::new();
+            for k in 1..=(total as u32) {
+                let ax3 = fig_py
+                    .bind(py)
+                    .call_method("add_subplot_3d", (nrows, ncols, k), None)?;
+                py_axes.push(ax3);
+            }
+            let axes_list = PyList::new(py, py_axes)?;
+            PyTuple::new(py, [fig_obj, axes_list.as_any().clone()])
+        }
+    } else if total == 1 {
         let mut ax = Axes::new();
         ax.projection = proj_str.clone();
         // 第十三批：单轴全幅注入（get_position——渲染照旧 (0,1,0,1) 分支——

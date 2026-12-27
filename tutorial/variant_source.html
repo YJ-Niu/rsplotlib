@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>变体源码 · rsplotlib 教程</title>
+<link rel="stylesheet" href="tutorial.css">
+<style>
+  /* ---------- 详情页专属布局（复用 tutorial.css 变量与代码卡样式） ---------- */
+  body.vs-page {
+    display: block;              /* 覆盖教程主体的侧栏布局假设 */
+    min-height: 100vh;
+    background: var(--bg-base);
+    color: var(--fg-primary);
+    font-family: var(--font-sans);
+  }
+  .vs-wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 20px 24px 56px;
+  }
+  .vs-topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .vs-back {
+    color: var(--brand);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .vs-back:hover { color: var(--brand-hover); text-decoration: underline; }
+  .vs-chapter {
+    color: var(--fg-muted);
+    font-size: 13px;
+  }
+  .vs-nav { margin-left: auto; display: flex; gap: 8px; }
+  .vs-nav a {
+    color: var(--fg-secondary);
+    text-decoration: none;
+    font-size: 13px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--bg-surface);
+  }
+  .vs-nav a:hover { color: var(--brand); border-color: var(--brand); }
+  .vs-nav a.disabled { opacity: 0.4; pointer-events: none; }
+  .vs-figure {
+    margin: 0 0 22px;
+    text-align: center;
+  }
+  .vs-img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-surface);
+  }
+  .vs-label {
+    margin-top: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+  .vs-code-card { margin-bottom: 22px; }
+  .vs-code-card .code-pane { max-height: none; }   /* 详情页不限高，整段展示 */
+  .vs-missing {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--fg-muted);
+  }
+  .vs-missing a { color: var(--brand); }
+  .vs-tip {
+    font-size: 12px;
+    color: var(--fg-faint);
+    margin-top: 6px;
+  }
+  @media (max-width: 600px) {
+    .vs-wrap { padding: 14px 14px 40px; }
+    .vs-nav { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body class="vs-page">
+<main class="vs-wrap">
+  <nav class="vs-topbar">
+    <a id="backLink" class="vs-back" href="#" onclick="closeTab(event)">← 返回教程</a>
+    <span id="vsChapter" class="vs-chapter"></span>
+    <span class="vs-nav">
+      <a id="prevImg" href="#" title="上一张（←）">← 上一张</a>
+      <a id="nextImg" href="#" title="下一张（→）">下一张 →</a>
+    </span>
+  </nav>
+
+  <div id="vsMissing" class="vs-missing" hidden>
+    未找到该变体的源码数据。<br><br>
+    <a href="tutorial.html">返回教程首页</a>
+  </div>
+
+  <div id="vsBody" hidden>
+    <figure class="vs-figure">
+      <img id="vsImg" class="vs-img" alt="">
+      <figcaption id="vsLabel" class="vs-label"></figcaption>
+    </figure>
+
+    <div class="code-card vs-code-card">
+      <div class="code-card-header">
+        <span class="code-file" id="vsFile"></span>
+        <button class="copy-btn" id="vsCopy" aria-label="复制源码">复制</button>
+      </div>
+      <div class="code-pane"><pre><code id="vsCode"></code></pre></div>
+      <div class="vs-tip">源码来自 tutorial_sections.json（图片生成脚本），可直接复制运行。</div>
+    </div>
+  </div>
+</main>
+
+<script src="variant_sources.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- 主题：与 tutorial.html 同一份 localStorage 键 ---------- */
+  var THEME_KEY = 'rsplotlib-theme';
+  var root = document.documentElement;
+  var saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch (e) {}
+  if (saved !== 'light' && saved !== 'dark') {
+    saved = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+  }
+  root.setAttribute('data-theme', saved);
+  document.title = document.title; // 保持静态标题
+
+  /* ---------- 查询参数 ---------- */
+  var params = new URLSearchParams(location.search);
+  var imgName = params.get('img') || '';
+  var ch = params.get('ch') || '';
+
+  var sources = window.VARIANT_SOURCES || {};
+  var order = window.VARIANT_ORDER || {};
+  var entry = sources[imgName];
+
+  var elMissing = document.getElementById('vsMissing');
+  var elBody = document.getElementById('vsBody');
+  var backLink = document.getElementById('backLink');
+  var prevBtn = document.getElementById('prevImg');
+  var nextBtn = document.getElementById('nextImg');
+
+  // 返回教程：关闭当前标签页（由 tutorial.html 打开的新窗口）
+  function closeTab(e) {
+    e.preventDefault();
+    // 尝试关闭（仅对 window.open 打开的窗口有效）
+    window.close();
+    // 兼容：如果无法关闭（用户直接打开的），跳转到教程
+    setTimeout(function() {
+      window.location.href = 'tutorial.html' + (ch ? '#' + encodeURIComponent(ch) : '');
+    }, 100);
+  }
+  backLink.onclick = closeTab;
+
+  function hrefFor(name) {
+    return 'variant_source.html?img=' + encodeURIComponent(name) + '&ch=' + encodeURIComponent(ch);
+  }
+
+  if (!entry) {
+    elMissing.hidden = false;
+    prevBtn.classList.add('disabled');
+    nextBtn.classList.add('disabled');
+    return;
+  }
+
+  elBody.hidden = false;
+
+  /* ---------- 渲染 ---------- */
+  var img = document.getElementById('vsImg');
+  img.src = 'tutorial_images/' + encodeURIComponent(imgName);
+  img.alt = entry.file;
+  document.getElementById('vsLabel').textContent = imgName;
+  document.getElementById('vsFile').textContent = entry.file;
+  document.getElementById('vsChapter').textContent =
+    '图表变体 · ' + entry.chapter + (ch ? '（' + ch + '）' : '');
+  document.title = entry.file + ' · rsplotlib 变体源码';
+
+  /* 轻量 Python 高亮：单遍分词（注释/字符串/关键字），输出用既有 .c/.s/.k 样式。
+     先转义 & < >，再对转义后文本做单遍替换——插入的 span 不会被二次处理。 */
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  var KEYWORDS = /\b(import|from|as|def|class|for|while|in|if|elif|else|return|None|True|False|and|or|not|is|lambda|with|try|except|finally|raise|pass|break|continue|global|yield|assert|del|print)\b/;
+  function highlight(code) {
+    var escaped = escapeHtml(code);
+    var pattern = new RegExp(
+      '(#[^\\n]*)' +                                    // 注释
+      "|('(?:[^'\\\\\\n]|\\\\.)*'|\"(?:[^\"\\\\\\n]|\\\\.)*\")" + // 字符串（单/双引号，含转义）
+      '|(' + KEYWORDS.source.slice(2, -2) + ')',        // 关键字（去掉外层 \\b）
+      'gm'
+    );
+    return escaped.replace(pattern, function (m, comment, str, kw) {
+      if (comment !== undefined) return '<span class="c">' + comment + '</span>';
+      if (str !== undefined) return '<span class="s">' + str + '</span>';
+      return '<span class="k">' + kw + '</span>';
+    });
+  }
+  document.getElementById('vsCode').innerHTML = highlight(entry.code);
+
+  /* ---------- 复制 ---------- */
+  var copyBtn = document.getElementById('vsCopy');
+  copyBtn.addEventListener('click', async function () {
+    try {
+      await navigator.clipboard.writeText(entry.code);
+      copyBtn.textContent = '已复制';
+      copyBtn.classList.add('copied');
+      setTimeout(function () { copyBtn.textContent = '复制'; copyBtn.classList.remove('copied'); }, 1800);
+    } catch (e) {
+      copyBtn.textContent = '复制失败';
+      setTimeout(function () { copyBtn.textContent = '复制'; }, 1800);
+    }
+  });
+
+  /* ---------- 上一张 / 下一张（同章顺序） ---------- */
+  var list = order[ch] || [];
+  var idx = list.indexOf(imgName);
+  function bindNav(el, target) {
+    if (target === null || target === undefined || !list[target]) {
+      el.classList.add('disabled');
+      return;
+    }
+    el.href = hrefFor(list[target]);
+  }
+  bindNav(prevBtn, idx > 0 ? idx - 1 : null);
+  bindNav(nextBtn, idx >= 0 && idx < list.length - 1 ? idx + 1 : null);
+
+  /* 键盘 ←/→ 翻页（无修饰键、非输入焦点时） */
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var tag = document.activeElement ? document.activeElement.tagName : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'ArrowLeft' && prevBtn.href && !prevBtn.classList.contains('disabled')) location.href = prevBtn.href;
+    if (e.key === 'ArrowRight' && nextBtn.href && !nextBtn.classList.contains('disabled')) location.href = nextBtn.href;
+  });
+})();
+</script>
+</body>
+</html>
