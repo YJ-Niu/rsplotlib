@@ -1465,9 +1465,10 @@ pub fn subplots<'a>(
     if proj_str.eq_ignore_ascii_case("3d") {
         let fig_obj = fig_py.bind(py).as_any().clone();
         if total == 1 {
-            let ax3 = fig_py
-                .bind(py)
-                .call_method("add_subplot_3d", (1usize, 1usize, 1usize), None)?;
+            let ax3 =
+                fig_py
+                    .bind(py)
+                    .call_method("add_subplot_3d", (1usize, 1usize, 1usize), None)?;
             PyTuple::new(py, [fig_obj, ax3])
         } else {
             let mut py_axes: Vec<Bound<'_, PyAny>> = Vec::new();

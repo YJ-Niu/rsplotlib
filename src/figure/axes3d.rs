@@ -152,8 +152,14 @@ impl Axes3D {
         if z.len() != ny || z.iter().any(|r| r.len() != nx) {
             return Err(PyValueError::new_err("Z shape must match (len(y), len(x))"));
         }
-        self.surfaces
-            .push((x, y, z, cmap.unwrap_or_else(|| "viridis".to_string()), true, alpha.unwrap_or(1.0)));
+        self.surfaces.push((
+            x,
+            y,
+            z,
+            cmap.unwrap_or_else(|| "viridis".to_string()),
+            true,
+            alpha.unwrap_or(1.0),
+        ));
         Ok(())
     }
 
@@ -606,7 +612,9 @@ impl Axes3D {
         };
         let (yax_a, yay_a, _) = ppx(ye_a);
         let (yax_b, yay_b, _) = ppx(ye_b);
-        let ylen = (((yax_b - yax_a).powi(2) + (yay_b - yay_a).powi(2))).sqrt().max(1e-9);
+        let ylen = ((yax_b - yax_a).powi(2) + (yay_b - yay_a).powi(2))
+            .sqrt()
+            .max(1e-9);
         // 指向 y 大值端（小→大）
         let y_ux = (yax_b - yax_a) / ylen;
         let y_uy = (yay_b - yay_a) / ylen;
@@ -633,7 +641,9 @@ impl Axes3D {
         };
         let (zax_a, yay_a, _) = ppx(ze_a);
         let (zax_b, yay_b, _) = ppx(ze_b);
-        let zlen = (((zax_b - zax_a).powi(2) + (yay_b - yay_a).powi(2))).sqrt().max(1e-9);
+        let zlen = ((zax_b - zax_a).powi(2) + (yay_b - yay_a).powi(2))
+            .sqrt()
+            .max(1e-9);
         // 指向 z 小值端（大→小）
         let z_ux = (zax_b - zax_a) / zlen;
         let z_uy = (yay_b - yay_a) / zlen;
@@ -670,7 +680,8 @@ impl Axes3D {
         // labeldeltas = (pad 3.5 + 8) × deltas_per_point × deltas；deltas_per_point
         // = 48/(72×(轴宽+高)英寸)——dpi 在 render 签名中不可得，以 rect 像素 ÷72
         // 折算点（dpi 约掉，量纲正确）。
-        let label_deltas = crate::figure::proj3d::tick_label_deltas(limits, rect.2 / 72.0, rect.3 / 72.0);
+        let label_deltas =
+            crate::figure::proj3d::tick_label_deltas(limits, rect.2 / 72.0, rect.3 / 72.0);
         // 对齐（ground-truth 目测 mpl 默认视角）：x=Center/Top（底边下方）、
         // y=Center/Top（底右边下方）、z=Left/Center（2026-12-21 用户要求刻度值
         // 移出轴外——Left 使文字从锚点向右延伸，配合 off 外推锚点即落在轴外侧；

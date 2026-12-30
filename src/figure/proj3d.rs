@@ -266,8 +266,10 @@ pub fn compute_highs(proj: &Proj3d, bounds: [(f64, f64); 3]) -> [bool; 3] {
     // 8 角点投影 NDC（与 mpl _transformed_cube 同款顺序——z 面分组：k 0-3 = z=min
     // 环 (min,min)→(max,min)→(max,max)→(min,max)，k 4-7 = z=max 环同序；PLANES
     // 索引依赖此顺序——位掩码顺序（k&1=x）与 PLANES 不匹配致非默认视角 highs 错）。
+    // clippy 1.101 needless_range_loop 修复：环序计算需同时用 k 的商/余数，改用
+    // enumerate 迭代器形式满足 lint（语义逐字节不变）。
     let mut corner_ndc = [(0.0f64, 0.0f64, 0.0f64); 8];
-    for k in 0..8usize {
+    for (k, slot) in corner_ndc.iter_mut().enumerate() {
         let iz = k / 4; // 0/1：z 面
         let r = k % 4; // 环内位置
         let ix = [0.0f64, 1.0, 1.0, 0.0][r]; // mpl 环序 x 位
@@ -277,13 +279,17 @@ pub fn compute_highs(proj: &Proj3d, bounds: [(f64, f64); 3]) -> [bool; 3] {
             if iy != 0.0 { bounds[1].1 } else { bounds[1].0 },
             if iz != 0 { bounds[2].1 } else { bounds[2].0 },
         );
-        corner_ndc[k] = proj.project(p);
+        *slot = proj.project(p);
     }
     // 每轴两平行面（PLANES[2i]/[2i+1]）平均 NDC z 比较——mpl 语义：z 小 = 近
     let mut highs = [false; 3];
     for i in 0..3 {
         let m0: f64 = PLANES[2 * i].iter().map(|&k| corner_ndc[k].2).sum::<f64>() / 4.0;
-        let m1: f64 = PLANES[2 * i + 1].iter().map(|&k| corner_ndc[k].2).sum::<f64>() / 4.0;
+        let m1: f64 = PLANES[2 * i + 1]
+            .iter()
+            .map(|&k| corner_ndc[k].2)
+            .sum::<f64>()
+            / 4.0;
         highs[i] = m0 < m1; // mpl means_z0 < means_z1
     }
     highs
@@ -328,11 +334,7 @@ pub fn tick_edge_points(
 /// mpl _get_updated_ticks 的标签偏移量：(tick.pad + default_label_offset=8) ×
 /// deltas_per_point × deltas，deltas_per_point = 48 / (72×(轴宽+高)英寸)，
 /// deltas = (max-min)×0.08（_calc_centers_deltas）。返回各轴 labeldeltas。
-pub fn tick_label_deltas(
-    limits: [(f64, f64); 3],
-    ax_w_in: f64,
-    ax_h_in: f64,
-) -> [f64; 3] {
+pub fn tick_label_deltas(limits: [(f64, f64); 3], ax_w_in: f64, ax_h_in: f64) -> [f64; 3] {
     let ax_points = 72.0 * (ax_w_in + ax_h_in);
     let deltas_per_point = 48.0 / ax_points.max(1e-9);
     // mpl tick.get_pad() 默认 3.5（xtick.major.pad）+ default_label_offset 8；

@@ -88,7 +88,19 @@ pub fn register_named_family(family: &str, data: Vec<u8>) {
 /// 记录默认 "sans-serif" 字体二进制，解析为 face 供 glyph 覆盖查询。
 /// 幂等：仅首次调用生效（`OnceLock`）。
 pub fn set_default_face(data: Vec<u8>) {
+    // PDF 嵌入（P1.4）需原始 TTF 字节——与 face 解析并行存储（clone 一次，
+    // 启动期一次性开销，量小）。
+    DEFAULT_FONT_BYTES.get_or_init(|| Some(data.clone()));
     DEFAULT_FACE.get_or_init(|| OwnedFace::from_vec(data, 0).ok());
+}
+
+/// 默认 sans-serif 字体的原始 TTF 二进制（PDF FontFile2 嵌入 + 度量共用）。
+/// None = 启动期未注册任何默认字体。
+static DEFAULT_FONT_BYTES: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+
+/// 读取默认 sans-serif 字体二进制（None = 未注册）。
+pub fn default_font_bytes() -> Option<Vec<u8>> {
+    DEFAULT_FONT_BYTES.get().and_then(|o| o.as_ref()).cloned()
 }
 
 /// 记录全局 bold 字体二进制（2026-12-19——fontweight='bold' 显式加粗链路）。
@@ -385,6 +397,13 @@ pub fn resolve_font_family(text: &str, explicit_family: Option<&str>) -> String 
 pub fn debug_font_stack() -> Vec<String> {
     let s = stack().read().unwrap();
     s.iter().map(|e| e.family.clone()).collect()
+}
+
+/// Python 可调用：返回默认 sans-serif 字体二进制（调试/诊断用）。
+/// PDF 子集化诊断：确认 default_font_bytes 与渲染实际字体是否一致。
+#[pyfunction]
+pub fn debug_default_font_bytes() -> Option<Vec<u8>> {
+    default_font_bytes()
 }
 
 /// Python 可调用：测试某段文本会选择哪个字体（调试用）。

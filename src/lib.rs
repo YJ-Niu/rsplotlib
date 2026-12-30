@@ -486,6 +486,11 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(utils::font_stack::glyph_supported, m)?)?;
     m.add_function(wrap_pyfunction!(utils::font_stack::debug_font_stack, m)?)?;
     m.add_function(wrap_pyfunction!(utils::font_stack::debug_select_family, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        utils::font_stack::debug_default_font_bytes,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(utils::pdf_backend::debug_subset_ttf, m)?)?;
     m.add_function(wrap_pyfunction!(figure::figure::get_default_figsize, m)?)?;
     m.add_function(wrap_pyfunction!(figure::figure::get_default_dpi, m)?)?;
     m.add_function(wrap_pyfunction!(core::colors::color_to_rgba, m)?)?;

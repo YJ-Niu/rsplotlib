@@ -872,6 +872,7 @@ impl Figure {
             // 文件对象无扩展名可推断——仅显式 format= 决定格式（默认 PNG）
             let is_svg = fmt_ref.map(|f| f == "svg").unwrap_or(false);
             let is_jpg = fmt_ref.map(|f| f == "jpg" || f == "jpeg").unwrap_or(false);
+            let is_pdf = fmt_ref.map(|f| f == "pdf").unwrap_or(false);
             let used_dpi = dpi.unwrap_or(self.dpi);
             let font_scale = used_dpi / 72.0;
             let res = if self.dpi > 0.0 {
@@ -888,6 +889,24 @@ impl Figure {
                 if is_svg {
                     let content = self.render_svg_string(py, out_w, out_h, font_scale)?;
                     filename.call_method1("write", (PyBytes::new(py, content.as_bytes()),))?;
+                } else if is_pdf {
+                    // PDF（format='pdf'）：SVG 渲染管线 → pdf-writer 转字节流。
+                    // 字体嵌入：默认 sans TTF 二进制（font_stack 启动期注册），
+                    // 未注册时 PDF 仍有效（文本跳过）。
+                    let svg_content = self.render_svg_string(py, out_w, out_h, font_scale)?;
+                    let width_in = out_w as f64 / used_dpi;
+                    let height_in = out_h as f64 / used_dpi;
+                    let font_ttf = crate::utils::font_stack::default_font_bytes();
+                    let bytes = crate::utils::pdf_backend::svg_to_pdf_bytes(
+                        &svg_content,
+                        width_in,
+                        height_in,
+                        font_ttf,
+                    )
+                    .map_err(|e| {
+                        PyRuntimeError::new_err(format!("Failed to generate PDF: {}", e))
+                    })?;
+                    filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
                 } else if is_jpg {
                     let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
                     // tight 裁剪（2026-12-19——mpl savefig tight 语义）
@@ -998,6 +1017,8 @@ impl Figure {
                     Some("jpg".to_string())
                 } else if lower.ends_with(".svg") {
                     Some("svg".to_string())
+                } else if lower.ends_with(".pdf") {
+                    Some("pdf".to_string())
                 } else {
                     return Err(PyValueError::new_err(format!(
                         "Format could not be determined from file extension: '{filename}'"
@@ -1037,13 +1058,51 @@ impl Figure {
                 self.write_rgb_jpg(filename, &rgb, out_w, out_h, q)
             }
             // SVG（format='svg' 或扩展名推断）
-            _ => {
+            Some("svg") => {
                 // 使用完整像素尺寸作为SVG坐标空间，确保字体大小正确
                 let mut content = self.render_svg_string(py, out_w, out_h, font_scale)?;
                 // 后处理：设置SVG物理尺寸为英寸单位，与matplotlib一致
                 let width_in = out_w as f64 / used_dpi;
                 let height_in = out_h as f64 / used_dpi;
                 // plotters SVGBackend 输出 width="pixel_width" height="pixel_height"，替换为英寸单位
+                content = content
+                    .replacen(
+                        &format!("width=\"{}\"", out_w),
+                        &format!("width=\"{:.4}in\"", width_in),
+                        1,
+                    )
+                    .replacen(
+                        &format!("height=\"{}\"", out_h),
+                        &format!("height=\"{:.4}in\"", height_in),
+                        1,
+                    );
+                std::fs::write(filename, content)
+                    .map_err(|e| PyRuntimeError::new_err(format!("Failed to write SVG: {}", e)))?;
+                Ok(())
+            }
+            // PDF（format='pdf' 或扩展名推断）：SVG 渲染管线 → pdf-writer 转换
+            // （rect/polyline/circle/text + Type0 TTF 嵌入——P1.4）
+            Some("pdf") => {
+                let width_in = out_w as f64 / used_dpi;
+                let height_in = out_h as f64 / used_dpi;
+                let svg_content = self.render_svg_string(py, out_w, out_h, font_scale)?;
+                let font_ttf = crate::utils::font_stack::default_font_bytes();
+                let pdf_bytes = crate::utils::pdf_backend::svg_to_pdf_bytes(
+                    &svg_content,
+                    width_in,
+                    height_in,
+                    font_ttf,
+                )
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to generate PDF: {}", e)))?;
+                std::fs::write(filename, pdf_bytes)
+                    .map_err(|e| PyRuntimeError::new_err(format!("Failed to write PDF: {}", e)))?;
+                Ok(())
+            }
+            // 未知格式回退到 SVG（保持向后兼容）
+            _ => {
+                let mut content = self.render_svg_string(py, out_w, out_h, font_scale)?;
+                let width_in = out_w as f64 / used_dpi;
+                let height_in = out_h as f64 / used_dpi;
                 content = content
                     .replacen(
                         &format!("width=\"{}\"", out_w),
