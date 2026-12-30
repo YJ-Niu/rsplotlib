@@ -325,3 +325,121 @@ def test_savefig_pdf_rotated_text_matrix(tmp_path):
                 assert abs(a) < 0.01, f"旋转 Tm a 非 0: {a}"
                 assert abs(d) < 0.01, f"旋转 Tm d 非 0: {d}"
     assert rot_found, "旋转文本块未找到（ylabel 270° 缺失）"
+
+
+# ==================== WebP 输出（P1.4，2026-12-30） ====================
+
+
+def _webp_kind(data: bytes) -> str:
+    """WebP 帧类型：VP8L（无损）/ VP8（有损）。"""
+    if b"VP8L" in data[:20]:
+        return "lossless"
+    if b"VP8 " in data[:20]:
+        return "lossy"
+    return "?"
+
+
+def _webp_header_ok(data: bytes) -> bool:
+    """RIFF 容器 + WEBP 标记（WebP 规范头部）。"""
+    return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
+
+def test_savefig_webp_extension(tmp_path):
+    """.webp 扩展名推断入口：默认无损 VP8L（图表内容精确无损且体积优）。"""
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    out = tmp_path / "chart.webp"
+    fig.savefig(str(out))
+    plt.close(fig)
+    data = out.read_bytes()
+    assert _webp_header_ok(data), "WebP 头部无效（RIFF/WEBP 标记缺失）"
+    assert _webp_kind(data) == "lossless", f"默认应为无损 VP8L，实际 {_webp_kind(data)}"
+    assert len(data) > 256
+
+
+def test_savefig_webp_explicit_format(tmp_path):
+    """format='webp' 显式参数入口（无扩展名场景）。"""
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [2, 5, 1])
+    out = tmp_path / "chart_noext"
+    fig.savefig(str(out), format="webp")
+    plt.close(fig)
+    data = out.read_bytes()
+    assert _webp_header_ok(data)
+    assert _webp_kind(data) == "lossless"
+
+
+def test_savefig_webp_bytesio():
+    """文件对象（BytesIO）入口——write 协议路径，默认无损。"""
+    import io
+
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    buf = io.BytesIO()
+    fig.savefig(buf, format="webp")
+    plt.close(fig)
+    data = buf.getvalue()
+    assert _webp_header_ok(data)
+    assert _webp_kind(data) == "lossless"
+
+
+def test_savefig_webp_lossy_toggle(tmp_path):
+    """lossy=True 切有损 VP8（quality 参数生效）。
+
+    语义：默认无损 VP8L（图表内容精确无损）；lossy=True 显式切有损 VP8
+    （照片类内容或极限体积用）。image-webp 有损编码器对图表反大于无损
+    （q90 > VP8L 实证）——故默认无损，lossy 是显式 opt-in。
+    """
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    out_lossy = tmp_path / "lossy.webp"
+    fig.savefig(str(out_lossy), lossy=True)
+    plt.close(fig)
+    data = out_lossy.read_bytes()
+    assert _webp_header_ok(data)
+    assert _webp_kind(data) == "lossy", f"lossy=True 应为 VP8，实际 {_webp_kind(data)}"
+
+    # quality 参数：低质量体积更小（有损编码单调性）
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    out_q50 = tmp_path / "lossy_q50.webp"
+    fig.savefig(str(out_q50), lossy=True, quality=50)
+    plt.close(fig)
+    data_q50 = out_q50.read_bytes()
+    assert _webp_kind(data_q50) == "lossy"
+    assert len(data_q50) < len(data), "q50 应小于 q90（有损质量单调性）"
+
+
+def test_savefig_webp_png_unaffected(tmp_path):
+    """PNG 回归：WebP 分支不影响既有格式。"""
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    out = tmp_path / "chart.png"
+    fig.savefig(str(out))
+    plt.close(fig)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def test_savefig_webp_lossless_vs_png_size(tmp_path):
+    """默认无损 WebP 体积合理（与 PNG 同量级——图表内容无损压缩）。
+
+    不设严格 < PNG 判据（image-webp 无损编码器压缩比不及 libwebp 全力，
+    且 PNG 索引量化对少色图表有优势）；仅验证体积在合理范围（< 5× PNG）。
+    """
+    import math
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    x = [i * 0.1 for i in range(50)]
+    y = [math.sin(v) for v in x]
+    ax.plot(x, y, label="sin(x)", color="tab:blue", marker="o", markersize=4)
+    ax.set_title("WebP size test", fontsize=14)
+    out_webp = tmp_path / "size.webp"
+    fig.savefig(str(out_webp))
+    out_png = tmp_path / "size.png"
+    fig.savefig(str(out_png))
+    plt.close(fig)
+    webp_size = out_webp.stat().st_size
+    png_size = out_png.stat().st_size
+    assert webp_size < png_size * 5, (
+        f"WebP 体积异常：{webp_size} vs PNG {png_size}"
+    )

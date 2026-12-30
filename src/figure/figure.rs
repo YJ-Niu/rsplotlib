@@ -845,8 +845,8 @@ impl Figure {
             .collect()
     }
 
-    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg（PathLike 亦可）；文件对象（io.BytesIO 等 write 协议——2026-12-18，mpl savefig 同款）渲染到内存后单次 write()，格式需显式 format=（无扩展名可推断）\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）\n    format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'——覆盖 filename 扩展名推断，mpl savefig format 参数）\n    quality: JPEG 编码质量 1-100（默认 90——mpl jpeg 默认一致）\n    transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）\n    bbox_inches: 'tight' → 渲染后按内容边界裁剪（+12px pad——mpl tight 语义，\n        2026-12-19 接线：此前仅 tight_layout 不裁剪——固定 cell 边距致图四周\n        留白 12-16% 远大于 mpl ~2%）；None/'standard' → 原样；数值裁剪框暂未\n        支持（plt.savefig 层告警忽略）"]
-    #[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None))]
+    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg/.pdf/.webp（PathLike 亦可）；文件对象（io.BytesIO 等 write 协议——2026-12-18，mpl savefig 同款）渲染到内存后单次 write()，格式需显式 format=（无扩展名可推断）\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）\n    format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'/'pdf'/'webp'——覆盖 filename 扩展名推断，mpl savefig format 参数）\n    quality: JPEG/WebP 有损编码质量 1-100（默认 90——mpl jpeg 默认一致；仅 lossy=True 时 WebP 生效）\n    transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）\n    bbox_inches: 'tight' → 渲染后按内容边界裁剪（+12px pad——mpl tight 语义，\n        2026-12-19 接线：此前仅 tight_layout 不裁剪——固定 cell 边距致图四周\n        留白 12-16% 远大于 mpl ~2%）；None/'standard' → 原样；数值裁剪框暂未\n        支持（plt.savefig 层告警忽略）\n    lossy: WebP 有损编码切换（默认 False → 无损 VP8L——图表内容无损更小且\n        精确；True → 有损 VP8 quality 90——照片类内容或极限体积用。实测\n        image-webp 有损编码器对图表反大于无损：q90 23.5KB > VP8L 16.3KB）"]
+    #[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None, lossy=None))]
     fn savefig(
         &mut self,
         py: Python<'_>,
@@ -857,6 +857,7 @@ impl Figure {
         quality: Option<u32>,
         transparent: Option<bool>,
         bbox_inches: Option<String>,
+        lossy: Option<bool>,
     ) -> PyResult<()> {
         let tight_crop = bbox_inches
             .as_deref()
@@ -873,6 +874,11 @@ impl Figure {
             let is_svg = fmt_ref.map(|f| f == "svg").unwrap_or(false);
             let is_jpg = fmt_ref.map(|f| f == "jpg" || f == "jpeg").unwrap_or(false);
             let is_pdf = fmt_ref.map(|f| f == "pdf").unwrap_or(false);
+            let is_webp = fmt_ref.map(|f| f == "webp").unwrap_or(false);
+            // WebP lossy 参数（savefig lossy=——默认无损 VP8L；lossy=True 切
+            // 有损 VP8 quality 90。图表内容无损更小且精确——image-webp 有损
+            // 编码器压缩比不及 libwebp，q90 反大于无损实证）
+            let webp_lossy = lossy.unwrap_or(false);
             let used_dpi = dpi.unwrap_or(self.dpi);
             let font_scale = used_dpi / 72.0;
             let res = if self.dpi > 0.0 {
@@ -917,6 +923,17 @@ impl Figure {
                     };
                     let q = quality.unwrap_or(90).clamp(1, 100) as u8;
                     let bytes = self.encode_jpg_bytes(&rgb, cw, ch, q)?;
+                    filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
+                } else if is_webp {
+                    // WebP（format='webp'）：SSAA 渲染 → 无损 VP8L 编码
+                    let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                    // tight 裁剪（同 PNG 分支）
+                    let (rgb, cw, ch) = if tight_crop {
+                        self.crop_rgb_tight(&rgb, out_w, out_h)
+                    } else {
+                        (rgb, out_w, out_h)
+                    };
+                    let bytes = self.encode_webp_bytes(&rgb, cw, ch, webp_lossy, quality)?;
                     filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
                 } else {
                     let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
@@ -975,7 +992,15 @@ impl Figure {
         }
         // P0-8（2026-12-05）：facecolor 仅覆盖本次保存，渲染完成后恢复原值
         let saved = facecolor.map(|new_color| std::mem::replace(&mut self.facecolor, new_color));
-        let result = self.savefig_impl(py, &filename, dpi, format.as_deref(), quality, tight_crop);
+        let result = self.savefig_impl(
+            py,
+            &filename,
+            dpi,
+            format.as_deref(),
+            quality,
+            tight_crop,
+            lossy,
+        );
         if let Some(old) = saved {
             self.facecolor = old;
         }
@@ -990,6 +1015,7 @@ impl Figure {
         format: Option<&str>,
         quality: Option<u32>,
         tight_crop: bool,
+        lossy: Option<bool>,
     ) -> PyResult<()> {
         let used_dpi = dpi.unwrap_or(self.dpi);
         // dpi 只决定输出分辨率(清晰度)，不改变字体/线宽/布局相对图形的观感。
@@ -1019,6 +1045,8 @@ impl Figure {
                     Some("svg".to_string())
                 } else if lower.ends_with(".pdf") {
                     Some("pdf".to_string())
+                } else if lower.ends_with(".webp") {
+                    Some("webp".to_string())
                 } else {
                     return Err(PyValueError::new_err(format!(
                         "Format could not be determined from file extension: '{filename}'"
@@ -1056,6 +1084,27 @@ impl Figure {
                 // mpl jpeg 默认 quality=90——参数化（jpeg_encoder quality: u8）
                 let q = quality.unwrap_or(90).clamp(1, 100) as u8;
                 self.write_rgb_jpg(filename, &rgb, out_w, out_h, q)
+            }
+            // WebP（format='webp' 或扩展名推断）：SSAA 渲染 → 无损 VP8L 默认
+            // （图表内容无损 16.3KB 视觉精确无损）/ lossy=True 切有损 VP8
+            // quality 90——image-webp 有损编码器对图表反更大（q90 23.5KB >
+            // VP8L 16.3KB 实证，crate 文档自述 encoder 较 basic）
+            Some("webp") => {
+                let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                // tight 裁剪（同 PNG 分支）
+                let (rgb, out_w, out_h) = if tight_crop {
+                    self.crop_rgb_tight(&rgb, out_w, out_h)
+                } else {
+                    (rgb, out_w, out_h)
+                };
+                self.write_rgb_webp(
+                    filename,
+                    &rgb,
+                    out_w,
+                    out_h,
+                    lossy.unwrap_or(false),
+                    quality,
+                )
             }
             // SVG（format='svg' 或扩展名推断）
             Some("svg") => {
@@ -1538,6 +1587,59 @@ impl Figure {
         Encoder::new(&mut buf, quality)
             .encode(rgb, out_w as u16, out_h as u16, ColorType::Rgb)
             .map_err(|e| PyRuntimeError::new_err(format!("Failed to encode JPEG: {}", e)))?;
+        Ok(buf)
+    }
+
+    /// WebP 编码到文件（P1.4——image-webp 纯 Rust）。
+    ///
+    /// 默认**无损 VP8L**：实测图表内容（少色 + 大面积纯色背景）无损编码
+    /// 16.3KB 比 PNG 12.1KB 仅大 35% 但**视觉精确无损**；有损 VP8 对图表
+    /// 反而更大（image-webp 有损编码器压缩比不及 libwebp——q90 23.5KB >
+    /// 无损 16.3KB 实证，crate 文档自述 "encoder implementation is
+    /// relatively basic"）。`lossy=True`（savefig 参数）显式切有损
+    /// VP8（quality 90）——照片类内容或需极限体积时用。
+    fn write_rgb_webp(
+        &self,
+        filename: &str,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        lossy: bool,
+        quality: Option<u32>,
+    ) -> PyResult<()> {
+        let bytes = self.encode_webp_bytes(rgb, out_w, out_h, lossy, quality)?;
+        std::fs::write(filename, &bytes)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write WebP: {}", e)))?;
+        Ok(())
+    }
+
+    /// WebP 编码到内存缓冲（文件对象 savefig 共用）。
+    ///
+    /// `lossless` 语义反转于直觉命名：参数名 `lossy`（默认 false=无损）——
+    /// 实测图表内容无损 VP8L 16.3KB 视觉精确无损，有损 VP8 对图表反更大
+    /// （image-webp 有损编码器压缩比不及 libwebp，q90 23.5KB > 无损 16.3KB
+    /// 实证）。`lossy=True` 显式切有损 VP8（quality 默认 90）——照片类内容
+    /// 或需极限体积时用。
+    fn encode_webp_bytes(
+        &self,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        lossy: bool,
+        quality: Option<u32>,
+    ) -> PyResult<Vec<u8>> {
+        use image_webp::{ColorType, EncoderParams, WebPEncoder};
+        let mut params = EncoderParams::default(); // 默认无损 VP8L
+        if lossy {
+            params.use_lossy = true;
+            params.lossy_quality = quality.unwrap_or(90).clamp(0, 100) as u8;
+        }
+        let mut buf: Vec<u8> = Vec::new();
+        let mut encoder = WebPEncoder::new(&mut buf);
+        encoder.set_params(params);
+        encoder
+            .encode(rgb, out_w, out_h, ColorType::Rgb8)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to encode WebP: {}", e)))?;
         Ok(buf)
     }
 

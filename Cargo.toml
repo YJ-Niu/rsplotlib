@@ -24,6 +24,9 @@ pdf-writer = "0.16"
 # PDF FontFile2 流压缩（FlateDecode——未压缩 TTF 嵌入使 PDF 达 20MB+；
 # miniz_oxide 已是 pdf-writer 传递依赖，此处显式声明直接引用）。
 miniz_oxide = "0.9.1"
+# P1.4: WebP 输出格式（image-webp：image-rs 项目纯 Rust WebP 编解码，
+# 无损 VP8L 编码，无 unsafe、无 C 依赖——与项目 Rust 纯实现风格一致）。
+image-webp = "0.2"
 
 [profile.release]
 opt-level = 3          # 通常 opt-level=2 已经足够，3 可能带来边际收益而时间翻倍

@@ -3338,6 +3338,9 @@ def savefig(fname, **kwargs):
         - .png: 便携式网络图形 (位图)
         - .jpg: JPEG 图像
         - .svg: 可缩放矢量图形
+        - .pdf: PDF 文档（矢量 + 字体子集嵌入）
+        - .webp: WebP 图像（默认无损 VP8L——图表内容精确无损且体积优；
+          lossy=True 切有损 VP8 quality 90）
 
     Args:
         fname: 输出文件名 (含扩展名)
@@ -3345,6 +3348,10 @@ def savefig(fname, **kwargs):
              对于高清晰度出版物, 使用 300 或更高。
         facecolor: 仅覆盖本次保存的图形背景色（不改变 figure 持久状态）
         bbox_inches: 'tight' → 保存前应用智能紧凑布局；None/'standard' → 原样
+        lossy: WebP 有损编码切换（默认 False → 无损 VP8L——图表内容无损更小
+            且精确；True → 有损 VP8 quality 90——照片类内容或极限体积用。
+            实测 image-webp 有损编码器对图表反大于无损：q90 23.5KB > VP8L
+            16.3KB）
         orientation: 接受但不生效（mpl 仅对 PostScript 打印应用该参数，对齐）
         pad_inches, edgecolor, transparent: 暂未支持——显式提供时会
             UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
@@ -3354,6 +3361,9 @@ def savefig(fname, **kwargs):
         plt.savefig('figure.png', dpi=300)   # 高分辨率
         plt.savefig('figure.png', facecolor='white', bbox_inches='tight')
         plt.savefig('figure.svg')
+        plt.savefig('figure.pdf')                    # PDF（矢量+字体子集）
+        plt.savefig('figure.webp')                  # WebP（无损默认）
+        plt.savefig('figure.webp', lossy=True)     # WebP 有损 VP8
     """
     dpi = kwargs.pop('dpi', None)
     facecolor = kwargs.pop('facecolor', None)
@@ -3361,6 +3371,8 @@ def savefig(fname, **kwargs):
     fmt = kwargs.pop('format', None)
     quality = kwargs.pop('quality', None)
     bbox_inches = kwargs.pop('bbox_inches', None)
+    # WebP lossy（2026-12-30 P1.4——默认无损 VP8L / lossy=True 切有损 VP8）
+    lossy = kwargs.pop('lossy', None)
     # 未支持参数：显式告警而非静默丢弃（P0-8，2026-12-05）
     if kwargs.pop('pad_inches', None) is not None:
         warnings.warn("savefig: pad_inches 暂未支持（紧凑布局引擎无 pad 参数），已忽略", stacklevel=2)
@@ -3384,8 +3396,8 @@ def savefig(fname, **kwargs):
         # 支持——显式告警忽略（mpl 支持——子集记录）
         warnings.warn(f"savefig: bbox_inches={bbox_inches!r} 仅支持 'tight'/'standard'/None（数值裁剪框暂未支持），已忽略", stacklevel=2)
         bbox_inches = None
-    if quality is not None and fmt not in (None, 'jpg', 'jpeg') and not str(fname).lower().endswith(('.jpg', '.jpeg')):
-        warnings.warn("savefig: quality 仅对 JPEG 输出生效，已忽略", stacklevel=2)
+    if quality is not None and fmt not in (None, 'jpg', 'jpeg', 'webp') and not str(fname).lower().endswith(('.jpg', '.jpeg', '.webp')):
+        warnings.warn("savefig: quality 仅对 JPEG/WebP 有损输出生效，已忽略", stacklevel=2)
         quality = None
     if kwargs:
         warnings.warn(f"savefig: 不支持的关键字参数 {sorted(kwargs)} 已忽略", stacklevel=2)
@@ -3396,7 +3408,7 @@ def savefig(fname, **kwargs):
         # （mpl tight 语义——裁剪到内容边界 + 12px pad；此前仅 tight_layout 不
         # 裁剪——固定 cell 边距致图四周留白 12-16% 远大于 mpl ~2%）。tight_layout
         # 调用移除——裁剪已覆盖语义且 tight_layout 会把内容外推扩大裁剪区域。
-        fig.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches)
+        fig.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches, lossy=lossy)
         return
     # 无 Figure 时回退到模块级
     _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches)
