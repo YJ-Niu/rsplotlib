@@ -3077,7 +3077,9 @@ where
                 // 平行线族按角度铺满多边形（Sutherland-Hodgman 裁剪）。填充色
                 // 之下/之上绘制 hatch 线（mpl 默认 hatch 色随 facecolor 加深——
                 // 子集：hatch 线色 = edge 色，无 edge 时 face 色加深 30%）。
-                if has_hatch {
+                // mpl 语义：hatch 属填充图案——fill=False（face=None）时不绘制
+                //（此前 has_hatch 未查 face——fill=False 仍画 hatch 覆盖未填充区）。
+                if has_hatch && face.is_some() {
                     let hatch_color = if let Some(e) = edge {
                         to_plotters_color(*e)
                     } else if let Some(f) = face {
@@ -4692,8 +4694,8 @@ mod hatch_tests {
         // 交线段应位于正方形内（端点坐标 ∈ [0,1]）
         for seg in &segs {
             for &(px, py) in seg.iter() {
-                assert!(px >= -1e-9 && px <= 1.0 + 1e-9, "交点 x 越界: {}", px);
-                assert!(py >= -1e-9 && py <= 1.0 + 1e-9, "交点 y 越界: {}", py);
+                assert!((-1e-9..=1.0 + 1e-9).contains(&px), "交点 x 越界: {}", px);
+                assert!((-1e-9..=1.0 + 1e-9).contains(&py), "交点 y 越界: {}", py);
             }
         }
     }
