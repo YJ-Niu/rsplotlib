@@ -1302,6 +1302,10 @@ impl AnnotationHandle {
             let mut ax = ax_bound.borrow_mut();
             if self.index < ax.elements.len() {
                 ax.elements.remove(self.index);
+                // zorder 并行向量同步删除（保持与 elements 索引对齐）
+                if self.index < ax.z_orders.len() {
+                    ax.z_orders.remove(self.index);
+                }
             }
         }
     }
@@ -2345,6 +2349,10 @@ impl Text {
             let mut ax = ax_bound.borrow_mut();
             if self.index < ax.elements.len() {
                 ax.elements.remove(self.index);
+                // zorder 并行向量同步删除
+                if self.index < ax.z_orders.len() {
+                    ax.z_orders.remove(self.index);
+                }
             }
         }
         self.parent = None;
@@ -2465,6 +2473,12 @@ impl ColorbarSpec {
 #[pyclass]
 pub struct Axes {
     pub elements: Vec<PlotElement>,
+    /// zorder 并行向量（与 elements 同步——第 i 项 = 第 i 个元素的 z 序；
+    /// 渲染前按 (zorder, 原序) 稳定排序）。默认值按 mpl 类别映射（见
+    /// `default_zorder`）：patch/fill 类 1、line/marker 类 2、text 类 3。
+    /// 用户可经 ax.set_zorder / 绘图 API zorder= 参数覆写（mpl Artist
+    /// .set_zorder 语义子集）。
+    pub z_orders: Vec<i32>,
     pub xlabel: String,
     pub ylabel: String,
     pub xlabel_fontsize: f64,
@@ -2629,6 +2643,7 @@ impl Clone for Axes {
     fn clone(&self) -> Self {
         Axes {
             elements: self.elements.clone(),
+            z_orders: self.z_orders.clone(),
             xlabel: self.xlabel.clone(),
             ylabel: self.ylabel.clone(),
             xlabel_fontsize: self.xlabel_fontsize,
@@ -2859,6 +2874,7 @@ impl Axes {
         let y_tick_color_ov = crate::utils::style::style_override_str("ytick.color");
         Axes {
             elements: Vec::new(),
+            z_orders: Vec::new(),
             xlabel: String::new(),
             ylabel: String::new(),
             xlabel_fontsize: 0.0,
@@ -3109,6 +3125,7 @@ impl Axes {
         let elem_index = self.elements.len();
         // P0-10：alpha clamp 到 [0,1]（越界不崩、不产生异常合成）
         let alpha_eff = alpha.clamp(0.0, 1.0);
+        self.z_orders.push(2); // zorder 默认（Line——mpl 类别映射）
         self.elements.push(PlotElement::Line {
             x: x_vec,
             y: y_vec,
@@ -3178,6 +3195,7 @@ impl Axes {
         self.element_count += 1;
         let c_val = c.clone().unwrap_or_default();
         let marker_val = marker.to_string();
+        self.z_orders.push(1); // zorder 默认（Scatter——mpl 类别映射）
         self.elements.push(PlotElement::Scatter {
             x: x_vec,
             y: y_vec,
@@ -3249,6 +3267,7 @@ impl Axes {
             None => vec![String::new(); n],
         };
         let linewidths = Self::broadcast_f64(linewidth.as_ref(), 1.0, n)?;
+        self.z_orders.push(1); // zorder 默认（Bar——mpl 类别映射）
         self.elements.push(PlotElement::Bar {
             x: x_vec,
             height: height_vec,
@@ -3329,6 +3348,7 @@ impl Axes {
             None => vec![String::new(); n],
         };
         let linewidths = Self::broadcast_f64(linewidth.as_ref(), 1.0, n)?;
+        self.z_orders.push(1); // zorder 默认（BarH——mpl 类别映射）
         self.elements.push(PlotElement::BarH {
             y: y_vec,
             width: width_vec,
@@ -3645,6 +3665,7 @@ impl Axes {
             None => Vec::new(),
         };
 
+        self.z_orders.push(1); // zorder 默认（Hist——mpl 类别映射）
         self.elements.push(PlotElement::Hist {
             bars,
             outlines,
@@ -3813,6 +3834,7 @@ impl Axes {
 
         let colors: Vec<String> = (0..n_freq).map(|di| default_color_str(idx + di)).collect();
 
+        self.z_orders.push(1); // zorder 默认（Violin——mpl 类别映射）
         self.elements.push(PlotElement::Violin {
             data: transposed_data,
             positions: positions_vec,
@@ -3898,6 +3920,7 @@ impl Axes {
             if flip_rows {
                 flip_image_rows(&mut pixels, img_w, img_h);
             }
+            self.z_orders.push(1); // zorder 默认（Image——mpl 类别映射）
             self.elements.push(PlotElement::Image {
                 pixels,
                 img_w,
@@ -3920,6 +3943,7 @@ impl Axes {
             if flip_rows {
                 flip_image_rows(&mut pixels, img_w, img_h);
             }
+            self.z_orders.push(1); // zorder 默认（Image——mpl 类别映射）
             self.elements.push(PlotElement::Image {
                 pixels,
                 img_w,
@@ -3974,6 +3998,7 @@ impl Axes {
         if flip_rows {
             flip_image_rows(&mut pixels, img_w, img_h);
         }
+        self.z_orders.push(1); // zorder 默认（Image——mpl 类别映射）
         self.elements.push(PlotElement::Image {
             pixels,
             img_w,
@@ -4985,6 +5010,7 @@ impl Axes {
             }
             None
         });
+        self.z_orders.push(3); // zorder 默认（Text——mpl 类别映射）
         self.elements.push(PlotElement::Text {
             x,
             y,
@@ -5059,6 +5085,7 @@ impl Axes {
             .as_deref()
             .filter(|c| !is_blank(c))
             .map(|c| parse_color(c, idx).unwrap_or(RgbColor(0, 0, 0)));
+        self.z_orders.push(1); // zorder 默认（Patch——mpl 类别映射）
         self.elements.push(PlotElement::Patch {
             vertices,
             closed,
@@ -5317,6 +5344,7 @@ impl Axes {
         } else {
             None
         };
+        self.z_orders.push(2); // zorder 默认（HLine——mpl 类别映射）
         self.elements.push(PlotElement::HLine {
             y: y.unwrap_or(0.0),
             color: color.unwrap_or_default(),
@@ -5359,6 +5387,7 @@ impl Axes {
         } else {
             None
         };
+        self.z_orders.push(2); // zorder 默认（VLine——mpl 类别映射）
         self.elements.push(PlotElement::VLine {
             x: x.unwrap_or(0.0),
             color: color.unwrap_or_default(),
@@ -5401,6 +5430,7 @@ impl Axes {
         for (i, &yv) in ys.iter().enumerate() {
             let idx = self.element_count;
             self.element_count += 1;
+            self.z_orders.push(2); // zorder 默认（HLine——mpl 类别映射）
             self.elements.push(PlotElement::HLine {
                 y: yv,
                 color: color_s.clone(),
@@ -5447,6 +5477,7 @@ impl Axes {
         for (i, &xv) in xs.iter().enumerate() {
             let idx = self.element_count;
             self.element_count += 1;
+            self.z_orders.push(2); // zorder 默认（VLine——mpl 类别映射）
             self.elements.push(PlotElement::VLine {
                 x: xv,
                 color: color_s.clone(),
@@ -5586,6 +5617,7 @@ impl Axes {
                 .collect(),
             None => Vec::new(),
         };
+        self.z_orders.push(1); // zorder 默认（Pie——mpl 类别映射）
         self.elements.push(PlotElement::Pie {
             x,
             labels,
@@ -5640,6 +5672,7 @@ impl Axes {
             vec![0.0; x_vec.len()]
         };
         let color_val = color.clone().unwrap_or_default();
+        self.z_orders.push(1); // zorder 默认（FillBetween——mpl 类别映射）
         self.elements.push(PlotElement::FillBetween {
             x: x_vec,
             y1: y1_vec,
@@ -5689,6 +5722,7 @@ impl Axes {
             vec![0.0; y_vec.len()]
         };
         let color_val = color.clone().unwrap_or_default();
+        self.z_orders.push(1); // zorder 默认（FillBetween——mpl 类别映射）
         self.elements.push(PlotElement::FillBetween {
             x: y_vec,
             y1: x1_vec,
@@ -5739,6 +5773,7 @@ impl Axes {
 
         let idx = self.element_count;
         self.element_count += 1;
+        self.z_orders.push(1); // zorder 默认（Stack——mpl 类别映射）
         self.elements.push(PlotElement::Stack {
             x: x_vec,
             y_series,
@@ -5893,6 +5928,7 @@ impl Axes {
         let uplims_vec = vec![uplims; n_lim];
         let xlolims_vec = vec![xlolims; n_lim];
         let xuplims_vec = vec![xuplims; n_lim];
+        self.z_orders.push(2); // zorder 默认（ErrorBar——mpl 类别映射）
         self.elements.push(PlotElement::ErrorBar {
             x: x_vec,
             y: y_vec,
@@ -5955,6 +5991,7 @@ impl Axes {
         self.element_count += 1;
         // 第二十一批：容器 label 早 clone（legend 块 if let 移动）。
         let label_c = label.clone();
+        self.z_orders.push(2); // zorder 默认（Stem——mpl 类别映射）
         self.elements.push(PlotElement::Stem {
             x: x_vec,
             y: y_vec,
@@ -6016,6 +6053,7 @@ impl Axes {
         let lw_val = linewidth.unwrap_or_else(|| {
             crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5)
         });
+        self.z_orders.push(2); // zorder 默认（Step——mpl 类别映射）
         self.elements.push(PlotElement::Step {
             x: x_vec,
             y: y_vec,
@@ -6143,6 +6181,7 @@ impl Axes {
         // 第二十八批：patch_artist 解析（None→False——mpl 默认——do_plot
         // 不填充轮廓）。
         let patch_artist_val = patch_artist.unwrap_or(false);
+        self.z_orders.push(1); // zorder 默认（BoxPlot——mpl 类别映射）
         self.elements.push(PlotElement::BoxPlot {
             data,
             labels,
@@ -6200,6 +6239,7 @@ impl Axes {
         };
         // matplotlib：textcoords 缺省时取 xycoords 的坐标系。
         let textcoords = textcoords.unwrap_or(xycoords).to_string();
+        self.z_orders.push(3); // zorder 默认（Annotate——mpl 类别映射）
         self.elements.push(PlotElement::Annotate {
             text: text.to_string(),
             xy,
@@ -6300,6 +6340,7 @@ impl Axes {
             // 语义一致——后续元素循环色槽不漂移）。
             let idx = self.element_count;
             self.element_count += 1;
+            self.z_orders.push(2); // zorder 默认（Line——mpl 类别映射）
             self.elements.push(PlotElement::Line {
                 x: xs,
                 y: ys,
@@ -6450,6 +6491,7 @@ impl Axes {
             },
         };
 
+        self.z_orders.push(1); // zorder 默认（ScatterMulti——mpl 类别映射）
         self.elements.push(PlotElement::ScatterMulti {
             x: x_vec,
             y: y_vec,
@@ -6481,6 +6523,7 @@ impl Axes {
     ) {
         let color_str = color.clone().unwrap_or_default();
         let label_clone = label.clone();
+        self.z_orders.push(1); // zorder 默认（HSpan——mpl 类别映射）
         self.elements.push(PlotElement::HSpan {
             y1: ymin,
             y2: ymax,
@@ -6511,6 +6554,7 @@ impl Axes {
     ) {
         let color_str = color.clone().unwrap_or_default();
         let label_clone = label.clone();
+        self.z_orders.push(1); // zorder 默认（VSpan——mpl 类别映射）
         self.elements.push(PlotElement::VSpan {
             x1: xmin,
             x2: xmax,
@@ -6554,6 +6598,7 @@ impl Axes {
                 "Exactly one of 'xy2' and 'slope' must be given",
             ));
         }
+        self.z_orders.push(2); // zorder 默认（AxLine——mpl 类别映射）
         self.elements.push(PlotElement::AxLine {
             xy1,
             xy2,
@@ -6827,6 +6872,25 @@ impl Axes {
         } else {
             self.secondary_x = Some(spec);
         }
+    }
+
+    /// 设置单个元素的 zorder（mpl Artist.set_zorder 语义子集——P1.3，2026-12-30）。
+    ///
+    /// `index` 为元素下标（绘图 API 调用序——与 elements/z_orders 对齐）；
+    /// 越界静默忽略（防御：句柄失效场景与 remove 同约束——记录）。
+    /// 渲染按 (zorder, 原序) 稳定排序：同 z 保持插入序，跨 z 低→高。
+    /// 默认 zorder 按 mpl 类别映射（patch/fill=1、line/marker=2、text=3——
+    /// 见各 push 点注释），显式设置覆盖默认。
+    #[pyo3(signature = (index, z))]
+    pub fn set_element_zorder(&mut self, index: usize, z: i32) {
+        if index < self.z_orders.len() {
+            self.z_orders[index] = z;
+        }
+    }
+
+    /// 读取单个元素的 zorder（越界返回 None——防御）。
+    pub fn get_element_zorder(&self, index: usize) -> Option<i32> {
+        self.z_orders.get(index).copied()
     }
 
     /// 设置二级坐标轴的轴标签（由 _SecondaryAxis.set_xlabel/set_ylabel 回写）。
@@ -8262,9 +8326,11 @@ impl Axes {
             // matplotlib 默认 axisbelow='line'：先绘制归属网格下方的填充元素
             // （bar/barh/hist 柱、fill_between、stackplot、scatter、axhspan/axvspan），
             // 使随后绘制的网格线覆盖其上。
+            // P1.3 zorder：传入 z_orders——render_elements 内按 (zorder, 原序) 稳定排序。
             crate::figure::axes_render_elements::render_elements(
                 chart,
                 &self.elements,
+                &self.z_orders,
                 crate::figure::axes_render_elements::GridLayer::BelowGrid,
                 font_scale,
                 marker_scale,
@@ -8365,9 +8431,11 @@ impl Axes {
             }
 
             // 渲染网格上方的数据元素（折线、hist step 轮廓、误差棒、文本、饼图等）
+            // P1.3 zorder：传入 z_orders——render_elements 内按 (zorder, 原序) 稳定排序。
             crate::figure::axes_render_elements::render_elements(
                 chart,
                 &self.elements,
+                &self.z_orders,
                 crate::figure::axes_render_elements::GridLayer::AboveGrid,
                 font_scale,
                 marker_scale,

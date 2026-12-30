@@ -1677,6 +1677,7 @@ where
 pub fn render_elements<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
     elements: &[PlotElement],
+    z_orders: &[i32],
     layer: GridLayer,
     font_scale: f64,
     marker_scale: f64,
@@ -1691,6 +1692,19 @@ pub fn render_elements<DB: DrawingBackend>(
 where
     DB::ErrorType: 'static,
 {
+    // P1.3 zorder（2026-12-30）：渲染前按 (zorder, 原序) 稳定排序——同 z
+    // 保持插入序（mpl 语义），跨 z 低→高（后绘制者在上）。z_orders 为空/
+    // 短于 elements 时回退原序（防御：旧调用路径零行为变化）。
+    let order: Vec<usize> = if z_orders.len() >= elements.len() && !z_orders.is_empty() {
+        let mut idx: Vec<usize> = (0..elements.len()).collect();
+        idx.sort_by(|&a, &b| {
+            z_orders[a].cmp(&z_orders[b]).then(a.cmp(&b)) // 稳定：同 z 保持原序
+        });
+        idx
+    } else {
+        (0..elements.len()).collect()
+    };
+
     // P0-14：统一尺度变换（linear 恒等/log10/symlog 分段连续——AxisScale::forward；
     // symlog 天然处理 0/负值，log 仍对非正值给 -inf 由下游跳过）
     let tx = |v: f64| xscale.forward(v);
@@ -1700,7 +1714,8 @@ where
     // （hexbin/quiver 场景——消除逐多边形的 draw_series per-call 开销）。
     // flush 时机：非 Patch 元素前（保持 z 序）；带 edge 的 Patch 走原路径。
     let mut pending: Vec<Polygon<(f64, f64)>> = Vec::new();
-    for el in elements {
+    for &ei in &order {
+        let el = &elements[ei];
         if !pending.is_empty() && !matches!(el, PlotElement::Patch { .. }) {
             chart
                 .draw_series(pending.drain(..))
@@ -4090,7 +4105,16 @@ where
     }
 
     if layer == GridLayer::AboveGrid {
-        for el in elements {
+        // P1.3 zorder：Text pass 同样按 (zorder, 原序) 稳定排序——文本默认
+        // z=3（最高层），用户显式 zorder= 可调整文本相对其他元素的层级。
+        let mut text_order: Vec<usize> = (0..elements.len())
+            .filter(|&i| matches!(elements[i], PlotElement::Text { .. }))
+            .collect();
+        if z_orders.len() >= elements.len() && !z_orders.is_empty() {
+            text_order.sort_by(|&a, &b| z_orders[a].cmp(&z_orders[b]).then(a.cmp(&b)));
+        }
+        for &ei in &text_order {
+            let el = &elements[ei];
             if !matches!(el, PlotElement::Text { .. }) {
                 continue;
             }
