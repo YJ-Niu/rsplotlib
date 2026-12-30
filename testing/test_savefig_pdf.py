@@ -443,3 +443,123 @@ def test_savefig_webp_lossless_vs_png_size(tmp_path):
     assert webp_size < png_size * 5, (
         f"WebP 体积异常：{webp_size} vs PNG {png_size}"
     )
+
+
+# ==================== TIFF 输出（P1.4，2026-12-30） ====================
+
+
+def _tiff_header_ok(data: bytes) -> bool:
+    """TIFF 头：II（小端）+ 42 或 MM（大端）+ 42（TIFF magic）。"""
+    return (data[:2] == b"II" and data[2:4] == b"\x2a\x00") or (
+        data[:2] == b"MM" and data[2:4] == b"\x00\x2a"
+    )
+
+
+def _make_tiff_chart():
+    fig, ax = plt.subplots(figsize=(6, 4))
+    x = [i * 0.1 for i in range(50)]
+    y = [math.sin(v) for v in x]
+    ax.plot(x, y, label="sin(x)", color="tab:blue", marker="o", markersize=4)
+    ax.set_title("TIFF test", fontsize=14)
+    return fig
+
+
+def test_savefig_tiff_extension(tmp_path):
+    """.tiff 扩展名推断入口：默认 LZW 压缩（TIFF 最通用算法）。"""
+    fig = _make_tiff_chart()
+    out = tmp_path / "chart.tiff"
+    fig.savefig(str(out))
+    plt.close(fig)
+    data = out.read_bytes()
+    assert _tiff_header_ok(data), "TIFF 头部无效（II/MM + 42 magic 缺失）"
+    assert len(data) > 256
+
+
+def test_savefig_tiff_tif_extension(tmp_path):
+    """.tif 扩展名（与 .tiff 等价的短扩展名）。"""
+    fig = _make_tiff_chart()
+    out = tmp_path / "chart.tif"
+    fig.savefig(str(out))
+    plt.close(fig)
+    assert _tiff_header_ok(out.read_bytes())
+
+
+def test_savefig_tiff_explicit_format(tmp_path):
+    """format='tiff' 显式参数入口（无扩展名场景）。"""
+    fig = _make_tiff_chart()
+    out = tmp_path / "chart_noext"
+    fig.savefig(str(out), format="tiff")
+    plt.close(fig)
+    assert _tiff_header_ok(out.read_bytes())
+
+
+def test_savefig_tiff_bytesio():
+    """文件对象（BytesIO）入口——write 协议路径，默认 LZW。"""
+    import io
+
+    fig = _make_tiff_chart()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="tiff")
+    plt.close(fig)
+    data = buf.getvalue()
+    assert _tiff_header_ok(data)
+    assert len(data) > 256
+
+
+def test_savefig_tiff_compression_variants(tmp_path):
+    """compression 参数：lzw（默认）/ deflate / none 三变体。
+
+    none（无压缩）体积应显著大于 lzw/deflate（压缩生效判据）；
+    deflate 与 lzw 同量级（均为高效无损压缩）。
+    """
+    fig = _make_tiff_chart()
+    out_lzw = tmp_path / "lzw.tiff"
+    fig.savefig(str(out_lzw))
+    out_def = tmp_path / "deflate.tiff"
+    fig.savefig(str(out_def), compression="deflate")
+    out_none = tmp_path / "none.tiff"
+    fig.savefig(str(out_none), compression="none")
+    plt.close(fig)
+
+    lzw_size = out_lzw.stat().st_size
+    def_size = out_def.stat().st_size
+    none_size = out_none.stat().st_size
+
+    assert _tiff_header_ok(out_lzw.read_bytes())
+    assert _tiff_header_ok(out_def.read_bytes())
+    assert _tiff_header_ok(out_none.read_bytes())
+
+    # 压缩生效：lzw/deflate 显著小于 none（图表内容大面积纯色——压缩比高）
+    assert lzw_size < none_size // 2, f"LZW 未压缩：{lzw_size} vs none {none_size}"
+    assert def_size < none_size // 2, f"deflate 未压缩：{def_size} vs none {none_size}"
+
+
+def test_savefig_tiff_png_unaffected(tmp_path):
+    """PNG 回归：TIFF 分支不影响既有格式。"""
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    out = tmp_path / "chart.png"
+    fig.savefig(str(out))
+    plt.close(fig)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def test_savefig_tiff_compression_non_tiff_warns(tmp_path):
+    """compression 对非 TIFF 格式显式告警忽略（P0-8 同款策略——不静默丢弃）。
+
+    告警逻辑在 pyplot.savefig（Python 层）——须走 plt.savefig 而非 fig.savefig
+    （Rust 层无此告警）。
+    """
+    import warnings
+
+    import rsplotlib.pyplot as plt
+
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    out = tmp_path / "chart.png"
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        plt.savefig(str(out), compression="deflate")
+        plt.close("all")
+        # 应有 compression 非 TIFF 告警
+        assert any("compression" in str(x.message) for x in w), "缺少 compression 告警"

@@ -3341,6 +3341,8 @@ def savefig(fname, **kwargs):
         - .pdf: PDF 文档（矢量 + 字体子集嵌入）
         - .webp: WebP 图像（默认无损 VP8L——图表内容精确无损且体积优；
           lossy=True 切有损 VP8 quality 90）
+        - .tif/.tiff: TIFF 图像（地理/医学影像标准格式；默认 LZW 压缩——
+          TIFF 最通用算法；compression= 切 deflate/none）
 
     Args:
         fname: 输出文件名 (含扩展名)
@@ -3352,6 +3354,8 @@ def savefig(fname, **kwargs):
             且精确；True → 有损 VP8 quality 90——照片类内容或极限体积用。
             实测 image-webp 有损编码器对图表反大于无损：q90 23.5KB > VP8L
             16.3KB）
+        compression: TIFF 压缩算法（'lzw' 默认——TIFF 最通用 / 'deflate'
+            更高压缩比 / 'none' 无压缩最大兼容；仅 TIFF 格式生效）
         orientation: 接受但不生效（mpl 仅对 PostScript 打印应用该参数，对齐）
         pad_inches, edgecolor, transparent: 暂未支持——显式提供时会
             UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
@@ -3364,6 +3368,8 @@ def savefig(fname, **kwargs):
         plt.savefig('figure.pdf')                    # PDF（矢量+字体子集）
         plt.savefig('figure.webp')                  # WebP（无损默认）
         plt.savefig('figure.webp', lossy=True)     # WebP 有损 VP8
+        plt.savefig('figure.tiff')                  # TIFF（LZW 默认）
+        plt.savefig('figure.tiff', compression='deflate')  # TIFF Deflate
     """
     dpi = kwargs.pop('dpi', None)
     facecolor = kwargs.pop('facecolor', None)
@@ -3373,6 +3379,8 @@ def savefig(fname, **kwargs):
     bbox_inches = kwargs.pop('bbox_inches', None)
     # WebP lossy（2026-12-30 P1.4——默认无损 VP8L / lossy=True 切有损 VP8）
     lossy = kwargs.pop('lossy', None)
+    # TIFF compression（2026-12-30 P1.4——lzw 默认 / deflate / none）
+    compression = kwargs.pop('compression', None)
     # 未支持参数：显式告警而非静默丢弃（P0-8，2026-12-05）
     if kwargs.pop('pad_inches', None) is not None:
         warnings.warn("savefig: pad_inches 暂未支持（紧凑布局引擎无 pad 参数），已忽略", stacklevel=2)
@@ -3399,6 +3407,19 @@ def savefig(fname, **kwargs):
     if quality is not None and fmt not in (None, 'jpg', 'jpeg', 'webp') and not str(fname).lower().endswith(('.jpg', '.jpeg', '.webp')):
         warnings.warn("savefig: quality 仅对 JPEG/WebP 有损输出生效，已忽略", stacklevel=2)
         quality = None
+    # compression 仅对 TIFF 生效（2026-12-30 P1.4）——非 TIFF 显式告警忽略。
+    # 判据：fmt 显式给定且非 'tiff'，或 fmt 未给定但扩展名非 .tif/.tiff。
+    # （fmt=None 时不在此排除——须落到扩展名判断；此前 None in 排除元组致
+    # 无显式 format 的 PNG 路径告警短路不触发。）
+    _is_tiff_target = fmt == 'tiff' or (
+        fmt is None and str(fname).lower().endswith(('.tif', '.tiff'))
+    )
+    if compression is not None and not _is_tiff_target:
+        warnings.warn("savefig: compression 仅对 TIFF 输出生效，已忽略", stacklevel=2)
+        compression = None
+    if compression is not None and compression not in ('lzw', 'deflate', 'none'):
+        warnings.warn(f"savefig: compression={compression!r} 仅支持 'lzw'/'deflate'/'none'，已忽略", stacklevel=2)
+        compression = None
     if kwargs:
         warnings.warn(f"savefig: 不支持的关键字参数 {sorted(kwargs)} 已忽略", stacklevel=2)
 
@@ -3408,10 +3429,10 @@ def savefig(fname, **kwargs):
         # （mpl tight 语义——裁剪到内容边界 + 12px pad；此前仅 tight_layout 不
         # 裁剪——固定 cell 边距致图四周留白 12-16% 远大于 mpl ~2%）。tight_layout
         # 调用移除——裁剪已覆盖语义且 tight_layout 会把内容外推扩大裁剪区域。
-        fig.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches, lossy=lossy)
+        fig.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches, lossy=lossy, compression=compression)
         return
     # 无 Figure 时回退到模块级
-    _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches)
+    _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches, lossy=lossy, compression=compression)
 
 
 def show(**kwargs):

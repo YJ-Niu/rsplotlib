@@ -27,6 +27,9 @@ miniz_oxide = "0.9.1"
 # P1.4: WebP 输出格式（image-webp：image-rs 项目纯 Rust WebP 编解码，
 # 无损 VP8L 编码，无 unsafe、无 C 依赖——与项目 Rust 纯实现风格一致）。
 image-webp = "0.2"
+# P1.4: TIFF 输出格式（tiff：image-rs 项目纯 Rust TIFF 编解码，RGB8 +
+# LZW/Deflate 编码，MIT——与 image-webp 同生态）。
+tiff = "0.11"
 
 [profile.release]
 opt-level = 3          # 通常 opt-level=2 已经足够，3 可能带来边际收益而时间翻倍

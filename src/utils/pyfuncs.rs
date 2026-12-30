@@ -1591,10 +1591,10 @@ pub fn plot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None, lossy=None))]
-/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg / .pdf / .webp 按扩展名
-/// 选择格式；format= 显式格式覆盖扩展名推断——mpl savefig format 参数，
-/// 2026-12-13）。
+#[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None, lossy=None, compression=None))]
+/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg / .pdf / .webp / .tiff
+/// 按扩展名选择格式；format= 显式格式覆盖扩展名推断——mpl savefig format
+/// 参数，2026-12-13）。
 ///
 /// 2026-12-18：filename 改 Bound 透传——文件对象（io.BytesIO 等 write 协议）
 /// 亦可达 Figure.savefig（此前 &str 提取拒非字符串——vswr_analyze.py
@@ -1604,12 +1604,14 @@ pub fn plot<'a>(
 /// savefig tight 语义；此前 plt 层仅 tight_layout 不裁剪）。
 ///
 /// 2026-12-30：lossy 直通 Figure.savefig（WebP 有损 VP8 切换——默认无损
-/// VP8L；P1.4 WebP 输出）。
+/// VP8L；P1.4 WebP 输出）；compression 直通（TIFF 压缩算法——lzw 默认/
+/// deflate/none；P1.4 TIFF 输出）。
 ///
 /// 示例:
 ///     >>> plt.savefig("output.png", dpi=200)
 ///     >>> plt.savefig("output.svg", facecolor="white")
 ///     >>> plt.savefig("output.webp", lossy=True)  # 有损 VP8
+///     >>> plt.savefig("output.tiff", compression="deflate")
 pub fn savefig(
     py: Python,
     filename: Bound<'_, PyAny>,
@@ -1620,13 +1622,14 @@ pub fn savefig(
     transparent: Option<bool>,
     bbox_inches: Option<String>,
     lossy: Option<bool>,
+    compression: Option<String>,
 ) -> PyResult<()> {
     let fig = get_current_figure(py)?;
     // Option 实现 ToPyObject：None → None、Some → 值（P0-8 facecolor 扩展，2026-12-05；
     // format/quality 2026-12-13 gap 修复——mpl savefig 同名参数；transparent
     // 2026-12-13——Figure.savefig 签名兼容（SVG 天然透明/位图告警）；bbox_inches
     // 2026-12-19——Figure.savefig tight 裁剪接线；lossy 2026-12-30——WebP
-    // 有损切换接线）
+    // 有损切换接线；compression 2026-12-30——TIFF 压缩算法接线）
     fig.call_method1(
         "savefig",
         (
@@ -1638,6 +1641,7 @@ pub fn savefig(
             transparent,
             bbox_inches,
             lossy,
+            compression,
         ),
     )?;
     Ok(())

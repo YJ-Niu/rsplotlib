@@ -845,8 +845,8 @@ impl Figure {
             .collect()
     }
 
-    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg/.pdf/.webp（PathLike 亦可）；文件对象（io.BytesIO 等 write 协议——2026-12-18，mpl savefig 同款）渲染到内存后单次 write()，格式需显式 format=（无扩展名可推断）\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）\n    format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'/'pdf'/'webp'——覆盖 filename 扩展名推断，mpl savefig format 参数）\n    quality: JPEG/WebP 有损编码质量 1-100（默认 90——mpl jpeg 默认一致；仅 lossy=True 时 WebP 生效）\n    transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）\n    bbox_inches: 'tight' → 渲染后按内容边界裁剪（+12px pad——mpl tight 语义，\n        2026-12-19 接线：此前仅 tight_layout 不裁剪——固定 cell 边距致图四周\n        留白 12-16% 远大于 mpl ~2%）；None/'standard' → 原样；数值裁剪框暂未\n        支持（plt.savefig 层告警忽略）\n    lossy: WebP 有损编码切换（默认 False → 无损 VP8L——图表内容无损更小且\n        精确；True → 有损 VP8 quality 90——照片类内容或极限体积用。实测\n        image-webp 有损编码器对图表反大于无损：q90 23.5KB > VP8L 16.3KB）"]
-    #[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None, lossy=None))]
+    #[doc = "保存图形到文件\n\n参数:\n    filename: 文件名, 支持 .png/.jpg/.svg/.pdf/.webp/.tiff（PathLike 亦可）；文件对象（io.BytesIO 等 write 协议——2026-12-18，mpl savefig 同款）渲染到内存后单次 write()，格式需显式 format=（无扩展名可推断）\n    dpi: 可选分辨率, 默认与创建时一致\n    facecolor: 可选，仅覆盖本次保存的图形背景色（渲染后恢复，不影响 figure 持久状态；对 PNG/JPG 生效，SVG 保持透明画布与 mpl 一致）\n    format: 可选输出格式（'png'/'jpg'/'jpeg'/'svg'/'pdf'/'webp'/'tiff'——覆盖 filename 扩展名推断，mpl savefig format 参数）\n    quality: JPEG/WebP 有损编码质量 1-100（默认 90——mpl jpeg 默认一致；仅 lossy=True 时 WebP 生效）\n    transparent: mpl savefig transparent——SVG 输出天然透明画布（no-op）；位图（PNG/JPG）需 RGBA 渲染管线（阶段 3 工程）——显式提供时 UserWarning 并忽略（plt.savefig 同款策略）\n    bbox_inches: 'tight' → 渲染后按内容边界裁剪（+12px pad——mpl tight 语义，\n        2026-12-19 接线：此前仅 tight_layout 不裁剪——固定 cell 边距致图四周\n        留白 12-16% 远大于 mpl ~2%）；None/'standard' → 原样；数值裁剪框暂未\n        支持（plt.savefig 层告警忽略）\n    lossy: WebP 有损编码切换（默认 False → 无损 VP8L——图表内容无损更小且\n        精确；True → 有损 VP8 quality 90——照片类内容或极限体积用。实测\n        image-webp 有损编码器对图表反大于无损：q90 23.5KB > VP8L 16.3KB）\n    compression: TIFF 压缩算法（'lzw' 默认——TIFF 最通用 / 'deflate' 更高\n        压缩比 / 'none' 无压缩最大兼容；仅 TIFF 格式生效）"]
+    #[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None, lossy=None, compression=None))]
     fn savefig(
         &mut self,
         py: Python<'_>,
@@ -858,6 +858,7 @@ impl Figure {
         transparent: Option<bool>,
         bbox_inches: Option<String>,
         lossy: Option<bool>,
+        compression: Option<String>,
     ) -> PyResult<()> {
         let tight_crop = bbox_inches
             .as_deref()
@@ -875,6 +876,7 @@ impl Figure {
             let is_jpg = fmt_ref.map(|f| f == "jpg" || f == "jpeg").unwrap_or(false);
             let is_pdf = fmt_ref.map(|f| f == "pdf").unwrap_or(false);
             let is_webp = fmt_ref.map(|f| f == "webp").unwrap_or(false);
+            let is_tiff = fmt_ref.map(|f| f == "tiff").unwrap_or(false);
             // WebP lossy 参数（savefig lossy=——默认无损 VP8L；lossy=True 切
             // 有损 VP8 quality 90。图表内容无损更小且精确——image-webp 有损
             // 编码器压缩比不及 libwebp，q90 反大于无损实证）
@@ -934,6 +936,17 @@ impl Figure {
                         (rgb, out_w, out_h)
                     };
                     let bytes = self.encode_webp_bytes(&rgb, cw, ch, webp_lossy, quality)?;
+                    filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
+                } else if is_tiff {
+                    // TIFF（format='tiff'）：SSAA 渲染 → RGB8 + LZW 压缩
+                    let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                    // tight 裁剪（同 PNG 分支）
+                    let (rgb, cw, ch) = if tight_crop {
+                        self.crop_rgb_tight(&rgb, out_w, out_h)
+                    } else {
+                        (rgb, out_w, out_h)
+                    };
+                    let bytes = self.encode_tiff_bytes(&rgb, cw, ch, compression.as_deref())?;
                     filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
                 } else {
                     let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
@@ -1000,6 +1013,7 @@ impl Figure {
             quality,
             tight_crop,
             lossy,
+            compression.as_deref(),
         );
         if let Some(old) = saved {
             self.facecolor = old;
@@ -1016,6 +1030,7 @@ impl Figure {
         quality: Option<u32>,
         tight_crop: bool,
         lossy: Option<bool>,
+        compression: Option<&str>,
     ) -> PyResult<()> {
         let used_dpi = dpi.unwrap_or(self.dpi);
         // dpi 只决定输出分辨率(清晰度)，不改变字体/线宽/布局相对图形的观感。
@@ -1047,6 +1062,8 @@ impl Figure {
                     Some("pdf".to_string())
                 } else if lower.ends_with(".webp") {
                     Some("webp".to_string())
+                } else if lower.ends_with(".tif") || lower.ends_with(".tiff") {
+                    Some("tiff".to_string())
                 } else {
                     return Err(PyValueError::new_err(format!(
                         "Format could not be determined from file extension: '{filename}'"
@@ -1105,6 +1122,19 @@ impl Figure {
                     lossy.unwrap_or(false),
                     quality,
                 )
+            }
+            // TIFF（format='tiff' 或 .tif/.tiff 扩展名推断）：SSAA 渲染 →
+            // RGB8 + LZW 压缩（地理/医学影像标准格式；LZW 为 TIFF 最通用
+            // 压缩算法——所有阅读器支持）。compression= 切 deflate/none。
+            Some("tiff") => {
+                let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
+                // tight 裁剪（同 PNG 分支）
+                let (rgb, out_w, out_h) = if tight_crop {
+                    self.crop_rgb_tight(&rgb, out_w, out_h)
+                } else {
+                    (rgb, out_w, out_h)
+                };
+                self.write_rgb_tiff(filename, &rgb, out_w, out_h, compression)
             }
             // SVG（format='svg' 或扩展名推断）
             Some("svg") => {
@@ -1640,6 +1670,63 @@ impl Figure {
         encoder
             .encode(rgb, out_w, out_h, ColorType::Rgb8)
             .map_err(|e| PyRuntimeError::new_err(format!("Failed to encode WebP: {}", e)))?;
+        Ok(buf)
+    }
+
+    /// TIFF 编码到文件（P1.4——tiff crate 纯 Rust；RGB8 + LZW 压缩——地理/
+    /// 医学影像标准格式，LZW 为 TIFF 最通用压缩算法）。
+    ///
+    /// LZW 对图表内容（少色 + 大面积纯色背景）压缩高效且解码兼容性最广
+    /// （所有 TIFF 阅读器支持）；`compression='deflate'` 切 Deflate（更高
+    /// 压缩比但部分老阅读器不支持）。
+    fn write_rgb_tiff(
+        &self,
+        filename: &str,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        compression: Option<&str>,
+    ) -> PyResult<()> {
+        let bytes = self.encode_tiff_bytes(rgb, out_w, out_h, compression)?;
+        std::fs::write(filename, &bytes)
+            .map_err(|e| PyRuntimeError::new_err(format!("Failed to write TIFF: {}", e)))?;
+        Ok(())
+    }
+
+    /// TIFF 编码到内存缓冲（文件对象 savefig 共用）。
+    ///
+    /// `compression`：'lzw'（默认——TIFF 最通用）/ 'deflate'（更高压缩比）/
+    /// 'none'（无压缩——最大兼容但体积大）。
+    fn encode_tiff_bytes(
+        &self,
+        rgb: &[u8],
+        out_w: u32,
+        out_h: u32,
+        compression: Option<&str>,
+    ) -> PyResult<Vec<u8>> {
+        use std::io::Cursor;
+        use tiff::encoder::colortype::RGB8;
+        use tiff::encoder::{Compression, DeflateLevel, TiffEncoder};
+
+        let comp = match compression.map(|c| c.to_ascii_lowercase()).as_deref() {
+            Some("deflate") => Compression::Deflate(DeflateLevel::Balanced),
+            Some("none") => Compression::Uncompressed,
+            // 默认 LZW（TIFF 最通用压缩算法——所有阅读器支持）
+            _ => Compression::Lzw,
+        };
+
+        let mut buf: Vec<u8> = Vec::new();
+        {
+            let cursor = Cursor::new(&mut buf);
+            let mut encoder = TiffEncoder::new(cursor).map_err(|e| {
+                PyRuntimeError::new_err(format!("Failed to create TIFF encoder: {}", e))
+            })?;
+            encoder = encoder.with_compression(comp);
+            // RGB8：Inner = u8，直接写 RGB 缓冲（3 字节/像素）
+            encoder
+                .write_image::<RGB8>(out_w, out_h, rgb)
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to encode TIFF: {}", e)))?;
+        }
         Ok(buf)
     }
 
