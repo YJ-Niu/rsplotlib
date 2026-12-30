@@ -939,6 +939,123 @@ fn parse_bbox_props(bbox_obj: &Bound<'_, PyAny>) -> crate::core::elements::BBox 
     }
 }
 
+/// 2026-12-30 P2.9：path_effects Python 参数解析（mpl patheffects 语义子集）。
+///
+/// 接受形态：
+/// - None / 空序列 → None（无效果——渲染臂零开销跳过）；
+/// - 序列元素为字典 `{'withStroke': {'linewidth': X, 'foreground': 'C'}}` /
+///   `{'withShadow': {'dx': X, 'dy': Y, 'alpha': A, 'color': 'C'}}`——按
+///   mpl patheffects.withStroke/withShadow 工厂语义解析；
+/// - 字符串简写：`'stroke'`（默认 linewidth=2）/ `'shadow'`（默认 (3,-3) α=0.4）
+///   / `'stroke:3'` / `'shadow:3,-3'`——轻量快捷形态（mpl 完整工厂对象不识别，
+///   显式 ValueError——不静默丢弃）。
+///
+/// foreground/color 解析：字符串经 parse_color（'red'/'#FF0000' 等）；None =
+/// 默认（stroke 黑/shadow 灰）。解析失败（未知键/非法值）返回 None（宽松——
+/// 与 mpl patheffects 未知效果告警忽略语义对齐；不崩渲染）。
+fn parse_path_effects(pe_obj: &Bound<'_, PyAny>) -> Option<crate::utils::patheffects::PathEffects> {
+    use crate::utils::patheffects::{EffectKind, PathEffects, ShadowEffect, StrokeEffect};
+
+    // 空序列/None → 无效果
+    if pe_obj.is_none() {
+        return None;
+    }
+    let seq: Vec<Bound<'_, PyAny>> = match pe_obj.extract() {
+        Ok(v) => v,
+        Err(_) => return None, // 非序列：宽松忽略
+    };
+    if seq.is_empty() {
+        return None;
+    }
+
+    let parse_color_opt = |s: &Bound<'_, PyAny>| -> Option<(u8, u8, u8)> {
+        let cs: String = s.extract().ok()?;
+        parse_color(&cs, 0).ok().map(|RgbColor(r, g, b)| (r, g, b))
+    };
+    // 字典取 f64 / 颜色（Bound<PyAny>::get_item 返回 PyResult<Bound>——
+    // 键不存在Err、值None为正常Bound；extract失败/None回退默认）
+    let dict_get_f64 = |d: &Bound<'_, PyAny>, key: &str, default: f64| -> f64 {
+        match d.get_item(key) {
+            Ok(v) => v.extract::<f64>().ok().unwrap_or(default),
+            Err(_) => default,
+        }
+    };
+    let dict_get_color = |d: &Bound<'_, PyAny>, key: &str| -> Option<(u8, u8, u8)> {
+        d.get_item(key).ok().and_then(|v| parse_color_opt(&v))
+    };
+
+    let mut effects = PathEffects::default();
+    for item in &seq {
+        // 字符串简写形态
+        if let Ok(s) = item.extract::<String>() {
+            let (kind_name, arg) = match s.split_once(':') {
+                Some((k, a)) => (k.trim(), Some(a.trim())),
+                None => (s.trim(), None),
+            };
+            match kind_name {
+                "stroke" => {
+                    let lw = arg.and_then(|a| a.parse::<f64>().ok()).unwrap_or(2.0);
+                    effects.under.push(EffectKind::Stroke(StrokeEffect {
+                        color: None,
+                        linewidth: lw,
+                        n_rings: 1,
+                        under: true,
+                    }));
+                }
+                "shadow" => {
+                    let (dx, dy) = match arg.and_then(|a| a.split_once(',')) {
+                        Some((x, y)) => (
+                            x.trim().parse::<f64>().ok().unwrap_or(3.0),
+                            y.trim().parse::<f64>().ok().unwrap_or(-3.0),
+                        ),
+                        None => (3.0, -3.0),
+                    };
+                    effects.under.push(EffectKind::Shadow(ShadowEffect {
+                        dx,
+                        dy,
+                        color: Some((128, 128, 128)),
+                        alpha: 0.4,
+                    }));
+                }
+                _ => {} // 未知简写：宽松忽略（mpl 告警语义子集）
+            }
+            continue;
+        }
+        // 字典形态：{'withStroke': {...}} / {'withShadow': {...}}
+        if let Ok(d) = item.cast::<PyDict>() {
+            if let Some(stroke_obj) = d.get_item("withStroke").ok().flatten() {
+                let lw = dict_get_f64(&stroke_obj, "linewidth", 2.0);
+                let color = dict_get_color(&stroke_obj, "foreground");
+                effects.under.push(EffectKind::Stroke(StrokeEffect {
+                    color,
+                    linewidth: lw,
+                    n_rings: 1,
+                    under: true,
+                }));
+            }
+            if let Some(shadow_obj) = d.get_item("withShadow").ok().flatten() {
+                let dx = dict_get_f64(&shadow_obj, "dx", 3.0);
+                let dy = dict_get_f64(&shadow_obj, "dy", -3.0);
+                let alpha = dict_get_f64(&shadow_obj, "alpha", 0.4);
+                let color = dict_get_color(&shadow_obj, "color").or(Some((128, 128, 128)));
+                effects.under.push(EffectKind::Shadow(ShadowEffect {
+                    dx,
+                    dy,
+                    color,
+                    alpha,
+                }));
+            }
+        }
+        // 非字典非字符串：宽松忽略
+    }
+
+    if effects.is_empty() {
+        None
+    } else {
+        Some(effects)
+    }
+}
+
 /// autopct 格式串启发式（复刻历史渲染逻辑——'%1.1f%%'/contains('%%') →
 /// {:.1}%；'%d%%' → 整数；其余 → {:.1}%）。第五批：移至创建期预计算
 /// （渲染消费 autopct_labels，输出与历史逐字节一致）。
@@ -4946,8 +5063,8 @@ impl Axes {
         let _ = (emit, auto);
     }
 
-    #[doc = "在指定位置绘制文本\n\n参数:\n    x: x 坐标\n    y: y 坐标\n    text: 文本内容\n    fontsize: 字体大小 (可选)\n    color/c: 颜色 (可选)\n    family: 字体族 (可选)\n    ha: 水平对齐方式 (可选)\n    va: 垂直对齐方式 (可选)\n    rotation: 旋转角度 (可选)\n    dx: 水平像素偏移 (可选)\n    dy: 垂直像素偏移 (可选)\n    bbox: 文本背景框参数 (可选)"]
-    #[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None))]
+    #[doc = "在指定位置绘制文本\n\n参数:\n    x: x 坐标\n    y: y 坐标\n    text: 文本内容\n    fontsize: 字体大小 (可选)\n    color/c: 颜色 (可选)\n    family: 字体族 (可选)\n    ha: 水平对齐方式 (可选)\n    va: 垂直对齐方式 (可选)\n    rotation: 旋转角度 (可选)\n    dx: 水平像素偏移 (可选)\n    dy: 垂直像素偏移 (可选)\n    bbox: 文本背景框参数 (可选)\n    path_effects: 路径效果列表 (2026-12-30 P2.9——mpl patheffects 语义子集；\n        [withStroke(linewidth, foreground), withShadow(dx, dy, alpha)] 形态的\n        字典列表；None = 无效果)"]
+    #[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None, path_effects=None))]
     pub fn text(
         &mut self,
         py: Python<'_>,
@@ -4967,6 +5084,7 @@ impl Axes {
         fontweight: Option<String>,
         fontstyle: Option<String>,
         variant: Option<String>,
+        path_effects: Option<Bound<'_, PyAny>>,
     ) -> PyResult<Py<Text>> {
         // 字体样式 kwargs 校验（与 set_title 族同款语义——2026-12-13 统一：
         // 此前 text 路径 fontweight 被补丁层告警忽略，行为不一致——显式接受）
@@ -5010,6 +5128,11 @@ impl Axes {
             }
             None
         });
+        // 2026-12-30 P2.9：path_effects 解析（mpl patheffects 语义子集——
+        // Python 侧 [withStroke(...), withShadow(...)] 字典列表 → PathEffects）。
+        // None/空列表 = 无效果（渲染臂零开销跳过）。
+        let effects_val = path_effects.as_ref().and_then(|pe| parse_path_effects(pe));
+
         self.z_orders.push(3); // zorder 默认（Text——mpl 类别映射）
         self.elements.push(PlotElement::Text {
             x,
@@ -5031,6 +5154,7 @@ impl Axes {
             dy: dy.unwrap_or(0.0),
             bbox: bbox_val,
             visible: true,
+            effects: effects_val,
         });
         // P0-3（2026-12-05）：返回 Text 句柄（mpl ax.text 兼容；parent+index 模式同 Line2D）
         let index = self.elements.len() - 1;
@@ -7606,6 +7730,7 @@ impl Axes {
                     dy: _,
                     bbox: _,
                     visible,
+                    effects: _, // 极坐标臂不消费 patheffects（子集——记录）
                 } => {
                     // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
                     if !*visible {

@@ -4410,6 +4410,7 @@ where
                 dy,
                 bbox,
                 visible,
+                effects,
             } = el
             {
                 // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
@@ -4439,6 +4440,42 @@ where
                     (fc, ec, b.pad, b.alpha)
                 });
 
+                // 2026-12-30 P2.9 patheffects：文本效果层（withStroke 描边光晕/
+                // withShadow 投影阴影——mpl patheffects 语义子集）。空 effects
+                // 零开销跳过；非空时按 (ha, va) 锚点构造包围盒，under 效果在
+                // 主体前、over 效果在主体后绘制。包围盒用 measure_plain 度量
+                // （像素→数据单位经 x_per_pix/y_per_pix 换算——与渲染臂同款）。
+                let effect_bbox = effects.as_ref().map(|_e| {
+                    let (w_px, h_px) = mathtext::measure_plain(text, font_family.as_deref(), fs);
+                    let (pw_e, ph_e) = chart.plotting_area().dim_in_pixel();
+                    let xpp = if pw_e > 0 {
+                        (x_max - x_min) / pw_e as f64
+                    } else {
+                        1.0
+                    };
+                    let ypp = if ph_e > 0 {
+                        (y_max - y_min) / ph_e as f64
+                    } else {
+                        1.0
+                    };
+                    let w_data = w_px * xpp;
+                    let h_data = h_px * ypp;
+                    // ha/va 锚点 → 包围盒（chart 坐标 y-up：va 'top' = 锚点在上）
+                    crate::utils::patheffects::TextBBox::from_anchor(
+                        txv,
+                        tyv,
+                        w_data,
+                        h_data,
+                        ha.as_str(),
+                        va.as_str(),
+                    )
+                });
+                if let (Some(eff), Some(bb)) = (effects.as_ref(), effect_bbox.as_ref()) {
+                    crate::utils::patheffects::draw_effects_under(
+                        chart, bb, eff, x_min, x_max, y_min, y_max, bitmap, font_scale,
+                    )?;
+                }
+
                 mathtext::draw_math_chart(
                     chart,
                     txv,
@@ -4459,6 +4496,12 @@ where
                     y_max,
                     mathtext::is_bold_weight(font_weight.as_deref()),
                 )?;
+
+                if let (Some(eff), Some(bb)) = (effects.as_ref(), effect_bbox.as_ref()) {
+                    crate::utils::patheffects::draw_effects_over(
+                        chart, bb, eff, x_min, x_max, y_min, y_max, bitmap, font_scale,
+                    )?;
+                }
             }
         }
     }

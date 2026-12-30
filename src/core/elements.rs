@@ -207,6 +207,10 @@ pub enum PlotElement {
         bbox: Option<BBox>,
         /// 可见性（P0-3 子集补齐——mpl Artist.set_visible；false = 渲染时跳过）
         visible: bool,
+        /// 2026-12-30 P2.9：路径效果（mpl patheffects——withStroke 描边光晕/
+        /// withShadow 投影阴影）。空 = 无效果（渲染臂零开销跳过）；非空 =
+        /// 主体绘制前后叠加效果层（under/over 分组）。
+        effects: Option<crate::utils::patheffects::PathEffects>,
     },
     HLine {
         y: f64,

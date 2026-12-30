@@ -942,7 +942,7 @@ pub fn boxplot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None))]
+#[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None, path_effects=None))]
 pub fn text(
     py: Python,
     x: f64,
@@ -961,6 +961,7 @@ pub fn text(
     fontweight: Option<String>,
     fontstyle: Option<String>,
     variant: Option<String>,
+    path_effects: Option<Bound<'_, PyAny>>,
 ) -> PyResult<Py<crate::figure::axes::Text>> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
@@ -984,6 +985,7 @@ pub fn text(
         fontweight,
         fontstyle,
         variant,
+        path_effects,
     )
 }
 

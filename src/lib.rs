@@ -2,6 +2,7 @@ pub mod core;
 pub mod figure;
 pub mod layout;
 pub mod ticks;
+pub mod transforms;
 pub mod utils;
 
 use plotters::style::register_font;

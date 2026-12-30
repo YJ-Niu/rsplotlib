@@ -2112,6 +2112,9 @@ def text(x, y, s, fontdict=None, **kwargs):
     fontweight = kwargs.get('fontweight', fontdict.get('fontweight') if fontdict else None)
     fontstyle = kwargs.get('fontstyle', fontdict.get('fontstyle') if fontdict else None)
     variant = kwargs.get('variant', fontdict.get('variant') if fontdict else None)
+    # 2026-12-30 P2.9：path_effects 透传（mpl patheffects 语义子集——
+    # [withStroke(...), withShadow(...)] 字典列表或字符串简写；None = 无效果）
+    path_effects = kwargs.pop('path_effects', None)
     if not isinstance(s, str):
         s = str(s)
     s = _render_mathtext(s)
@@ -2131,7 +2134,7 @@ def text(x, y, s, fontdict=None, **kwargs):
             # 字体注册失败不影响绘制（会回退到默认 sans-serif）
             pass
 
-    return _rsplotlib.text(x, y, s, fontsize, color, c, family, ha, va, rotation, dx, dy, bbox, fontweight, fontstyle, variant)
+    return _rsplotlib.text(x, y, s, fontsize, color, c, family, ha, va, rotation, dx, dy, bbox, fontweight, fontstyle, variant, path_effects)
 
 
 def axhline(y=0, **kwargs):
@@ -5888,6 +5891,9 @@ def _patch_axes():
             variant = fontdict.get('variant')
         dx = kwargs.pop('dx', None)
         dy = kwargs.pop('dy', None)
+        # 2026-12-30 P2.9：path_effects 透传（mpl patheffects 语义子集——
+        # [withStroke(...), withShadow(...)] 字典列表或字符串简写；None = 无效果）
+        path_effects = kwargs.pop('path_effects', None)
         # 别名兼容（mpl Text 属性名 kwargs）
         if fontsize is None:
             fontsize = kwargs.pop('size', None)
@@ -5921,7 +5927,7 @@ def _patch_axes():
         if rotation is None:
             rotation = 0.0
         s_rendered = _render_mathtext(s)
-        return _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox, fontweight, fontstyle, variant)
+        return _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox, fontweight, fontstyle, variant, path_effects)
 
     _rs.Axes.text = _text
 
