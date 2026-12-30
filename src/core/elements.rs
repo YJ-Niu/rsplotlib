@@ -469,5 +469,10 @@ pub enum PlotElement {
         /// 2026-12-19 item 5：描边线型（mpl Patch linestyle——'--'/':'/'-.' 等；
         /// "-" / 空 = 实线。渲染臂 compute_dash_segments 切分——Line 臂同款图案）
         linestyle: String,
+        /// 2026-12-30 P2.9：填充 hatch 图案（mpl Patch hatch——'/'/'\'/'|'/'-'/'+'/'x'/'*'/'.'/'o'/'O' 及组合；
+        /// 空串 = 无 hatch）。渲染臂 parse_hatch_pattern 解析为平行线索引集，
+        /// 多边形裁剪后逐线绘制（fill-only 聚合路径不兼容 hatch——hatch 存在时
+        /// 强制走逐元素 draw_series 路径）。
+        hatch: String,
     },
 }

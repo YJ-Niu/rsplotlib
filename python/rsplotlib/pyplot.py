@@ -6267,6 +6267,7 @@ def _patch_axes():
             # 及鸭型协议对象）——Python 侧预计算顶点，Rust 侧渲染填充/描边多边形
             # 2026-12-19 item 5：linestyle 透传（此前不传——描边恒实线，
             # Circle(linestyle='--') 被忽略）
+            # 2026-12-30 P2.9：hatch 透传（mpl Patch hatch——填充图案平行线族）
             vertices, closed = patch._patch_payload()
             self.add_patch_data(
                 [(float(v[0]), float(v[1])) for v in vertices],
@@ -6277,6 +6278,7 @@ def _patch_axes():
                 1.0 if getattr(patch, "linewidth", None) is None else float(patch.linewidth),
                 1.0 if getattr(patch, "alpha", None) is None else float(patch.alpha),
                 getattr(patch, "linestyle", None),
+                getattr(patch, "hatch", None),
             )
         else:
             # 停止静默丢弃（quick win 12，2026-12-05）：未知补丁类型必须显式报错

@@ -5054,7 +5054,10 @@ impl Axes {
     ///     alpha: 透明度（0-1，自动 clamp）
     ///     linestyle: 描边线型（2026-12-19 item 5——mpl Patch linestyle；'--'/':'
     ///         /'-.' 虚线/点线，'-' / None = 实线）
-    #[pyo3(signature = (vertices, closed=true, face=None, edge=None, fill=true, linewidth=1.0, alpha=1.0, linestyle=None))]
+    ///     hatch: 填充 hatch 图案（2026-12-30 P2.9——mpl Patch hatch；'/'/'\'/'|'/'-'/
+    ///         '+'/'x'/'*'/'.'/'o'/'O' 及组合如 'xx//'；None/空 = 无 hatch。渲染臂
+    ///         parse_hatch_pattern 解析为平行线索引集多边形裁剪后逐线绘制）
+    #[pyo3(signature = (vertices, closed=true, face=None, edge=None, fill=true, linewidth=1.0, alpha=1.0, linestyle=None, hatch=None))]
     pub fn add_patch_data(
         &mut self,
         vertices: Vec<(f64, f64)>,
@@ -5065,6 +5068,7 @@ impl Axes {
         linewidth: f64,
         alpha: f64,
         linestyle: Option<String>,
+        hatch: Option<String>,
     ) {
         let idx = self.element_count;
         self.element_count += 1;
@@ -5094,6 +5098,7 @@ impl Axes {
             linewidth,
             alpha: alpha.clamp(0.0, 1.0),
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
+            hatch: hatch.unwrap_or_default(),
         });
     }
 
@@ -5129,6 +5134,7 @@ impl Axes {
                 linewidth,
                 alpha,
                 linestyle.clone(),
+                None, // hatch：批量入口（quiver/hexbin）无 hatch 需求——恒 None
             );
         }
     }

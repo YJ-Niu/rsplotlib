@@ -121,6 +121,9 @@ class _PatchStyleMixin:
         # 2026-12-19 item 5：linestyle 接线（此前 _add_patch 不传——描边恒实线，
         # Circle(linestyle='--') 被忽略画实线）。ls 为 mpl 别名。
         self.linestyle = kwargs.get("linestyle", kwargs.get("ls"))
+        # 2026-12-30 P2.9：hatch 填充图案接线（mpl Patch hatch——'/'/'\'/'|'/'-'/
+        # '+'/'x'/'*'/'.'/'o'/'O' 及组合；None = 无 hatch）。
+        self.hatch = kwargs.get("hatch")
 
     def set_facecolor(self, c):
         self.facecolor = c
@@ -155,6 +158,12 @@ class _PatchStyleMixin:
 
     def set_linestyle(self, ls):
         self.linestyle = ls
+
+    def get_hatch(self):
+        return self.hatch
+
+    def set_hatch(self, h):
+        self.hatch = h
 
     def _patch_payload(self):
         raise NotImplementedError

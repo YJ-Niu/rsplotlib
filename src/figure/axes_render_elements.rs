@@ -1284,6 +1284,244 @@ where
     }
 }
 
+// ==================== P2.9 hatch 填充图案（2026-12-30） ====================
+
+/// mpl Patch hatch 图案字符 → 平行线角度（度）与是否圆点族。
+///
+/// mpl 14 基础图案子集（`patheffects`/`hatch` 扩展集外）：
+/// - '/' = 45°（/ 向右上）、'\\' = -45°（\ 向右下）
+/// - '|' = 90°（竖线）、'-' = 0°（横线）
+/// - '+' = 0°+90°（网格）、'x' = 45°+-45°（交叉）
+/// - '*' = 45°+-45°+0°+90°（米字——x 与 + 的并集）
+/// - '.' = 点阵（45° 方向的点——渲染为短划线近似）
+/// - 'o'/'O' = 圆圈族（渲染为 45° 短划线近似——真圆需逐点工程，子集记录）
+///
+/// 组合串（如 'xx//'）= 各字符图案并集。未知字符忽略（mpl 同款宽松）。
+fn parse_hatch_pattern(hatch: &str) -> Vec<(f64, bool)> {
+    // (角度, 是否点族)——点族 '.'/'o'/'O' 渲染为短划线（dash 近似）
+    let mut angles: Vec<(f64, bool)> = Vec::new();
+    for ch in hatch.chars() {
+        match ch {
+            '/' => angles.push((45.0, false)),
+            '\\' => angles.push((-45.0, false)),
+            '|' => angles.push((90.0, false)),
+            '-' => angles.push((0.0, false)),
+            '+' => {
+                angles.push((0.0, false));
+                angles.push((90.0, false));
+            }
+            'x' | 'X' => {
+                angles.push((45.0, false));
+                angles.push((-45.0, false));
+            }
+            '*' => {
+                angles.push((45.0, false));
+                angles.push((-45.0, false));
+                angles.push((0.0, false));
+                angles.push((90.0, false));
+            }
+            '.' => angles.push((45.0, true)),
+            'o' | 'O' => angles.push((45.0, true)),
+            _ => {} // 未知字符忽略（mpl 宽松语义）
+        }
+    }
+    // 去重（组合串重复字符不重复画）——f64 不可 Hash/Eq，用 bits 去重
+    let mut seen = std::collections::HashSet::new();
+    angles.retain(|a| seen.insert((a.0.to_bits(), a.1)));
+    angles
+}
+
+/// 直线裁剪到多边形：返回直线（由角度 + 偏移定义）与多边形的交线段集。
+///
+/// hatch 平行线族核心：对每个偏移 t，直线 L_t 与多边形 P 求交——
+/// 交线段 = L_t 被 P 边界截出的部分（可能多段——凹多边形）。
+///
+/// 算法：直线参数化 P(t) = O + t·D（O = 方向法向锚点，D = 平行线方向单位向量）；
+/// 逐多边形边求交（边参数化 Q(s) = V0 + s·(V1-V0)，s∈[0,1]）——解 2×2 线性
+/// 方程组得 (t, s)，s∈[0,1] 且 t 有限 → 交点。交点按 t 排序后相邻配对 =
+/// 交线段（奇偶规则——偶数交点围成的内部段）。
+fn clip_line_to_polygon(
+    polygon: &[(f64, f64)],
+    dir: (f64, f64),
+    offset: f64,
+    normal: (f64, f64),
+) -> Vec<[(f64, f64); 2]> {
+    // 直线：{ P | P·normal = offset }，方向 dir ⊥ normal。
+    // 逐边求交：边 V0→V1 参数化 Q(s) = V0 + s·(V1-V0)。
+    // Q(s)·normal = offset → s = (offset - V0·normal) / ((V1-V0)·normal)。
+    // 分母 ≈ 0（边平行于直线）→ 跳过（共线边不计——hatch 视觉无影响）。
+    let mut inters: Vec<f64> = Vec::new(); // t 值（沿 dir 的参数）
+    let n = polygon.len();
+    for i in 0..n {
+        let v0 = polygon[i];
+        let v1 = polygon[(i + 1) % n];
+        let edge = (v1.0 - v0.0, v1.1 - v0.1);
+        let denom = edge.0 * normal.0 + edge.1 * normal.1;
+        if denom.abs() < 1e-12 {
+            continue; // 边平行于 hatch 线——无交点
+        }
+        let v0n = v0.0 * normal.0 + v0.1 * normal.1;
+        let s = (offset - v0n) / denom;
+        if (0.0..=1.0).contains(&s) {
+            // 交点 = v0 + s·edge；t = 交点·dir（沿 dir 的参数——排序用）
+            let px = v0.0 + s * edge.0;
+            let py = v0.1 + s * edge.1;
+            let t = px * dir.0 + py * dir.1;
+            inters.push(t);
+        }
+    }
+    if inters.len() < 2 {
+        return Vec::new(); // 无交点/单交点（切线——忽略）
+    }
+    inters.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    // 相邻配对（奇偶规则：[t0,t1], [t2,t3], ... = 内部交线段）
+    let mut segments = Vec::new();
+    let mut wi = 0;
+    while wi + 1 < inters.len() {
+        let t0 = inters[wi];
+        let t1 = inters[wi + 1];
+        if (t1 - t0).abs() > 1e-9 {
+            // t → 2D 点：P = t·dir + offset·normal（dir⊥normal 单位正交基）
+            let p0 = (
+                t0 * dir.0 + offset * normal.0,
+                t0 * dir.1 + offset * normal.1,
+            );
+            let p1 = (
+                t1 * dir.0 + offset * normal.0,
+                t1 * dir.1 + offset * normal.1,
+            );
+            segments.push([p0, p1]);
+        }
+        wi += 2;
+    }
+    segments
+}
+
+/// hatch 填充图案渲染：平行线族按角度铺满多边形（clip_line_to_polygon 裁剪）。
+///
+/// 线间距 = 6px（mpl hatch 默认 ~6px @ dpi——子集固定值）；点族（'.'/'o'）
+/// 渲染为短划线（dash 2px + gap 4px 近似——真圆/点需逐点工程）。
+/// 线色 = hatch_color（调用方传入——edge 色或 face 加深色）。
+#[allow(clippy::too_many_arguments)]
+fn draw_hatch_lines<DB: DrawingBackend>(
+    chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
+    polygon: &[(f64, f64)],
+    closed: bool,
+    hatch: &str,
+    hatch_color: &plotters::style::RGBColor,
+    alpha: f64,
+    bitmap: bool,
+    x_min: f64,
+    x_max: f64,
+    y_min: f64,
+    y_max: f64,
+    font_scale: f64,
+) -> PyResult<()>
+where
+    DB::ErrorType: 'static,
+{
+    if polygon.len() < 3 || hatch.is_empty() {
+        return Ok(());
+    }
+    let pattern = parse_hatch_pattern(hatch);
+    if pattern.is_empty() {
+        return Ok(());
+    }
+
+    // 像素↔数据换算（与 Patch 臂描边段同款——绘图区像素尺寸反解每像素数据量）
+    let (pw, ph) = chart.plotting_area().dim_in_pixel();
+    let x_per_pix = if pw > 0 {
+        (x_max - x_min) / pw as f64
+    } else {
+        1.0
+    };
+    let y_per_pix = if ph > 0 {
+        (y_max - y_min) / ph as f64
+    } else {
+        1.0
+    };
+    // hatch 线间距：6px（mpl 默认子集）——数据单位
+    let spacing = 6.0 * ((x_per_pix + y_per_pix) / 2.0).max(1e-9);
+    // 点族短划线长度：2px（数据单位）
+    let dot_len = 2.0 * ((x_per_pix + y_per_pix) / 2.0).max(1e-9);
+
+    // 多边形质心（平行线族偏移基准——绕质心对称铺线保证覆盖）
+    let cx = polygon.iter().map(|p| p.0).sum::<f64>() / polygon.len() as f64;
+    let cy = polygon.iter().map(|p| p.1).sum::<f64>() / polygon.len() as f64;
+    // 多边形包围盒对角线半长（偏移范围——保证铺满）
+    let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
+    for &(px, py) in polygon {
+        min_x = min_x.min(px);
+        max_x = max_x.max(px);
+        min_y = min_y.min(py);
+        max_y = max_y.max(py);
+    }
+    let diag = ((max_x - min_x).powi(2) + (max_y - min_y).powi(2)).sqrt();
+    let half_span = (diag / 2.0 + spacing).ceil();
+
+    // 线宽：1px（hatch 线细——mpl hatch linewidth 默认 1）
+    let lw_px = (1.0 * font_scale).max(1.0);
+
+    for &(angle_deg, is_dots) in &pattern {
+        let rad = angle_deg.to_radians();
+        // 平行线方向（沿 angle）与法向（⊥ angle——偏移轴）
+        let dir = (rad.cos(), rad.sin());
+        let normal = (-rad.sin(), rad.cos()); // ⊥ dir（单位正交）
+
+        // 偏移序列：绕质心对称（-half_span..+half_span 步长 spacing）
+        let centroid_offset = cx * normal.0 + cy * normal.1;
+        let mut offset = centroid_offset - half_span;
+        while offset <= centroid_offset + half_span {
+            let segments = clip_line_to_polygon(polygon, dir, offset, normal);
+            for seg in &segments {
+                if is_dots {
+                    // 点族：线段中点附近短划线（dash 近似——真圆逐点工程外）
+                    let mx = (seg[0].0 + seg[1].0) / 2.0;
+                    let my = (seg[0].1 + seg[1].1) / 2.0;
+                    let h = dot_len / 2.0;
+                    let dash = [
+                        (mx - dir.0 * h, my - dir.1 * h),
+                        (mx + dir.0 * h, my + dir.1 * h),
+                    ];
+                    render_polyline(
+                        chart,
+                        &dash,
+                        hatch_color,
+                        lw_px,
+                        "butt",
+                        bitmap,
+                        x_min,
+                        x_max,
+                        y_min,
+                        y_max,
+                        alpha,
+                    )?;
+                } else {
+                    render_polyline(
+                        chart,
+                        &[seg[0], seg[1]],
+                        hatch_color,
+                        lw_px,
+                        "butt",
+                        bitmap,
+                        x_min,
+                        x_max,
+                        y_min,
+                        y_max,
+                        alpha,
+                    )?;
+                }
+            }
+            // 点族：沿每段再按 dot_len 间距撒点（真点阵近似）——子集简化为
+            // 单短划线/段（视觉密度足够；精确点阵需逐点工程）
+            offset += spacing;
+        }
+    }
+    let _ = closed; // 闭合性由 polygon 顶点序保证（clip 按环处理）
+    Ok(())
+}
+
 /// 网格分层。
 ///
 /// matplotlib 默认 `axes.axisbelow = 'line'`：网格线（zorder≈1.5）绘制在填充
@@ -2800,6 +3038,7 @@ where
                 linewidth,
                 alpha,
                 linestyle,
+                hatch,
             } => {
                 if vertices.len() < 2 {
                     continue;
@@ -2816,9 +3055,12 @@ where
                 // 填充：plotters Polygon（与 pie 扇区填充同原语）；alpha 混合。
                 // fill-only（无 edge）时聚合到批量缓冲，一次 draw_series 绘制；
                 // 带 edge 时先 flush 缓冲再走原路径（保持填充/描边的绘制顺序）。
+                // P2.9 hatch：hatch 存在时填充走逐元素路径（聚合缓冲不兼容
+                // hatch 线——填充色 + hatch 线需同一元素连续绘制）。
+                let has_hatch = !hatch.is_empty();
                 if let Some(f) = face {
                     let rgb = to_plotters_color(*f);
-                    if edge.is_none() {
+                    if edge.is_none() && !has_hatch {
                         pending.push(Polygon::new(pts.clone(), rgb.mix(*alpha).filled()));
                         continue;
                     }
@@ -2830,6 +3072,39 @@ where
                         .map_err(|e| {
                             PyRuntimeError::new_err(format!("Failed to draw patch fill: {}", e))
                         })?;
+                }
+                // P2.9 hatch 填充图案（2026-12-30）：mpl Patch hatch 语义子集——
+                // 平行线族按角度铺满多边形（Sutherland-Hodgman 裁剪）。填充色
+                // 之下/之上绘制 hatch 线（mpl 默认 hatch 色随 facecolor 加深——
+                // 子集：hatch 线色 = edge 色，无 edge 时 face 色加深 30%）。
+                if has_hatch {
+                    let hatch_color = if let Some(e) = edge {
+                        to_plotters_color(*e)
+                    } else if let Some(f) = face {
+                        // mpl 默认：hatch 色 = facecolor 加深（_hatch_color 语义子集）
+                        let rgb = to_plotters_color(*f);
+                        plotters::style::RGBColor(
+                            (rgb.0 as f32 * 0.7) as u8,
+                            (rgb.1 as f32 * 0.7) as u8,
+                            (rgb.2 as f32 * 0.7) as u8,
+                        )
+                    } else {
+                        plotters::style::RGBColor(0, 0, 0)
+                    };
+                    draw_hatch_lines(
+                        chart,
+                        &pts,
+                        *closed,
+                        hatch,
+                        &hatch_color,
+                        *alpha,
+                        bitmap,
+                        x_min,
+                        x_max,
+                        y_min,
+                        y_max,
+                        font_scale,
+                    )?;
                 }
                 // 描边：2026-12-19 item 4+5 重写——此前逐边 draw_single_line
                 // （plotters 原生粗线，短边 Z 形/星形/粗细不均——Circle 100 段
@@ -4379,4 +4654,72 @@ where
         .draw_series(std::iter::once(circle_elem))
         .map_err(|e| PyRuntimeError::new_err(format!("Cap round circle: {}", e)))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod hatch_tests {
+    use super::*;
+
+    #[test]
+    fn test_clip_line_to_polygon_square() {
+        // 单位正方形 [0,1]×[0,1]，水平线 y=0.5（dir=(1,0), normal=(0,1), offset=0.5）
+        // 预期：1 条交线段 (0,0.5)→(1,0.5)
+        let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let segs = clip_line_to_polygon(&poly, (1.0, 0.0), 0.5, (0.0, 1.0));
+        assert_eq!(segs.len(), 1, "水平线应交正方形 1 段，got {}", segs.len());
+        // 线段两端点 y 应均为 0.5
+        assert!((segs[0][0].1 - 0.5).abs() < 1e-9);
+        assert!((segs[0][1].1 - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_clip_line_to_polygon_outside() {
+        // 水平线 y=2.0 在正方形外——无交点
+        let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let segs = clip_line_to_polygon(&poly, (1.0, 0.0), 2.0, (0.0, 1.0));
+        assert_eq!(segs.len(), 0, "外部线应无交点，got {}", segs.len());
+    }
+
+    #[test]
+    fn test_clip_line_to_polygon_diagonal() {
+        // 45° 线（dir=(cos45,sin45), normal=(-sin45,cos45)）偏移 0.5——
+        // 穿过正方形上半（非对角退化：过原点的 45° 线沿边共线 denom≈0 跳过，
+        // 仅余两顶点 t 相等被 >1e-9 过滤——退化几何）。偏移 0.5 交上两邻边 1 段。
+        let r = std::f64::consts::FRAC_1_SQRT_2;
+        let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let segs = clip_line_to_polygon(&poly, (r, r), 0.5, (-r, r));
+        assert!(!segs.is_empty(), "45° 偏移线应有交点");
+        // 交线段应位于正方形内（端点坐标 ∈ [0,1]）
+        for seg in &segs {
+            for &(px, py) in seg.iter() {
+                assert!(px >= -1e-9 && px <= 1.0 + 1e-9, "交点 x 越界: {}", px);
+                assert!(py >= -1e-9 && py <= 1.0 + 1e-9, "交点 y 越界: {}", py);
+            }
+        }
+    }
+
+    #[test]
+    fn test_parse_hatch_pattern() {
+        assert_eq!(parse_hatch_pattern("/"), vec![(45.0, false)]);
+        assert_eq!(parse_hatch_pattern("\\"), vec![(-45.0, false)]);
+        assert_eq!(parse_hatch_pattern("|"), vec![(90.0, false)]);
+        assert_eq!(parse_hatch_pattern("-"), vec![(0.0, false)]);
+        // '+' = 0°+90° 两角度
+        let plus = parse_hatch_pattern("+");
+        assert_eq!(plus.len(), 2);
+        // 'x' = 45°+-45°
+        let x = parse_hatch_pattern("x");
+        assert_eq!(x.len(), 2);
+        // '.' = 点族（is_dots=true）
+        let dots = parse_hatch_pattern(".");
+        assert_eq!(dots.len(), 1);
+        assert!(dots[0].1);
+        // 组合去重 'xx' → 2 角度（x 的两个）
+        let xx = parse_hatch_pattern("xx");
+        assert_eq!(xx.len(), 2, "'xx' 应去重为 x 的 2 角度");
+        // 空串 → 空
+        assert!(parse_hatch_pattern("").is_empty());
+        // 未知字符忽略
+        assert!(parse_hatch_pattern("z").is_empty());
+    }
 }
