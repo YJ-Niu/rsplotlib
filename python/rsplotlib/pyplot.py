@@ -3474,6 +3474,63 @@ def gcf(**kwargs) -> Figure:
     return _rsplotlib.gcf()
 
 
+def inset_axes(rect, ax=None, **kwargs):
+    """在父 Axes 内部按比例放置内嵌子图（mpl inset_axes 语义子集——P2.9）。
+
+    `rect` 为 [left, bottom, width, height]——**父 Axes 使用区分数**（0-1
+    相对父轴数据区，mpl inset_axes 同款语义）。换算到 figure 分数后经
+    Figure.add_axes 放置：
+
+        fig_rect_l = parent_l + rect_l × parent_w
+        fig_rect_b = parent_b + rect_b × parent_h
+        fig_rect_w = rect_w × parent_w
+        fig_rect_h = rect_h × parent_h
+
+    Args:
+        rect: [left, bottom, width, height]（父轴使用区分数，4 元素序列）
+        ax: 父 Axes；None（默认）→ 当前 Axes（plt.gca）
+        **kwargs: 应用到我返回的新 Axes（xlabel/title 等——plt.axes 同款）
+
+    Returns:
+        Axes: 新建的内嵌子图（已设为当前 Axes——sca 语义，后续 plt.* 作用其上）
+
+    用法:
+        fig, ax = plt.subplots()
+        ax.plot(t, s1)
+        inset = plt.inset_axes([0.6, 0.1, 0.35, 0.35])  # 轴内右下角放大镜
+        inset.plot(t[10:40], s2[10:40])
+
+    与 mpl 差异（子集记录）：① `ax.inset_axes` 方法形态未接线（用
+    plt.inset_axes(rect, ax=parent) 等价）② transform= 参数不支持（仅
+    父轴数据区分数——mpl 支持 blend 变换子集外）③ 父轴 position 须非
+    None（创建期注入恒满足——防御 None 抛 ValueError）。
+    """
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4:
+        raise ValueError(
+            "inset_axes(): rect 参数必须为 [left, bottom, width, height] 四个值"
+        )
+    rl, rb, rw, rh = (float(v) for v in rect)
+
+    parent = ax if ax is not None else gca()
+    parent_pos = parent.get_position()
+    if parent_pos is None:
+        raise ValueError(
+            "inset_axes(): 父 Axes 无 position（创建期未注入——不支持该形态）"
+        )
+    pl, pb, pw, ph = parent_pos
+
+    # 父轴使用区分数 → figure 分数（mpl inset_axes 换算语义）
+    fig = _get_figure()
+    if fig is None:
+        fig = figure()
+    new_ax = fig.add_axes([pl + rl * pw, pb + rb * ph, rw * pw, rh * ph])
+    if kwargs:
+        new_ax.set(**kwargs)
+    # sca 语义：新轴设为当前（mpl inset_axes 返回后用户常直接绘制）
+    sca(new_ax)
+    return new_ax
+
+
 def sca(ax):
     """把 ax 设为当前 Axes（后续 plt.* 调用作用于该子图）。
 
