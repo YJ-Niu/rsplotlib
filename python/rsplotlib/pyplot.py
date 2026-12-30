@@ -3343,6 +3343,9 @@ def savefig(fname, **kwargs):
           lossy=True 切有损 VP8 quality 90）
         - .tif/.tiff: TIFF 图像（地理/医学影像标准格式；默认 LZW 压缩——
           TIFF 最通用算法；compression= 切 deflate/none）
+        - .ps: PostScript 文档（矢量——学术出版/打印传统格式）
+        - .eps: EPS 文档（PostScript 封装变体——EPSF 头 + 无 showpage，
+          LaTeX/学术插图传统格式）
 
     Args:
         fname: 输出文件名 (含扩展名)
@@ -3370,6 +3373,8 @@ def savefig(fname, **kwargs):
         plt.savefig('figure.webp', lossy=True)     # WebP 有损 VP8
         plt.savefig('figure.tiff')                  # TIFF（LZW 默认）
         plt.savefig('figure.tiff', compression='deflate')  # TIFF Deflate
+        plt.savefig('figure.ps')                   # PostScript（矢量）
+        plt.savefig('figure.eps')                  # EPS（LaTeX 学术插图）
     """
     dpi = kwargs.pop('dpi', None)
     facecolor = kwargs.pop('facecolor', None)

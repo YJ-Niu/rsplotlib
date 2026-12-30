@@ -877,6 +877,8 @@ impl Figure {
             let is_pdf = fmt_ref.map(|f| f == "pdf").unwrap_or(false);
             let is_webp = fmt_ref.map(|f| f == "webp").unwrap_or(false);
             let is_tiff = fmt_ref.map(|f| f == "tiff").unwrap_or(false);
+            let is_ps = fmt_ref.map(|f| f == "ps").unwrap_or(false);
+            let is_eps = fmt_ref.map(|f| f == "eps").unwrap_or(false);
             // WebP lossy 参数（savefig lossy=——默认无损 VP8L；lossy=True 切
             // 有损 VP8 quality 90。图表内容无损更小且精确——image-webp 有损
             // 编码器压缩比不及 libwebp，q90 反大于无损实证）
@@ -947,6 +949,22 @@ impl Figure {
                         (rgb, out_w, out_h)
                     };
                     let bytes = self.encode_tiff_bytes(&rgb, cw, ch, compression.as_deref())?;
+                    filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
+                } else if is_ps || is_eps {
+                    // PostScript（format='ps'/'eps'）：SVG 渲染管线 → hand-generated
+                    // PS 栈式指令（矢量输出——学术出版/打印传统格式）
+                    let width_pt = out_w as f64 / used_dpi * 72.0;
+                    let height_pt = out_h as f64 / used_dpi * 72.0;
+                    let svg_content = self.render_svg_string(py, out_w, out_h, font_scale)?;
+                    let bytes = crate::utils::ps_backend::svg_to_ps_bytes(
+                        &svg_content,
+                        width_pt,
+                        height_pt,
+                        is_eps,
+                    )
+                    .map_err(|e| {
+                        PyRuntimeError::new_err(format!("Failed to generate PostScript: {}", e))
+                    })?;
                     filename.call_method1("write", (PyBytes::new(py, &bytes),))?;
                 } else {
                     let rgb = self.render_downsampled_rgb(py, out_w, out_h, font_scale)?;
@@ -1064,6 +1082,10 @@ impl Figure {
                     Some("webp".to_string())
                 } else if lower.ends_with(".tif") || lower.ends_with(".tiff") {
                     Some("tiff".to_string())
+                } else if lower.ends_with(".ps") {
+                    Some("ps".to_string())
+                } else if lower.ends_with(".eps") {
+                    Some("eps".to_string())
                 } else {
                     return Err(PyValueError::new_err(format!(
                         "Format could not be determined from file extension: '{filename}'"
@@ -1135,6 +1157,29 @@ impl Figure {
                     (rgb, out_w, out_h)
                 };
                 self.write_rgb_tiff(filename, &rgb, out_w, out_h, compression)
+            }
+            // PostScript（format='ps' 或 .ps/.eps 扩展名推断）：SVG 渲染管线
+            // → hand-generated PS 栈式指令（矢量输出——学术出版/打印传统格式）。
+            // .eps 扩展名 → EPS 变体（EPSF 头 + 无 showpage）。
+            Some("ps") | Some("eps") => {
+                let width_pt = out_w as f64 / used_dpi * 72.0;
+                let height_pt = out_h as f64 / used_dpi * 72.0;
+                let svg_content = self.render_svg_string(py, out_w, out_h, font_scale)?;
+                let eps = fmt.as_deref() == Some("eps")
+                    || filename.to_ascii_lowercase().ends_with(".eps");
+                let ps_bytes = crate::utils::ps_backend::svg_to_ps_bytes(
+                    &svg_content,
+                    width_pt,
+                    height_pt,
+                    eps,
+                )
+                .map_err(|e| {
+                    PyRuntimeError::new_err(format!("Failed to generate PostScript: {}", e))
+                })?;
+                std::fs::write(filename, ps_bytes).map_err(|e| {
+                    PyRuntimeError::new_err(format!("Failed to write PostScript: {}", e))
+                })?;
+                Ok(())
             }
             // SVG（format='svg' 或扩展名推断）
             Some("svg") => {

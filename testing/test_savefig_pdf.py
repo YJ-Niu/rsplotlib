@@ -563,3 +563,127 @@ def test_savefig_tiff_compression_non_tiff_warns(tmp_path):
         plt.close("all")
         # 应有 compression 非 TIFF 告警
         assert any("compression" in str(x.message) for x in w), "缺少 compression 告警"
+
+
+# ==================== PostScript/EPS 输出（P1.4，2026-12-30） ====================
+
+
+def _ps_header_ok(data: bytes, eps: bool) -> bool:
+    """PS/EPS 头部：%!PS-Adobe 标记（EPS 变体需 EPSF-3.0）。"""
+    if eps:
+        return data.startswith(b"%!PS-Adobe-3.0 EPSF-3.0")
+    return data.startswith(b"%!PS-Adobe-3.0")
+
+
+def _make_ps_chart():
+    import math
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    x = [i * 0.1 for i in range(30)]
+    y = [math.sin(v) for v in x]
+    ax.plot(x, y, label="sin", color="tab:blue", marker="o", markersize=4)
+    ax.plot(x, [v * 0.5 for v in x], ls="--", color="tab:red")
+    ax.set_title("PS test", fontsize=14)
+    ax.set_xlabel("x value")
+    ax.legend()
+    return fig
+
+
+def test_savefig_ps_extension(tmp_path):
+    """.ps 扩展名入口：标准 PS（%!PS-Adobe + BoundingBox + showpage + EOF）。"""
+    fig = _make_ps_chart()
+    out = tmp_path / "chart.ps"
+    fig.savefig(str(out))
+    plt.close(fig)
+    data = out.read_bytes()
+    assert _ps_header_ok(data, eps=False)
+    assert b"%%BoundingBox" in data
+    assert b"showpage" in data  # 标准 PS 有 showpage
+    assert data.rstrip().endswith(b"%%EOF")
+
+
+def test_savefig_eps_extension(tmp_path):
+    """.eps 扩展名入口：EPS 变体（EPSF-3.0 + HiResBoundingBox + 无 showpage + Trailer）。"""
+    fig = _make_ps_chart()
+    out = tmp_path / "chart.eps"
+    fig.savefig(str(out))
+    plt.close(fig)
+    data = out.read_bytes()
+    assert _ps_header_ok(data, eps=True)
+    assert b"%%HiResBoundingBox" in data  # EPS 必需
+    assert b"showpage" not in data  # EPS 无 showpage
+    assert b"%%Trailer" in data
+
+
+def test_savefig_ps_explicit_format(tmp_path):
+    """format='ps' 显式参数入口（无扩展名场景）。"""
+    fig = _make_ps_chart()
+    out = tmp_path / "chart_noext"
+    fig.savefig(str(out), format="ps")
+    plt.close(fig)
+    assert _ps_header_ok(out.read_bytes(), eps=False)
+
+
+def test_savefig_eps_explicit_format(tmp_path):
+    """format='eps' 显式参数入口（无扩展名场景）。"""
+    fig = _make_ps_chart()
+    out = tmp_path / "chart_noext_eps"
+    fig.savefig(str(out), format="eps")
+    plt.close(fig)
+    assert _ps_header_ok(out.read_bytes(), eps=True)
+
+
+def test_savefig_ps_bytesio():
+    """文件对象（BytesIO）入口——write 协议路径。"""
+    import io
+
+    fig = _make_ps_chart()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="ps")
+    plt.close(fig)
+    data = buf.getvalue()
+    assert _ps_header_ok(data, eps=False)
+    assert len(data) > 256
+
+
+def test_savefig_ps_vector_operators(tmp_path):
+    """PS 矢量操作符覆盖：rectpath/moveto/lineto/arcn/setdash/BT/Tj。"""
+    fig = _make_ps_chart()
+    out = tmp_path / "ops.ps"
+    fig.savefig(str(out))
+    plt.close(fig)
+    data = out.read_bytes()
+    # 核心矢量操作符（图表内容必含）
+    assert b"moveto" in data, "moveto 缺失"
+    assert b"lineto" in data, "lineto 缺失"
+    assert b"BT" in data and b"Tj" in data, "文本块缺失"
+    # 图表特定操作符（圆点 marker / 虚线 / 矩形）
+    assert b"arcn" in data, "arcn（圆）缺失"
+    assert b"setdash" in data, "setdash（虚线）缺失"
+    assert b"rectpath" in data or b"rectstroke" in data, "rectpath（矩形）缺失"
+
+
+def test_savefig_ps_png_unaffected(tmp_path):
+    """PNG 回归：PS 分支不影响既有格式。"""
+    fig, ax = plt.subplots()
+    ax.plot([1, 2, 3], [1, 4, 9])
+    out = tmp_path / "chart.png"
+    fig.savefig(str(out))
+    plt.close(fig)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def test_savefig_ps_dpi_scaling(tmp_path):
+    """dpi 参数：BoundingBox 随 dpi 缩放（页面尺寸 = figsize × dpi × 72/72）。"""
+    fig = _make_ps_chart()
+    out72 = tmp_path / "dpi72.ps"
+    out300 = tmp_path / "dpi300.ps"
+    fig.savefig(str(out72), dpi=72)
+    fig.savefig(str(out300), dpi=300)
+    plt.close(fig)
+    d72 = out72.read_bytes()
+    d300 = out300.read_bytes()
+    assert _ps_header_ok(d72, eps=False)
+    assert _ps_header_ok(d300, eps=False)
+    # 300dpi 内容流更大（更多矢量细节坐标）
+    assert len(d300) > len(d72), "300dpi 应大于 72dpi（内容流更大）"
