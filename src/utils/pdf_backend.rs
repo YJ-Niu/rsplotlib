@@ -546,7 +546,7 @@ impl EmbeddedFont {
         };
         // BFS 收集组件闭包：work_queue 初始为字符直接映射的 gid 集。
         let mut work_queue: Vec<u16> = keep_set.iter().copied().collect();
-        let mut visited: std::collections::HashSet<u16> = keep_set.iter().copied().collect();
+        let mut visited: std::collections::BTreeSet<u16> = keep_set.clone();
         while let Some(gid) = work_queue.pop() {
             // 仅 composite 字形有组件（simple/empty 跳过）；解析失败（畸形
             // glyf）静默跳过——闭包尽力而为，失败字形在提取循环按原逻辑处理。
@@ -1501,9 +1501,14 @@ fn render_text_pdf(
         let f = (rcy as f32) + sin_a * dx + cos_a * dy_p;
         content.set_text_matrix([cos_a, sin_a, sin_a, -cos_a, e, f]);
     } else {
-        // Tm = F ∘ T(pen)：y 翻转补偿全局 cm 的 -scale——否则字形轮廓
-        // 直接经受 cm 的 y 翻转，文本整体上下镜像（"6"↔"9"）。
-        content.set_text_matrix([1.0, 0.0, 0.0, -1.0, x_pen as f32, y_base as f32]);
+        // Tm = T(pen) 纯平移——y 翻转由全局 cm（[scale,0,0,-scale,0,height_pt]）
+        // 统一提供：cm∘Tm 把 pen 从 SVG y-down 映到 PDF y-up（y_pdf =
+        // height_pt − scale·y_pen），字形轮廓经 cm 的 -scale 自然翻转为
+        // y-up（不再镜像——此前 Tm 再叠 [1,0,0,-1] 与 cm 双重翻转致文本
+        // 垂直位置错乱，2026-12-30 实证：mathtext ∑/n/i=1 全部错位）。
+        // 注意：Tm 在 cm 之后应用，平移量 (x_pen, y_base) 是 SVG 坐标——
+        // 经 cm 换算为 PDF 坐标，无需手工 height_pt 补偿。
+        content.set_text_matrix([1.0, 0.0, 0.0, 1.0, x_pen as f32, y_base as f32]);
     }
 
     {

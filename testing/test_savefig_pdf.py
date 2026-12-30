@@ -214,3 +214,114 @@ def test_savefig_pdf_polygon_fill_between(tmp_path):
     # 闭合路径（polygon 语义）
     import re
     assert re.search(rb"\bh\b", data), "polygon close_path 缺失"
+
+
+def test_savefig_pdf_composite_glyph_subset(tmp_path):
+    """composite 字形展开（2026-12-30）：含复合字形文本不再回退整份嵌入。
+
+    历史 bug：é/ñ/ü 等复合字形（组件引用基础字形如 'e' + ◌́）不在
+    字符直接映射的 keep_set 内——子集化在组件查表处失败，回退 23MB 整份
+    Arial Unicode MS 嵌入（PDF 14.8MB）。修复：BFS 组件闭包收集（嵌套
+    composite 同样展开），闭包不动点保证组件查表不可能失败。
+    验证：含复合字形文本的 Length1 < 1MB（子集化生效判据）。
+    """
+    import re
+
+    for text in ("café naïve résumé", "中文 éñü", "Ω≈ç√∫"):
+        fig, ax = plt.subplots()
+        ax.set_title(text, fontsize=14)
+        out = tmp_path / f"composite_{abs(hash(text)) % 10000}.pdf"
+        fig.savefig(str(out))
+        plt.close(fig)
+        data = out.read_bytes()
+        assert data.startswith(b"%PDF-")
+        l1 = re.findall(rb"/Length1 (\d+)", data)
+        assert l1, "Length1 missing"
+        length1 = int(l1[0])
+        assert length1 < 1_000_000, (
+            f"复合字形文本 {text!r} 子集化回退：Length1={length1}"
+        )
+
+
+def _extract_pdf_content_stream(pdf_data: bytes) -> bytes:
+    """提取未压缩内容流（含 BT/Tf 文本操作符的流）。"""
+    import re
+
+    streams = re.findall(rb"stream\r?\n(.*?)endstream", pdf_data, re.S)
+    for s in streams:
+        if b"BT" in s and b"Tf" in s and len(s) < 20000:
+            return s
+    return b""
+
+
+def test_savefig_pdf_text_tm_no_double_flip(tmp_path):
+    """文本 Tm 纯平移（2026-12-30）：y 翻转由全局 cm 统一提供，不双重翻转。
+
+    历史 bug：文本 Tm 曾叠 [1,0,0,-1] y 翻转，与全局 cm 的 -scale 双重翻转
+    致全部文本（含 mathtext 上下标 ∑/n/i=1）垂直位置错乱。修复：Tm 纯平移
+    [1,0,0,1,x,y]——cm∘Tm 把 SVG y-down pen 映到 PDF y-up，字形经 cm 自然
+    翻转（正立不镜像）。
+    验证：mathtext run 的 Tm 第 4 元素（d）= 1.0（不再 -1）。
+    """
+    import re
+
+    fig, ax = plt.subplots(figsize=(6, 3))
+    ax.text(0.1, 0.5, r"$\sum_{i=1}^{n} x^2$", fontsize=14)
+    out = tmp_path / "tm.pdf"
+    fig.savefig(str(out))
+    plt.close(fig)
+    data = out.read_bytes()
+    assert data.startswith(b"%PDF-")
+
+    cs = _extract_pdf_content_stream(data)
+    assert cs, "内容流提取失败"
+    # mathtext run（非刻度字号 8.06）的 Tm d 元素应为 1.0
+    tm_d_values = []
+    for b in re.findall(rb"BT(.*?)ET", cs, re.S):
+        tf = re.search(rb"/F1 ([0-9.]+) Tf", b)
+        tm = re.search(
+            rb"([0-9.-]+) ([0-9.-]+) ([0-9.-]+) ([0-9.-]+) ([0-9.-]+) ([0-9.-]+) Tm", b
+        )
+        if tf and tm:
+            size = float(tf.group(1))
+            if size not in (8.064516,):  # 非刻度标签 = mathtext run
+                tm_d_values.append(float(tm.group(4)))
+    assert tm_d_values, "mathtext run Tm 未找到"
+    assert all(abs(d - 1.0) < 0.01 for d in tm_d_values), (
+        f"Tm d 元素非 1.0（双重翻转未修复）: {tm_d_values}"
+    )
+
+
+def test_savefig_pdf_rotated_text_matrix(tmp_path):
+    """旋转文本 Tm（ylabel 默认 270°）：R·F 矩阵正确，未被纯平移修复破坏。
+
+    270° 旋转的预期线性部分 = R·F = [cos270, sin270, sin270, -cos270]
+    = [0, -1, -1, 0]（-0.000 即 0）。
+    """
+    import re
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.plot([1, 2, 3], [1, 4, 9])
+    ax.set_ylabel("旋转 ylabel 测试")
+    out = tmp_path / "rot.pdf"
+    fig.savefig(str(out))
+    plt.close(fig)
+    data = out.read_bytes()
+    assert data.startswith(b"%PDF-")
+
+    cs = _extract_pdf_content_stream(data)
+    # 找旋转块（非线性部分非单位阵）
+    rot_found = False
+    for b in re.findall(rb"BT(.*?)ET", cs, re.S):
+        tm = re.search(
+            rb"([0-9.-]+) ([0-9.-]+) ([0-9.-]+) ([0-9.-]+) ([0-9.-]+) ([0-9.-]+) Tm", b
+        )
+        if tm:
+            a = float(tm.group(1))
+            d = float(tm.group(4))
+            if abs(a - 1.0) > 0.01 or abs(d - 1.0) > 0.01:
+                rot_found = True
+                # 270° 预期：a≈0, d≈0（cos270=0）；b≈-1, c≈-1（sin270=-1）
+                assert abs(a) < 0.01, f"旋转 Tm a 非 0: {a}"
+                assert abs(d) < 0.01, f"旋转 Tm d 非 0: {d}"
+    assert rot_found, "旋转文本块未找到（ylabel 270° 缺失）"
