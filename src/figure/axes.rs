@@ -2657,6 +2657,12 @@ pub struct Axes {
     pub legend_bbox_to_anchor: Option<(f64, f64)>,
     pub xscale: AxisScale,
     pub yscale: AxisScale,
+    /// 2026-12-30 P2.9：断裂轴配置（mpl brokenaxes 语义子集——数据跨度
+    /// 不均轴的区间压缩/移除）。None/空 = 无断裂（恒等——零开销）。渲染管线
+    /// 在 AxisScale::forward 之前组合 BrokenAxis::forward（数据 → 断裂显示
+    /// 坐标 → log/linear 变换 → chart 坐标）。
+    pub x_broken: Option<crate::figure::broken_axis::BrokenAxis>,
+    pub y_broken: Option<crate::figure::broken_axis::BrokenAxis>,
     pub xticks_val: Option<Vec<f64>>,
     pub xtick_labels: Option<Vec<String>>,
     pub yticks_val: Option<Vec<f64>>,
@@ -2811,6 +2817,8 @@ impl Clone for Axes {
             legend_bbox_to_anchor: self.legend_bbox_to_anchor,
             xscale: self.xscale,
             yscale: self.yscale,
+            x_broken: self.x_broken.clone(),
+            y_broken: self.y_broken.clone(),
             xticks_val: self.xticks_val.clone(),
             xtick_labels: self.xtick_labels.clone(),
             yticks_val: self.yticks_val.clone(),
@@ -3046,6 +3054,8 @@ impl Axes {
             legend_bbox_to_anchor: None,
             xscale: AxisScale::Linear,
             yscale: AxisScale::Linear,
+            x_broken: None,
+            y_broken: None,
             xticks_val: None,
             xtick_labels: None,
             yticks_val: None,
@@ -6779,6 +6789,56 @@ impl Axes {
         Ok(())
     }
 
+    /// 2026-12-31 P2.9：设置 x 轴断裂区间（mpl brokenaxes 语义子集——数据
+    /// 跨度不均轴的区间压缩/移除）。
+    ///
+    /// 参数:
+    ///     breaks: [(lo, hi), ...] 数据坐标断裂区间（升序自动排序 + 重叠合并；
+    ///         空列表 = 清除断裂）
+    ///     ratio: 压缩比（0.0 = 完全移除——默认；0.5 = 压缩一半；1.0 = 不压缩）
+    ///
+    /// 示例:
+    ///     >>> ax.set_xbroken([(100, 10000)])   # 股价轴断裂（多数 <100 含 10000）
+    ///     >>> ax.set_xbroken([(100, 1000)], ratio=0.3)  # 压缩而非移除
+    ///     >>> ax.set_xbroken([])                # 清除断裂
+    #[pyo3(signature = (breaks, ratio=None))]
+    pub fn set_xbroken(&mut self, breaks: Vec<(f64, f64)>, ratio: Option<f64>) {
+        if breaks.is_empty() {
+            self.x_broken = None;
+        } else {
+            self.x_broken = Some(crate::figure::broken_axis::BrokenAxis::new(
+                breaks,
+                ratio.unwrap_or(0.0),
+            ));
+        }
+    }
+
+    /// y 轴断裂（set_xbroken 对称——mpl brokenaxes y 方向）。
+    #[pyo3(signature = (breaks, ratio=None))]
+    pub fn set_ybroken(&mut self, breaks: Vec<(f64, f64)>, ratio: Option<f64>) {
+        if breaks.is_empty() {
+            self.y_broken = None;
+        } else {
+            self.y_broken = Some(crate::figure::broken_axis::BrokenAxis::new(
+                breaks,
+                ratio.unwrap_or(0.0),
+            ));
+        }
+    }
+
+    /// 读取 x/y 轴断裂配置（(breaks, ratio)；None = 无断裂）。
+    pub fn get_xbroken(&self) -> Option<(Vec<(f64, f64)>, f64)> {
+        self.x_broken
+            .as_ref()
+            .map(|ba| (ba.breaks.clone(), ba.ratio))
+    }
+
+    pub fn get_ybroken(&self) -> Option<(Vec<(f64, f64)>, f64)> {
+        self.y_broken
+            .as_ref()
+            .map(|ba| (ba.breaks.clone(), ba.ratio))
+    }
+
     #[pyo3(signature = (ticks=None, labels=None, rotation=None, labelpad=None))]
     /// mpl Axes.xticks：读取或设置 x 轴刻度（yticks 对称）。
     ///
@@ -7439,6 +7499,9 @@ impl Axes {
                     // P0-14：AxisScale 直传（替代 xlog/ylog bool 推导）
                     self.xscale,
                     self.yscale,
+                    // P2.9 brokenaxes（2026-12-31）：断裂轴组合（与渲染管线同款）
+                    self.x_broken.as_ref(),
+                    self.y_broken.as_ref(),
                     self.xmargin,
                     self.ymargin,
                 );
@@ -8467,6 +8530,8 @@ impl Axes {
                 marker_scale,
                 xs,
                 ys,
+                self.x_broken.as_ref(),
+                self.y_broken.as_ref(),
                 x_min,
                 x_max,
                 y_min,
@@ -8572,6 +8637,8 @@ impl Axes {
                 marker_scale,
                 xs,
                 ys,
+                self.x_broken.as_ref(),
+                self.y_broken.as_ref(),
                 x_min,
                 x_max,
                 y_min,

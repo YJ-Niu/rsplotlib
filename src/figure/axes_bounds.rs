@@ -31,6 +31,8 @@ pub fn compute_bounds(
     ylim: Option<(f64, f64)>,
     xscale: AxisScale,
     yscale: AxisScale,
+    x_broken: Option<&crate::figure::broken_axis::BrokenAxis>,
+    y_broken: Option<&crate::figure::broken_axis::BrokenAxis>,
     x_margin: f64,
     y_margin: f64,
 ) -> ((f64, f64), (f64, f64)) {
@@ -52,8 +54,22 @@ pub fn compute_bounds(
     let mut y_fb_requested = false;
 
     // P0-14：统一尺度变换（linear 恒等/log10/symlog 分段连续——AxisScale::forward）
-    let tx = |v: f64| xscale.forward(v);
-    let ty = |v: f64| yscale.forward(v);
+    // P2.9 brokenaxes（2026-12-31）：断裂轴组合——与渲染管线同款顺序
+    //（BrokenAxis::forward 先、AxisScale::forward 后）。None/空 = 恒等。
+    let tx = |v: f64| {
+        let v = match x_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(v),
+            _ => v,
+        };
+        xscale.forward(v)
+    };
+    let ty = |v: f64| {
+        let v = match y_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(v),
+            _ => v,
+        };
+        yscale.forward(v)
+    };
 
     for el in elements {
         match el {
@@ -933,9 +949,19 @@ pub fn compute_bounds(
         y_range * y_margin
     };
 
+    // P2.9 brokenaxes（2026-12-31）：显式 xlim/ylim 也经断裂映射——数据空间
+    // 的用户范围 → 断裂显示空间（与 tx/ty 同款顺序：BrokenAxis::forward 先）。
+    // 此前显式 xlim 直接赋值——断裂时数据经 tx() 压缩到显示空间但范围仍是
+    // 数据空间 → 数据点错位出界。修复：显式范围同样过 forward。
     if let Some((l, r)) = xlim {
-        x_min = l;
-        x_max = r;
+        x_min = match x_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(l),
+            _ => l,
+        };
+        x_max = match x_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(r),
+            _ => r,
+        };
     } else if !tight_image {
         if !x_sticky_min {
             x_min -= x_pad;
@@ -943,8 +969,14 @@ pub fn compute_bounds(
         x_max += x_pad;
     }
     if let Some((b, t)) = ylim {
-        y_min = b;
-        y_max = t;
+        y_min = match y_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(b),
+            _ => b,
+        };
+        y_max = match y_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(t),
+            _ => t,
+        };
     } else if !tight_image {
         if !y_sticky_min {
             y_min -= y_pad;

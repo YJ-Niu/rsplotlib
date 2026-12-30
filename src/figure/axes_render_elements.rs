@@ -1921,6 +1921,8 @@ pub fn render_elements<DB: DrawingBackend>(
     marker_scale: f64,
     xscale: crate::figure::scale::AxisScale,
     yscale: crate::figure::scale::AxisScale,
+    x_broken: Option<&crate::figure::broken_axis::BrokenAxis>,
+    y_broken: Option<&crate::figure::broken_axis::BrokenAxis>,
     x_min: f64,
     x_max: f64,
     y_min: f64,
@@ -1945,8 +1947,23 @@ where
 
     // P0-14：统一尺度变换（linear 恒等/log10/symlog 分段连续——AxisScale::forward；
     // symlog 天然处理 0/负值，log 仍对非正值给 -inf 由下游跳过）
-    let tx = |v: f64| xscale.forward(v);
-    let ty = |v: f64| yscale.forward(v);
+    // P2.9 brokenaxes（2026-12-31）：断裂轴组合——数据坐标先经 BrokenAxis::forward
+    // （区间压缩/移除）再经 AxisScale::forward（log/linear）。None/空 = 恒等
+    // （零开销——既有路径行为不变）。
+    let tx = |v: f64| {
+        let v = match x_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(v),
+            _ => v,
+        };
+        xscale.forward(v)
+    };
+    let ty = |v: f64| {
+        let v = match y_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(v),
+            _ => v,
+        };
+        yscale.forward(v)
+    };
 
     // 相邻 fill-only Patch 的填充聚合缓冲：一次 draw_series 绘制全部
     // （hexbin/quiver 场景——消除逐多边形的 draw_series per-call 开销）。
@@ -4301,11 +4318,30 @@ where
                 let (anchor_x, anchor_y) = to_chart(*xy, xycoords);
 
                 // 文本放置点：无 xytext 时与 anchor 重合；offset points/pixels 按像素偏移
-                // (+x 右, +y 上) 换算成数据增量；其余坐标系直接解析 xytext。
+                // (+x 右, +y 上) 换算成数据增量；锚点语法（mpl OffsetFrom——'left top
+                // center center 5 10'）按命名锚点对齐；其余坐标系直接解析 xytext。
                 let (text_x, text_y) = match xytext {
                     None => (anchor_x, anchor_y),
                     Some(off) => {
-                        if textcoords == "offset points" || textcoords == "offset pixels" {
+                        // P2.9 anchored artistry：锚点语法优先解析（'ref_h ref_v
+                        // [text_h text_v] [dx dy]'——命名锚点对齐 + 点偏移）。
+                        if let Some(ao) = crate::utils::anchored::AnchoredOffset::parse(textcoords)
+                        {
+                            // 文本框尺寸（mathtext 度量——chart 数据单位）。
+                            let fs_ann = scale_font(*fontsize, font_scale);
+                            let (tw, th) = mathtext::measure_plain(text, family.as_deref(), fs_ann);
+                            // 点 → chart 数据单位换算（font_scale × 每像素数据跨度）。
+                            let pts_x = font_scale * x_per_pix;
+                            let pts_y = font_scale * y_per_pix;
+                            // 参考点包围盒：xycoords 为 axes 分数系时用轴范围，
+                            // 数据点参考时零尺寸（锚点退化为点本身）。
+                            let (ref_w, ref_h) = match xycoords.as_str() {
+                                "axes fraction" | "axes" | "yaxis_transform"
+                                | "xaxis_transform" => (x_max - x_min, y_max - y_min),
+                                _ => (0.0, 0.0),
+                            };
+                            ao.place((anchor_x, anchor_y), ref_w, ref_h, tw, th, pts_x, pts_y)
+                        } else if textcoords == "offset points" || textcoords == "offset pixels" {
                             // points → pixels 换算因子恰为 font_scale(=dpi/72)。
                             let scale = if textcoords == "offset points" {
                                 font_scale

@@ -1,3 +1,4 @@
+pub mod anchored;
 pub mod font_resolver;
 pub mod font_stack;
 pub mod glyph_cache;

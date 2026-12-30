@@ -10,6 +10,7 @@ pub mod axes_secondary;
 pub mod axes_table;
 pub mod axes_title;
 pub mod axis;
+pub mod broken_axis;
 #[allow(clippy::module_inception)]
 pub mod figure;
 pub mod proj3d;
