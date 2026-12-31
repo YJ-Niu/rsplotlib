@@ -17,12 +17,18 @@ from PIL import Image
 import rsplotlib.pyplot as plt
 
 
-def _text_x_center(apply_transform=None):
-    """渲染文本并返回其像素 x 中心（变换生效度量）。"""
+def _render_text_pixel_centers(text, apply_transform=None):
+    """渲染单文本图并返回全部暗像素坐标 ((x, y), ...)。
+
+    隐藏坐标轴装饰（axis off）——使文本成为唯一暗像素。若保留轴框/刻度，
+    全图暗像素的静态部分会稀释位移量，断言阈值对平台字体差异敏感
+    （Linux CI 上 y 平移测试因 2.4px < 3px 阈值而失败的教训）。
+    """
     fig, ax = plt.subplots(figsize=(5, 4))
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 10)
-    t = ax.text(2, 2, "MOVE", fontsize=16)
+    ax.axis("off")
+    t = ax.text(2, 2, text, fontsize=16)
     if apply_transform is not None:
         t.set_transform(apply_transform)
     fig.savefig("/tmp/_set_transform_test.png", dpi=50)
@@ -30,8 +36,23 @@ def _text_x_center(apply_transform=None):
     img = Image.open("/tmp/_set_transform_test.png").convert("L")
     w, h = img.size
     px = img.load()
-    cols = [x for x in range(w) for y in range(h) if px[x, y] < 128]
-    return sum(cols) / len(cols) if cols else w / 2
+    return [(x, y) for y in range(h) for x in range(w) if px[x, y] < 128]
+
+
+def _mean(values, fallback):
+    return sum(values) / len(values) if values else fallback
+
+
+def _text_x_center(apply_transform=None):
+    """渲染文本并返回其像素 x 中心（x 方向变换生效度量）。"""
+    pts = _render_text_pixel_centers("MOVE", apply_transform)
+    return _mean([x for x, _ in pts], 125.0)
+
+
+def _text_y_center(apply_transform=None):
+    """渲染文本并返回其像素 y 中心（y 方向变换生效度量）。"""
+    pts = _render_text_pixel_centers("UP", apply_transform)
+    return _mean([y for _, y in pts], 100.0)
 
 
 class TestSetTransformRendering:
@@ -45,33 +66,11 @@ class TestSetTransformRendering:
 
     def test_translate_shifts_text_up(self):
         """平移 (0, 1)：文本 y 位置上移（数据坐标 y+1 → 像素上移）。"""
-        # y 方向验证：文本中心 y 像素应上移（值变小——y-up 像素坐标）
-        fig, ax = plt.subplots(figsize=(5, 4))
-        ax.set_xlim(0, 10)
-        ax.set_ylim(0, 10)
-        t = ax.text(2, 2, "UP", fontsize=16)
-        t.set_transform([[1, 0, 0], [0, 1, 1]])
-        fig.savefig("/tmp/_set_transform_y.png", dpi=50)
-        plt.close("all")
-        img = Image.open("/tmp/_set_transform_y.png").convert("L")
-        w, h = img.size
-        px = img.load()
-        rows = [y for y in range(h) for x in range(w) if px[x, y] < 128]
-        y_center = sum(rows) / len(rows) if rows else h / 2
-        # 无变换基线对比
-        fig, ax = plt.subplots(figsize=(5, 4))
-        ax.set_xlim(0, 10)
-        ax.set_ylim(0, 10)
-        ax.text(2, 2, "UP", fontsize=16)
-        fig.savefig("/tmp/_set_transform_ybase.png", dpi=50)
-        plt.close("all")
-        img_b = Image.open("/tmp/_set_transform_ybase.png").convert("L")
-        px_b = img_b.load()
-        rows_b = [y for y in range(img_b.size[1]) for x in range(img_b.size[0])
-                  if px_b[x, y] < 128]
-        y_base = sum(rows_b) / len(rows_b) if rows_b else h / 2
-        # y+1（数据坐标上移）→ 像素 y 中心变小（上移）
-        assert y_center < y_base - 3, f"y 平移未生效: {y_center} vs {y_base}"
+        y_base = _text_y_center()
+        y_shift = _text_y_center([[1, 0, 0], [0, 1, 1]])
+        # y+1（数据坐标上移）→ 像素 y 中心变小（上移）。纯文本度量下位移
+        # 为满幅（约 1/10 坐标区高度 ≈ 12px），阈值 3px 远离平台噪声。
+        assert y_shift < y_base - 3, f"y 平移未生效: {y_shift} vs {y_base}"
 
     def test_scale_transform(self):
         """缩放 (2, 1)：文本 x 位置 ×2（x' = 2x → 从 2 到 4——右移）。"""
