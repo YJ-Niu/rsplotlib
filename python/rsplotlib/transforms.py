@@ -30,6 +30,35 @@ try:
     )
     Identity = IdentityTransform()
     _HAS_MPL = True
+
+    # rsarray 兼容子类：与 matplotlib Affine2D 完全一致（isinstance 检查
+    # 通过——mpl_toolkits axisartist 依赖），但 transform() 返回 rsarray
+    # ndarray，使 rsarray 的 cov/eig/.mean(axis=0)/P[:,0] 列运算原生可用
+    #（transforms-hist.py/transforms-polar.py 实证）。
+    class _Affine2DRS(Affine2D):
+        def transform(self, points, *args, **kwargs):
+            # 不调用 mpl Affine2D.transform：其内部 np.asarray(rsarray) 会提取
+            # rsarray 内部的 PyCapsule，导致下游 rsarray.cov/eig 对 'ndarray object
+            # is not an instance of ndarray'  panic。改为纯 Python 矩阵乘法，
+            # 输出包装回 rsarray（与 fallback 分支行为一致）。
+            m = self.get_matrix()
+            if hasattr(points, 'tolist'):
+                pts = points.tolist()
+            elif isinstance(points, tuple) and len(points) == 2 \
+                    and all(isinstance(v, (int, float)) for v in points):
+                pts = [points]
+            else:
+                pts = [tuple(p) for p in points]
+            out = [[m[0][0] * x + m[0][1] * y + m[0][2],
+                    m[1][0] * x + m[1][1] * y + m[1][2]] for x, y in pts]
+            import rsarray as _rsarray
+            try:
+                return _rsarray.asarray(out)
+            except Exception:
+                return out
+
+    Affine2D = _Affine2DRS
+
 except ImportError:  # pragma: no cover - matplotlib 缺席时的纯 Python 回退
     _HAS_MPL = False
 

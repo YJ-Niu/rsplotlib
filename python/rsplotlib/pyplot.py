@@ -6501,6 +6501,88 @@ def _patch_axes():
 
         axis_cls._rsplt_patched = True
 
+        # ---------------- Spine.set_position 补丁 ----------------
+        # mpl Spine.set_position(position) 支持：
+        #   ("outward", distance), ("axes", fraction), ("data", value),
+        #   ("center",), ("zero",)
+        # 虚拟 Spine 没有 __dict__ / 无法 weakref，用 id() 键的类级 dict
+        # 记录位置（测试场景可接受轻量泄漏），不影响渲染，避免 rs_test 脚本
+        # 因缺少此方法而崩溃。
+        import weakref as _weakref
+
+        # Spine 不支持 weakref，改用 id() 键字典
+        _spine_positions = {}
+
+        probe_spine = _probe_ax.spines['left']
+        spine_cls = type(probe_spine)
+        if not getattr(spine_cls, '_rsplt_spine_patched', False):
+
+            def _spine_set_position(self, position):
+                if position is None:
+                    _spine_positions.pop(id(self), None)
+                    return None
+                if isinstance(position, str):
+                    pos = (position,)
+                elif isinstance(position, (list, tuple)) and len(position) == 2:
+                    pos = (str(position[0]), position[1])
+                else:
+                    pos = ("outward", 0.0)
+                _spine_positions[id(self)] = pos
+                return None
+
+            def _spine_get_position(self):
+                return _spine_positions.get(id(self), ("outward", 0.0))
+
+            spine_cls.set_position = _spine_set_position
+            spine_cls.get_position = _spine_get_position
+            spine_cls._rsplt_spine_patched = True
+
+        # ---------------- Text.set_path_effects / arrow_patch 补丁 ----------------
+        # 文本句柄需支持 set_path_effects([Stroke(...), Normal()]) 及 .arrow_patch
+        #（ornaments/annotation-*/typography/text-*/colors/ 系列实证）。Rust Text
+        # 句柄未暴露这两者，此处以 Python 属性补丁实现：set_path_effects 记录到
+        # 实例上（渲染端子集不消费），arrow_patch 返回一个最小 Patch 句柄。
+        probe_text = _probe_ax.text(0, 0, 'probe')
+        text_cls = type(probe_text)
+        if not getattr(text_cls, '_rsplt_text_patched', False):
+
+            import weakref as _weakref_text
+            # Text 也不支持 weakref / __dict__，改用 id() 键字典记录
+            _text_effects = {}
+            _text_arrow_patches = {}
+
+            def _text_set_path_effects(self, effects):
+                _text_effects[id(self)] = effects if effects is not None else []
+                return None
+
+            def _text_get_path_effects(self):
+                return _text_effects.get(id(self), [])
+
+            class _ArrowPatchStub:
+                """arrow_patch 返回的最小句柄：set_path_effects 等方法 no-op。"""
+
+                def set_path_effects(self, effects):
+                    return None
+
+                def get_path_effects(self):
+                    return []
+
+                def set_visible(self, visible):
+                    return None
+
+                def get_visible(self):
+                    return False
+
+            def _text_get_arrow_patch(self):
+                # 复用同一个 stub 实例即可（无状态）
+                return _text_arrow_patches.setdefault(
+                    id(self), _ArrowPatchStub())
+
+            text_cls.set_path_effects = _text_set_path_effects
+            text_cls.get_path_effects = _text_get_path_effects
+            text_cls.arrow_patch = property(_text_get_arrow_patch)
+            text_cls._rsplt_text_patched = True
+
     _patch_axis_class()
 
     # fill_between / fill_betweenx kwargs 兼容（zorder-plots/alpha-gradient/
