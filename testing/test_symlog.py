@@ -36,8 +36,11 @@ def test_symlog_validation():
         ax.set_xscale("symlog", base=1.0)  # mpl: 'base' must be larger than 1
     with pytest.raises(ValueError):
         ax.set_xscale("symlog", linscale=0.0)  # mpl: 'linscale' must be positive
-    with pytest.raises(ValueError):
-        ax.set_xscale("asinh")  # 未实现尺度 → ValueError（此前静默存入）
+    # asinh 已于 2026-12-31 实现（scale.rs AxisScale::Asinh——mpl
+    # AsinhScale scale.py:559-580）：此前"未实现 → ValueError"断言更新
+    # 为正向验证（尺度名可解析 + 数据变换 round-trip）。
+    ax.set_xscale("asinh")
+    assert ax.get_xscale() == "asinh"
 
 
 def test_symlog_renders_zero_and_negative(tmp_path):

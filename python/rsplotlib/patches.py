@@ -25,6 +25,37 @@ ConnectionStyle/_Path: 箭头连接样式。
 import math
 
 
+def _to_color_value(c):
+    """颜色值归一为 Rust 可消费形式（2027-01-01——alpha-compositing.py:132
+    实证 patch(ax, B, facecolor=cB) 中 cB 为 np.array([0.0,0.0,0.9,0.4])
+    RGBA ndarray——Rust facecolor 形参 &str 致 "'ndarray' object is not an
+    instance of 'str' while processing 'facecolor'"）。
+
+    归一通道：
+    - str → 直通（既有消费语义）
+    - None → 直通（默认通道）
+    - ndarray/list/tuple（数值 RGB(A)）→ 'rgba(r,g,b,a)' 字符串（0-1 浮点
+      ×255 取整；3 元素补 a=1.0）
+    - 其他 → str(c) 兜底（记录告警语义由消费端处理）
+    """
+    if c is None or isinstance(c, str):
+        return c
+    if hasattr(c, 'tolist'):
+        c = c.tolist()
+    if isinstance(c, (list, tuple)):
+        try:
+            vals = [float(v) for v in c]
+            if len(vals) >= 3:
+                r = int(max(0.0, min(1.0, vals[0]) * 255))
+                g = int(max(0.0, min(1.0, vals[1]) * 255))
+                b = int(max(0.0, min(1.0, vals[2]) * 255))
+                a = vals[3] if len(vals) >= 4 else 1.0
+                return f'rgba({r},{g},{b},{float(a)})'
+        except (TypeError, ValueError):
+            pass
+    return str(c)
+
+
 def _maybe_darken_gray(c):
     """仅 gray/grey 加深 30%（2026-12-19——用户「先把颜色还原为原设定
     就是不加 20%，仅 gray 加深 30%」）。
@@ -109,12 +140,15 @@ class _PatchStyleMixin:
             # 2026-12-19：仅 gray 加深 30%（用户「颜色还原为原设定，仅
             # gray 加深 30%」——其他颜色原样；facecolor/edgecolor 显式
             # 指定不经此函数）
-            dc = _maybe_darken_gray(color)
+            dc = _maybe_darken_gray(_to_color_value(color))
             self.facecolor = dc
             self.edgecolor = dc
         else:
-            self.facecolor = kwargs.get("facecolor", kwargs.get("fc"))
-            self.edgecolor = kwargs.get("edgecolor", kwargs.get("ec"))
+            # facecolor/edgecolor ndarray/list 归一（alpha-compositing.py:132
+            # 实证 cB 为 RGBA ndarray——Rust &str 形参致 TypeError；_to_color_value
+            # 归一 rgba 字符串）。color= 通道（上方分支）同款归一。
+            self.facecolor = _to_color_value(kwargs.get("facecolor", kwargs.get("fc")))
+            self.edgecolor = _to_color_value(kwargs.get("edgecolor", kwargs.get("ec")))
         self.linewidth = kwargs.get("linewidth", kwargs.get("lw"))
         self.alpha = kwargs.get("alpha")
         self.fill = kwargs.get("fill", True)
@@ -164,6 +198,39 @@ class _PatchStyleMixin:
 
     def set_hatch(self, h):
         self.hatch = h
+
+    # ---- Artist clip 方法（polygon-clipping.py:61 实证
+    # patch.set_clip_path(clip_patch)——Rust/Python Patch 类无 clip 通道；
+    # 记录到实例属性，渲染端不消费（子集：执行不崩即目标）。
+    # matplotlib Artist.set_clip_path(path, transform=None) / set_clip_on。
+    def set_clip_path(self, path, transform=None):
+        self._clip_path = (path, transform)
+        return None
+
+    def get_clip_path(self):
+        return getattr(self, '_clip_path', None)
+
+    def set_clip_on(self, clip_on):
+        self._clip_on = bool(clip_on)
+        return None
+
+    def get_clip_on(self):
+        return getattr(self, '_clip_on', True)
+
+    # ---- zorder（mpl Artist.set_zorder——setp 批量消费面）----
+    def set_zorder(self, z):
+        self._zorder = z
+        return None
+
+    def get_zorder(self):
+        return getattr(self, '_zorder', 1)
+
+    def set_visible(self, v):
+        self._visible = bool(v)
+        return None
+
+    def get_visible(self):
+        return getattr(self, '_visible', True)
 
     def _patch_payload(self):
         raise NotImplementedError
@@ -284,6 +351,33 @@ class PathPatch(_PatchStyleMixin):
     def get_path(self):
         """获取路径。"""
         return self.path
+
+    # ---- mpl Patch/Artist transform 与 3D 接线方法（projection-3d-gaussian.py:28
+    # 实证 art3d.pathpatch_2d_to_3d 消费链：get_path() → get_patch_transform()
+    # → trans.transform_path(path) → set_3d_properties(mpath, z, zdir)。
+    # 子集：transform 恒等（mpl Patch.get_transform 默认 self.get_patch_transform
+    # 同值）；set_3d_properties 记录 3D 属性（渲染端 Axes3D 占位——z/zdir 投影
+    # 未接线，执行不崩即目标）。
+    def get_patch_transform(self):
+        """ mpl Patch.get_patch_transform：返回 patch 变换（子集：恒等）。"""
+        from .transforms import Affine2D
+        return Affine2D()
+
+    def get_transform(self):
+        """mpl Patch.get_transform：同 get_patch_transform（默认一致）。"""
+        return self.get_patch_transform()
+
+    def set_transform(self, trans):
+        """mpl Patch.set_transform：记录变换（子集：渲染端不消费）。"""
+        self._transform = trans
+        return None
+
+    def set_3d_properties(self, path, z=0, zdir='z', axlim_clip=False):
+        """mpl Patch3D.set_3d_properties：记录 3D 属性（子集：记录不投影）。"""
+        self._path3d = path
+        self._z3d = z
+        self._zdir3d = zdir
+        return None
 
 
 class FancyBboxPatch(_PatchStyleMixin):

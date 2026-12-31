@@ -53,7 +53,9 @@ class TextPath(Path):
 
     # ---------- 几何生成 ----------
     def _build_vertices(self):
-        """每字符一个矩形块子路径；'\\n' 换行（y 下移一行）。"""
+        """每字符一个矩形块子路径；'\\n' 换行（y 下移一行）。
+        返回 rsarray (N,2) ndarray（支持 V[:,0].min() 等列运算——
+        text-shadow/text-starwars/color-wheel 实证需求）。"""
         x0, y0 = self.pos
         cw = self.size * self.CHAR_WIDTH_RATIO
         ch = self.size * self.CHAR_HEIGHT_RATIO
@@ -74,7 +76,12 @@ class TextPath(Path):
                 (x0, y0),  # CLOSEPOLY 占位顶点（mpl 约定）
             ])
             x0 += cw
-        return vertices
+        # 返回 rsarray ndarray（列运算需求；rsarray 缺席回退 list）
+        try:
+            import rsarray as _np
+            return _np.array(vertices)
+        except ImportError:
+            return vertices
 
     def _build_codes(self):
         n_chars = sum(1 for c in self.text if c not in ('\n', ' '))

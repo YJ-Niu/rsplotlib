@@ -99,6 +99,14 @@ _DEFAULT_RC = {
     'ytick.minor.visible': False,
     'ytick.left': True,
     'ytick.right': False,
+    # 刻度标签字号（interactive-loupe 等实证读写；数值默认对齐 font.size=10
+    # 的 medium 档——字符串档位由 rc/tick_params 路径解析为数值后写入）
+    'xtick.labelsize': 10.0,
+    'ytick.labelsize': 10.0,
+    # 轴标签/标题字号（interactive-loupe plt.rc("axes", labelsize=, titlesize=)
+    # 实证写入；mpl 默认 medium/large @ font.size=10 → 10.0/12.0）
+    'axes.labelsize': 10.0,
+    'axes.titlesize': 12.0,
 }
 
 

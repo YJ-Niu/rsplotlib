@@ -45,14 +45,40 @@ class Path:
     CURVE4 = 4
     CLOSEPOLY = 79
 
+    # code_type：段码 dtype 类（polygon-clipping.py:22 实证
+    # np.ones(len(vertices), dtype=mpath.Path.code_type)——mpl Path.code_type
+    # 为 np.uint8 类型类；rsarray 无 uint8 通道时回退 int（np.ones dtype=int
+    # 合法——codes 值域 0-79 远小于 int 范围，语义等价）。
+    try:
+        import rsarray as _ra_ct
+        _code_type_cls = getattr(_ra_ct, 'uint8', None)
+        if _code_type_cls is None:
+            _code_type_cls = getattr(_ra_ct, 'int64', None)
+        if _code_type_cls is None:
+            _code_type_cls = int
+        code_type = _code_type_cls
+    except ImportError:
+        code_type = int
+
     #: 各码所需顶点数（对齐 mpl Path.NUM_VERTICES_FOR_CODE）
     NUM_VERTICES_FOR_CODE = {
         STOP: 1, MOVETO: 1, LINETO: 1, CURVE3: 2, CURVE4: 3, CLOSEPOLY: 1,
     }
 
-    def __init__(self, vertices, codes=None):
-        self.vertices = list(vertices)
+    def __init__(self, vertices, codes=None, _interpolation_steps=1):
+        # 保留 ndarray 类型（TextPath._build_vertices 返回 rsarray ndarray
+        # 以支持 V[:,0].min() 列运算——text-shadow/text-starwars 实证）；
+        # 其余序列转 list 保持既有语义。
+        if (hasattr(vertices, 'shape')
+                or (hasattr(vertices, 'tolist')
+                    and not isinstance(vertices, (list, tuple)))):
+            self.vertices = vertices
+        else:
+            self.vertices = list(vertices)
         self.codes = None if codes is None else list(codes)
+        # _interpolation_steps：mpl Path.__init__ 同名参数（projection-3d-gaussian.py:28
+        # 经 mpl 真 transforms transform_path_affine 消费——缺属性致 AttributeError）。
+        self._interpolation_steps = int(_interpolation_steps)
 
     def _codes_or_default(self):
         """codes 未提供时视为 MOVETO 起始的折线（子集约定）。"""
@@ -186,7 +212,56 @@ class Path:
                 if inside:
                     break
             out.append(inside)
-        return out
+        # 返回 rsarray ndarray（radial-maze.py:115 实证 p.contains_points(P).sum()
+        # ——list 无 .sum() 致 AttributeError；mpl contains_points 返回 ndarray）。
+        try:
+            import rsarray as _ra
+            return _ra.array(out, dtype='bool')
+        except ImportError:
+            return out
+
+    @staticmethod
+    def wedge(angle1, angle2, radius=1.0, n_arc=24):
+        """扇形/楔形路径（reference/collection.py:181 实证：
+        mpath.Path.wedge(angle1, angle2) 类调用）。
+
+        参数：
+            angle1, angle2: 起止角度（度——collection.py 实证
+                randint(0,180) / +randint(180,270) 范围）
+            radius: 半径（默认 1.0——消费侧 verts * 0.25 缩放）
+            n_arc: 弧段细分（默认 24——collection.py:183 Path(verts*0.25,
+                codes) 重构造消费 .vertices/.codes 契约）
+
+        返回 Path：中心 MOVETO → 弧上 LINETO 序列 → CLOSEPOLY（饼形扇区
+        顶点序：圆心、弧起点、弧采样点、圆心闭合）。角度按度→弧度换算，
+        逆时针正向（数学坐标约定）。
+
+        子集限制：仅扇形（不含内径环形——mpl 无此原生 API，Rougier 助手
+        语义）；n_arc 固定细分非自适应弧长。
+        """
+        import math as _math
+        a1 = _math.radians(float(angle1) % 360.0)
+        a2 = _math.radians(float(angle2) % 360.0)
+        # 逆向扫掠归一（a2 < a1 时逆时针补全）
+        if a2 < a1:
+            a2 += 2 * _math.pi
+        r = float(radius)
+        verts = [(0.0, 0.0)]  # 圆心 MOVETO
+        codes = [Path.MOVETO]
+        for i in range(n_arc + 1):
+            t = a1 + (a2 - a1) * i / n_arc
+            verts.append((r * _math.cos(t), r * _math.sin(t)))
+            codes.append(Path.LINETO)
+        verts.append((0.0, 0.0))  # 闭合回圆心
+        codes.append(Path.CLOSEPOLY)
+        # vertices 转 rsarray ndarray（collection.py:182 实证 path.vertices
+        # * 0.25 标量乘法消费——list 不支持 float 乘法致 TypeError；
+        # TextPath._build_vertices 同款先例）。rsarray 缺席回退 list。
+        try:
+            import rsarray as _ra
+            return Path(_ra.array(verts), codes)
+        except ImportError:
+            return Path(verts, codes)
 
     def __len__(self):
         return len(self.vertices)

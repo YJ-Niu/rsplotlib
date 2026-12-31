@@ -37,6 +37,51 @@ def _hex_to_rgba(h):
     )
 
 
+class _RgbaRows(list):
+    """RGBA 行列表 + ndarray 双模索引（2026-12-31 三消费面兼容）。
+
+    mpl Colormap.__call__ 序列输入返回 ndarray；rs_test 内部测试套件按
+    list-of-lists 消费（testing/test_python_batch2.py:211-213 seq[1] ==
+    pytest.approx((r,g,b,a)——元素为纯 tuple，list 子类直接命中）；rs_test
+    脚本（bunny.py:117 / bunny-8:83 / bunnies.py:91）又需 colors[I, :]
+    元组索引（list 无此语义 → "tuple indices must be integers"）。
+    关键实现事实：Python 特殊方法（__getitem__ 等）在**类型**上解析，
+    __getattr__ 实例钩子无法拦截 a[I, :] 语法——必须显式覆写
+    __getitem__：普通 int/slice key 走 list 语义（基类方法），其余
+    （ndarray/元组/list 花式索引）经惰性 rsarray 视图转发（(N,4)
+    索引结果语义与 mpl ndarray 一致）。
+    """
+
+    def __getitem__(self, key):
+        if isinstance(key, (int, slice)):
+            return list.__getitem__(self, key)
+        try:
+            import rsarray as _ra
+            view = _ra.array(list(self))
+            return view[key]
+        except Exception:
+            return list.__getitem__(self, key)
+
+    def __getattr__(self, name):
+        if name.startswith('_'):
+            raise AttributeError(name)
+        try:
+            import rsarray as _ra
+            view = _ra.array(list(self))
+        except Exception:
+            raise AttributeError(name)
+        attr = getattr(view, name, None)
+        if attr is None:
+            raise AttributeError(name)
+        return attr
+
+    def __getattribute__(self, name):
+        try:
+            return object.__getattribute__(self, name)
+        except AttributeError:
+            return object.__getattribute__(self, '__getattr__')(name)
+
+
 class Colormap:
     """Colormap 对象（matplotlib.colors.Colormap 兼容子集）。
 
@@ -50,13 +95,42 @@ class Colormap:
         self.N = int(N)
 
     def __call__(self, t):
-        """t: [0,1] 标量或序列 → RGBA 浮点元组（标量）或列表（序列）。"""
-        scalar = not isinstance(t, (list, tuple))
+        """t: [0,1] 标量或序列 → RGBA 浮点元组（标量）或 (N,4) ndarray（序列）。
+
+        序列输入返回 ndarray（2026-12-31 修正——bunny.py:117 / bunny-8:83 /
+        bunnies.py:91 实证 colors = get_cmap("magma")(zbuffer) 后 colors[I, :]
+        元组索引消费：此前返回纯 list → tuple indices must be integers）。
+        ndarray 化保持 .shape/.astype/列索引链式运算能力；标量路径仍返回
+        RGBA 元组（mpl 同款语义）。"""
+        # rsarray ndarray 等序列对象判定（2026-12-31 修正——bunny.py:113
+        # 实证 get_cmap("magma")(zbuffer) 中 zbuffer 为 rsarray ndarray：
+        # 此前 isinstance(t, (list, tuple)) 判 False → 走 scalar 分支 →
+        # float(ndarray) 或 tuple 返回致 colors[I, :] 元组索引失败）。
+        # 序列判定：list/tuple 或任意带 __len__+可迭代对象（ndarray/生成器
+        # 消费面）；标量仅 int/float/complex（bool 视为非法输入交由 float()
+        # 语义——与 mpl 一致）。
+        if isinstance(t, (list, tuple)):
+            scalar = False
+        elif isinstance(t, (int, float, complex)) and not isinstance(t, bool):
+            scalar = True
+        elif hasattr(t, '__len__') or hasattr(t, '__array_interface__') \
+                or hasattr(t, '_array'):
+            scalar = False
+        else:
+            scalar = not hasattr(t, '__iter__')
+        if not scalar and hasattr(t, 'tolist'):
+            t = t.tolist()
         vals = [float(t)] if scalar else [float(x) for x in t]
         vals = [max(0.0, min(1.0, v)) for v in vals]
         hexes = _rs.colormap_hex(vals, self.name, 0.0, 1.0)
         out = [_hex_to_rgba(h) for h in hexes]
-        return out[0] if scalar else out
+        if scalar:
+            return out[0]
+        # 序列路径返回 _RgbaRows（list 子类：tuple 相等比较/len/迭代 +
+        # __getattr__ 惰性 ndarray 视图供 colors[I, :] 索引消费——
+        # testing/test_python_batch2.py tuple 比较与 bunny 系列元组索引
+        # 双消费面兼容；rsarray 缺席回退纯 list）
+        return _RgbaRows(out)
 
     @property
     def colors(self):
@@ -90,6 +164,39 @@ class ScalarMappable:
             self.vmin = float(vmin)
         if vmax is not None:
             self.vmax = float(vmax)
+
+    # ---- interactive-loupe.py:103 实证：image.set_extent([...]) ----
+    def set_extent(self, extent=None):
+        """记录显示范围（子集： imshow 数据坐标映射未接线渲染端）。"""
+        if extent is not None:
+            self._extent = tuple(float(v) for v in extent)
+        return getattr(self, '_extent', None)
+
+    def get_extent(self):
+        return getattr(self, '_extent', None)
+
+    def set_array(self, A):
+        """设置映射数组（子集：记录）。"""
+        self._array = A
+        return None
+
+    def get_array(self):
+        return getattr(self, '_array', None)
+
+    def set_cmap(self, cmap):
+        """设置色图（Colormap 或名称字符串）。"""
+        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap or 'viridis')
+        return None
+
+    def get_cmap(self):
+        return self.cmap
+
+    def set_norm(self, norm):
+        self.norm = norm
+        return None
+
+    def get_norm(self):
+        return self.norm
 
     def to_rgba(self, values):
         """数值序列 → RGBA 元组列表（经 cmap 归一查色）。"""

@@ -46,8 +46,13 @@ _STYLE_ALIAS = {'mpl20': 'default', 'mpl15': 'classic'}
 
 
 def _infer_value(value):
-    """mplstyle 值类型推断：'True'/'False' → bool；int/float → 数值；其余
-    str（hex 颜色含 '#'——注释仅整行——不内联剥——mpl mplstyle 惯例）。"""
+    """mplstyle 值类型推断：'True'/'False' → bool；int/float → 数值；
+    逗号分隔数值对 → tuple（mpl _rc_params_in_file 对 figure.figsize 等
+    双值键的惯例：'6,2.5' → (6.0, 2.5)——defaults-step-4/5 实证
+    mystyle.txt 'figure.figsize: 6,2.5' 此前返 str 致 figure() 收
+    字符串 figsize 报 "expected tuple of length 2, but got tuple of
+    length 5"（字符串按字符迭代 5 元素））；其余 str（hex 颜色含 '#'
+    ——注释仅整行——不内联剥——mpl mplstyle 惯例）。"""
     if value == 'True':
         return True
     if value == 'False':
@@ -59,7 +64,18 @@ def _infer_value(value):
     try:
         return float(value)
     except ValueError:
-        return value
+        pass
+    # 逗号分隔数值对（mplstyle figsize 等双值键惯例）
+    if ',' in value:
+        parts = [p.strip() for p in value.split(',')]
+        if len(parts) >= 2:
+            try:
+                nums = [float(p) for p in parts if p]
+                if nums:
+                    return tuple(nums) if len(nums) != 1 else nums[0]
+            except ValueError:
+                pass
+    return value
 
 
 def _parse_mplstyle(path):
@@ -201,9 +217,33 @@ class Style:
                 # mpl use str/Path → rc_params_from_file）优先；名称形态 →
                 # 用户库扫描（按需——MPLCONFIGDIR/stylelib + cwd——记录）。
                 parsed = None
-                if spec.endswith('.' + _STYLE_EXTENSION) or os.path.isfile(spec):
+                # 相对路径按调用方 __file__ 目录解析（defaults-step-4/5 实证：
+                # plt.style.use("./mystyle.txt")——mystyle.txt 与脚本同目录，
+                # 直接 os.path.isfile(spec) 依赖进程 cwd（scan_runner 设 cwd=
+                # 脚本目录可中，手动运行/其他 cwd 即失败）。调用方帧回溯
+                # （sys._getframe 上溯本模块帧），取其 __file__ 目录拼接。
+                _spec_path = spec
+                if not os.path.isabs(spec) and not os.path.isfile(spec):
                     try:
-                        parsed = _parse_mplstyle(spec)
+                        import sys as _sys_style
+                        _fr = _sys_style._getframe(1)
+                        while _fr is not None:
+                            _mod_name = _fr.f_globals.get('__name__', '')
+                            _mod_file = _fr.f_globals.get('__file__')
+                            if (not _mod_name.startswith(__name__.rsplit('.', 1)[0]
+                                                        if '.' in __name__ else _mod_name)
+                                    and _mod_file):
+                                _spec_path = os.path.join(
+                                    os.path.dirname(os.path.abspath(_mod_file)),
+                                    spec)
+                                break
+                            _fr = _fr.f_back
+                    except Exception:
+                        _spec_path = spec
+                if (_spec_path.endswith('.' + _STYLE_EXTENSION)
+                        or os.path.isfile(_spec_path)):
+                    try:
+                        parsed = _parse_mplstyle(_spec_path)
                     except OSError as err:
                         raise OSError(
                             f"{spec!r} is not a valid style file path — {err}"

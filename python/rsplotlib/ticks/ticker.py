@@ -173,6 +173,31 @@ class LogLocator(Locator):
         return self._impl.tick_values(vmin, vmax)
 
 
+class IndexLocator(Locator):
+    """索引定位器（tick-locator.py:64 实证 ticker.IndexLocator(base=0.5, offset=0.25）。
+
+    mpl IndexLocator 语义：在 [vmin, vmax] 区间内按 base 步长生成刻度，
+    整体偏移 offset——tick_values = offset + k*base（k 为整数，覆盖区间）。
+    纯 Python 实现（Rust 无对应定位器——子集：数值列表返回）。
+    """
+
+    def __init__(self, base=1.0, offset=0.0):
+        self.base = float(base)
+        self.offset = float(offset)
+
+    def tick_values(self, vmin, vmax):
+        import math as _math
+        if self.base <= 0:
+            return []
+        # 区间内索引范围：k 满足 vmin <= offset + k*base <= vmax
+        k_min = _math.ceil((vmin - self.offset) / self.base)
+        k_max = _math.floor((vmax - self.offset) / self.base)
+        if k_max < k_min:
+            return []
+        return [self.offset + k * self.base
+                for k in range(int(k_min), int(k_max) + 1)]
+
+
 class NullLocator(Locator):
     """空定位器 - 不显示刻度
 
@@ -245,7 +270,22 @@ class ScalarFormatter(Formatter):
     底层实现: Rust ScalarFormatter
     """
 
-    def __init__(self):
+    def __init__(self, useMathText=None, useOffset=None, useLocale=None,
+                 useUnits=None, sciling=None, scalar格式化=None, **kwargs):
+        # mpl ScalarFormatter kwargs 吸收（tick-formatter.py:86 实证
+        # useMathText=True——Rust ScalarFormatter 无形参；子集：记录属性，
+        # 渲染端格式化行为不变）。其余 mpl 键（useOffset/useLocale/useUnits/
+        # sciling 等）同通道吸收。
+        self.useMathText = bool(useMathText) if useMathText is not None else False
+        self.useOffset = useOffset
+        self.useLocale = useLocale
+        self.useUnits = useUnits
+        self.sciling = sciling
+        if kwargs:
+            import warnings as _warnings
+            _warnings.warn(
+                f"ScalarFormatter: unsupported keys {sorted(kwargs)} ignored "
+                "(rsplotlib 子集)", stacklevel=2)
         self._impl = _rs.ScalarFormatter()
 
     def __call__(self, value):

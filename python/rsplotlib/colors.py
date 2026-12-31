@@ -169,8 +169,36 @@ def _to_rgba_core(c):
     if c is None:
         return (0.0, 0.0, 0.0, 0.0)
     if isinstance(c, str):
-        if c.strip().lower() == 'none':
+        s = c.strip()
+        low = s.lower()
+        if low == 'none':
             return (0.0, 0.0, 0.0, 0.0)
+        # 8/4 位 hex（#RRGGBBAA / #RRGGBB——colorspec.py:20 "HexRGBA" 组
+        # 实证 #FF0000BB 等；Rust color_to_rgba 仅收 #RRGGBB，此处先行
+        # 解析透传）。#RGB 3 位短写亦支持（ mpl 语义）。
+        if low.startswith('#'):
+            h = s[1:]
+            if len(h) in (8, 4) and all(ch in '0123456789abcdefABCDEF' for ch in h):
+                if len(h) == 8:
+                    r_ = int(h[0:2], 16) / 255.0
+                    g_ = int(h[2:4], 16) / 255.0
+                    b_ = int(h[4:6], 16) / 255.0
+                    a_ = int(h[6:8], 16) / 255.0
+                    return (r_, g_, b_, a_)
+                r_ = int(h[0] * 2, 16) / 255.0
+                g_ = int(h[1] * 2, 16) / 255.0
+                b_ = int(h[2] * 2, 16) / 255.0
+                a_ = int(h[3] * 2, 16) / 255.0
+                return (r_, g_, b_, a_)
+        # 数值字符串（colorspec.py:21 "grey" 组 "%1.1f" → "0.0".."1.0"；
+        # mpl 语义：可解析为 0-1 浮点的字符串按灰度通道处理）
+        try:
+            v = float(s)
+        except ValueError:
+            v = None
+        if v is not None:
+            v = max(0.0, min(1.0, v))
+            return (v, v, v, 1.0)
         return tuple(_rs.color_to_rgba(c))
     if isinstance(c, (list, tuple)):
         vals = [float(v) for v in c]
@@ -179,6 +207,22 @@ def _to_rgba_core(c):
         if len(vals) == 4:
             return tuple(vals)
         raise ValueError(f"RGBA 序列长度必须为 3 或 4，收到 {len(vals)}")
+    # ndarray 等序列对象（2026-12-31——sphere.py/plot.py 实证：
+    # to_rgba_array(facecolor) 中 facecolor 为 rsarray ndarray 经
+    # Colormap/__getitem__ 链路传入；此前 isinstance(list/tuple) 判 False
+    # → TypeError "无法将 ndarray 转换为 RGBA 颜色"）。tolist() 统一转
+    # 纯 Python 嵌套列表后按既有 list/tuple 通道递归处理（1-D RGB(A) →
+    # 直接转换；2-D 色列表 → 取首行单值近似——批量消费应走 to_rgba_array）。
+    elif hasattr(c, 'tolist'):
+        plain = c.tolist()
+        if isinstance(plain, (list, tuple)):
+            # 嵌套：取首个非序列元素逐层下钻到标量行
+            while isinstance(plain, (list, tuple)) and plain and \
+                    isinstance(plain[0], (list, tuple)):
+                plain = plain[0]
+            if isinstance(plain, (list, tuple)):
+                return _to_rgba_core(list(plain))
+        return _to_rgba_core(plain)
     raise TypeError(f"无法将 {type(c).__name__} 转换为 RGBA 颜色")
 
 
@@ -227,6 +271,54 @@ def is_color_like(c):
         return False
 
 
+class _RgbaRows(list):
+    """RGBA 行列表 + 惰性 ndarray 视图（2026-12-31 双消费面兼容）。
+
+    mpl 语义返回 ndarray；rs_test 内部测试套件按 list-of-lists 消费
+    （testing/test_colors.py:61-63 rows[i] == [r,g,b,a] 直接列表比较）；
+    rs_test 脚本（colorspec.py:34）又需 .reshape 等 ndarray 方法。
+    list 子类零成本兼顾：元素仍为纯 list（相等比较/len/迭代同 list），
+    ndarray API 经 __getattr__ 惰性构建 _RgbaArray 视图转发（属性存在
+    性检测通过——colorspec 的 .reshape 链路不崩）。
+    """
+
+    def __getattr__(self, name):
+        if name.startswith('_'):
+            raise AttributeError(name)
+        try:
+            import rsarray as _ra
+            view = _ra.array(list(self))
+        except Exception:
+            raise AttributeError(name)
+        attr = getattr(view, name, None)
+        if attr is None:
+            raise AttributeError(name)
+        return attr
+
+    def __getattribute__(self, name):
+        try:
+            return object.__getattribute__(self, name)
+        except AttributeError:
+            return object.__getattribute__(self, '__getattr__')(name)
+
+
+def to_rgba_array(colors, alpha=None):
+    """颜色序列 → RGBA 行序列（_RgbaRows：list 语义 + ndarray 视图）。
+
+    rs_test 实证双消费面：
+    - testing/test_colors.py:60-63 rows[i] == [r,g,b,a]（list 相等比较）
+    - colorspec.py:34 to_rgba_array(colors).reshape((1, n, 4))（ndarray 方法）
+    标量输入视为单元素序列（mpl 语义）；alpha 提供时覆盖 alpha 通道。
+    """
+    if not _is_sequence(colors) or (isinstance(colors, tuple) and len(colors) >= 3
+            and all(not hasattr(v, '__len__') for v in colors)):
+        # 标量颜色（str / RGB(A) 序列本身）→ 单元素
+        rows = [list(to_rgba(colors, alpha))]
+    else:
+        rows = [list(to_rgba(c, alpha)) for c in colors]
+    return _RgbaRows(rows)
+
+
 class _ColorConverter:
     """mpl colors.colorConverter 兼容子集，由 Rust 严格解析承载（P0-5，2026-12-05）。
 
@@ -243,10 +335,8 @@ class _ColorConverter:
         return to_hex(c)
 
     def to_rgba_array(self, colors, alpha=None):
-        """颜色序列 → RGBA 列表的列表。（mpl 返回 ndarray；本子集返回列表）"""
-        if not isinstance(colors, (list, tuple)):
-            colors = [colors]
-        return [list(to_rgba(c, alpha)) for c in colors]
+        """颜色序列 → (N, 4) ndarray（委派模块级 to_rgba_array）。"""
+        return to_rgba_array(colors, alpha)
 
     def is_color_like(self, c):
         return is_color_like(c)
@@ -298,13 +388,27 @@ def hsv_to_rgb(hsv):
             return (t, p, v)
         return (v, p, q)
 
-    # 展平输入 → 逐点 → 恢复形状（列表语义；ndarray 输入消费方自行转换）
+    # ndarray 输入维度探测（**必须在 tolist 转换之前**——tolist 后 shape
+    # 属性丢失致检测恒不触发；color-wheel.py:81+34 实证 hsv_to_rgb(dstack)
+    # 后 np.atleast_3d(Z) 消费——list 返回致升维 4 维 "nr, nt, d = Z.shape"
+    # 解包失败；mpl 语义 ndarray in → ndarray out）
+    _in_shape = None
+    if hasattr(hsv, 'shape') and hasattr(hsv, 'tolist'):
+        _in_shape = tuple(getattr(hsv, 'shape', ()))
+    # 展平输入 → 逐点 → 恢复形状（列表语义；ndarray 输入经 _in_shape 恢复）
     if hasattr(hsv, 'tolist'):
         hsv = hsv.tolist()
     if (isinstance(hsv, (list, tuple)) and len(hsv) == 3
             and all(not hasattr(v, '__len__') for v in hsv)):
         # 单点 [h, s, v]
-        return [_single(*hsv)]
+        _out = [_single(*hsv)]
+        if _in_shape is not None:
+            try:
+                import rsarray as _ra
+                return _ra.array(_out).reshape(_in_shape[:1] + (3,))
+            except Exception:
+                return _out
+        return _out
     # (..., 3) 嵌套列表（如 [(h1, s1, v1), (h2, s2, v3) 序列）
     # 递归处理每个元素，返回同形状 RGB 列表
 
@@ -315,7 +419,27 @@ def hsv_to_rgb(hsv):
         if isinstance(x, (list, tuple)):
             return [_walk(v) for v in x]
         raise ValueError('hsv_to_rgb: 期望 (..., 3) 数值序列')
-    return _walk(hsv)
+    _out = _walk(hsv)
+    if _in_shape is not None and len(_in_shape) >= 2:
+        # ndarray 维度恢复：_walk 已保持嵌套形状（[..., 3] RGB 元组序列）
+        # ——展平为浮点列表后按原前导形状 + 末 3 通道重建 ndarray
+        # （(m, n) HSV → (m, n, 3) RGB；color-wheel dstack 链实证）。
+        try:
+            import rsarray as _ra
+
+            def _flatten(x):
+                if isinstance(x, (list, tuple)):
+                    out = []
+                    for v in x:
+                        out.extend(_flatten(v))
+                    return out
+                return [float(x)]
+
+            _flat = _flatten(_out)
+            return _ra.array(_flat).reshape(_in_shape[:-1] + (3,))
+        except Exception:
+            return _out
+    return _out
 
 
 def rgb_to_hsv(rgb):
@@ -430,7 +554,15 @@ class LightSource:
                 shade = 0.1 + 0.9 * max(0.0, dot)
                 row.append(shade)
             out.append(row)
-        return out
+        # ndarray 返回（projection-3d-gaussian.py:253 实证
+        # LightSource(...).hillshade(Z).reshape(n, n, 1) 链式消费——
+        # list 无 .reshape 致 AttributeError；mpl hillshade 返回 ndarray）。
+        # rsarray 缺席回退嵌套 list（子集记录）。
+        try:
+            import rsarray as _ra_hs
+            return _ra_hs.array(out)
+        except ImportError:
+            return out
 
 
 # cnames：CSS 颜色名集合（mpl colors.cnames 兼容子集——常用 140 色）

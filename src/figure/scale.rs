@@ -32,6 +32,19 @@ pub enum AxisScale {
         linthresh: f64,
         linscale: f64,
     },
+    /// 反双曲正弦（mpl AsinhScale，scale.py:559-580）：forward = asinh(v/scale)，
+    /// 负值/零天然可表示；scale 参数默认 1.0。2026-12-31 扩展（scale-logit/
+    /// scales-* 系列实证 'asinh' 需求）。
+    Asinh {
+        scale: f64,
+    },
+    /// 对数几率（mpl LogisticTransform，scale.py:583-620）：forward = logit(v) =
+    /// ln(v/(1-v)，定义域 (0,1) 开区间；越界 → ±inf 掩码语义与 Log 同款）。
+    /// scale 参数默认 1.0（mpl LogisticScale）。2026-12-31 扩展（scale-logit.py
+    /// 实证 set_xscale("logit")）。
+    Logit {
+        scale: f64,
+    },
 }
 
 impl AxisScale {
@@ -41,6 +54,8 @@ impl AxisScale {
             AxisScale::Linear => "linear",
             AxisScale::Log { .. } => "log",
             AxisScale::SymLog { .. } => "symlog",
+            AxisScale::Asinh { .. } => "asinh",
+            AxisScale::Logit { .. } => "logit",
         }
     }
 
@@ -93,6 +108,34 @@ impl AxisScale {
                         * (linscale_adj - linthresh.ln() / ln_base + abs_a.ln() / ln_base)
                 }
             }
+            AxisScale::Asinh { scale } => {
+                // mpl AsinhTransform.forward（scale.py:566-570）：asinh(v/scale)。
+                // std f64 无 asinh 内建——asinh(x) = ln(x + sqrt(x²+1))。
+                if !v.is_finite() {
+                    return v;
+                }
+                let x = v / scale;
+                (x + (x * x + 1.0).sqrt()).ln()
+            }
+            AxisScale::Logit { scale } => {
+                // mpl LogisticTransform.forward（scale.py:596-604）：
+                // scale * logit(v/scale)，logit(p) = ln(p/(1-p)，定义域 (0,1)。
+                // v<=0 → NEG_INFINITY / v>=1 → INFINITY（与 Log 的 v<=0 掩码
+                // 语义同款——下游跳过非有限值）。
+                if !v.is_finite() {
+                    return v;
+                }
+                let x = v / scale;
+                if x <= 0.0 || x >= 1.0 {
+                    if x <= 0.0 {
+                        f64::NEG_INFINITY
+                    } else {
+                        f64::INFINITY
+                    }
+                } else {
+                    scale * (x.ln() - (1.0 - x).ln())
+                }
+            }
         }
     }
 
@@ -133,6 +176,17 @@ impl AxisScale {
                     s * base.powf(m)
                 }
             }
+            AxisScale::Asinh { scale } => {
+                // mpl AsinhTransform.inverse（scale.py:572-575）：sinh(t)*scale。
+                // sinh(x) = (eˣ - e⁻ˣ)/2。
+                (t.exp() - (-t).exp()) / 2.0 * scale
+            }
+            AxisScale::Logit { scale } => {
+                // mpl LogisticTransform.inverse（scale.py:606-612）：
+                // scale * expit(t/scale)，expit(x) = 1/(1+e⁻ˣ)（值域 (0,1)
+                // 开区间——与 forward 定义域互逆）。
+                scale / (1.0 + (-t / scale).exp())
+            }
         }
     }
 }
@@ -151,6 +205,11 @@ pub fn format_tick_value(scale: &AxisScale, v: f64, step: Option<f64>) -> String
             crate::figure::axes_mesh::format_log_tick(raw)
         }
         AxisScale::SymLog { .. } => {
+            crate::figure::axes_mesh::format_linear_tick_step(scale.inverse(v), step)
+        }
+        AxisScale::Asinh { .. } | AxisScale::Logit { .. } => {
+            // v1 近似：inverse(v) 后线性格式（mpl 精确 AsinhLocator/
+            // LogitLocator 数据空间算法见 docs/API_GAP_ANALYSIS.md 阶段 2）
             crate::figure::axes_mesh::format_linear_tick_step(scale.inverse(v), step)
         }
     }
@@ -213,8 +272,33 @@ pub fn parse_axis_scale(
                 linscale: linscale_v,
             })
         }
+        "asinh" => {
+            // mpl AsinhScale（scale.py:559-563）：scale 参数默认 1.0；
+            // linthresh/linscale 为 logit/symlog 专属 → TypeError。
+            // parse_axis_scale 无形参 scale（签名 4 参保持兼容）；mpl
+            // AsinhScale 的单标量参数经 base 通道透传（与 log 的 base 位同款）。
+            let scale_v = base.unwrap_or(1.0);
+            if linthresh.is_some() || linscale.is_some() {
+                return Err(PyTypeError::new_err(
+                    "'linthresh'/'linscale' are not supported by the 'asinh' scale",
+                ));
+            }
+            Ok(AxisScale::Asinh { scale: scale_v })
+        }
+        "logit" => {
+            // mpl LogisticScale（scale.py:583-587）：scale 参数默认 1.0；
+            // linthresh 为 symlog 专属 → TypeError。base 未被 mpl 接受 → 忽略透传。
+            // 同 asinh：单标量参数经 base 通道透传（mpl LogisticScale）。
+            let scale_v = base.unwrap_or(1.0);
+            if linthresh.is_some() {
+                return Err(PyTypeError::new_err(
+                    "'linthresh' is not supported by the 'logit' scale",
+                ));
+            }
+            Ok(AxisScale::Logit { scale: scale_v })
+        }
         _ => Err(PyValueError::new_err(format!(
-            "Unrecognized scale '{}'; supported: linear/log/symlog (asinh/logit not implemented)",
+            "Unrecognized scale '{}'; supported: linear/log/symlog/asinh/logit",
             name
         ))),
     }
