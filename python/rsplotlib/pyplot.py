@@ -4571,6 +4571,12 @@ def _patch_axes():
         pairs, _ = _parse_plot_args(args, kwargs)
         lines = []
         markevery = kwargs.get('markevery')
+        # 2026-12-31：clip_on 接线（mpl Artist.set_clip_on——创建后经句柄应用）。
+        # pop 避免落 Rust 层未支持键告警；None（未指定）→ 保持默认 true。
+        clip_on = kwargs.pop('clip_on', None)
+        # 2026-12-31：clip_path 接线（mpl Artist.set_clip_path——创建后经句柄应用）。
+        # None（未指定）→ 无自定义裁剪（默认）。
+        clip_path = kwargs.pop('clip_path', None)
         for x, y, fmt in pairs:
             call_kwargs = dict(kwargs)
             if fmt:
@@ -4627,6 +4633,16 @@ def _patch_axes():
                 self.set_xticks(list(range(len(x_tick_labels))), x_tick_labels)
             if y_tick_labels is not None:
                 self.set_yticks(list(range(len(y_tick_labels))), y_tick_labels)
+        # 2026-12-31：clip_on 应用到返回的 Line2D 句柄（mpl set_clip_on 语义）。
+        if clip_on is not None:
+            for line in lines:
+                if hasattr(line, "set_clip_on"):
+                    line.set_clip_on(bool(clip_on))
+        # 2026-12-31：clip_path 应用到返回的 Line2D 句柄（mpl set_clip_path 语义）。
+        if clip_path is not None:
+            for line in lines:
+                if hasattr(line, "set_clip_path"):
+                    line.set_clip_path(clip_path)
         # matplotlib: plot() 返回 Line2D 列表, 支持 `l, = ax.plot(...)` 解包。
         return lines
 
@@ -5873,6 +5889,9 @@ def _patch_axes():
         transform = kwargs.pop('transform', None)
         bbox = kwargs.pop('bbox', None)
         clip_on = kwargs.pop('clip_on', None)
+        # 2026-12-31：clip_path 接线（mpl Artist.set_clip_path——创建后经句柄应用）。
+        # None（未指定）→ 无自定义裁剪（默认）。
+        clip_path = kwargs.pop('clip_path', None)
         alpha = kwargs.pop('alpha', None)
         weight = kwargs.pop('weight', None)
         # 字体样式三参显式直通（2026-12-13——与 set_title 族统一行为；此前
@@ -5927,7 +5946,17 @@ def _patch_axes():
         if rotation is None:
             rotation = 0.0
         s_rendered = _render_mathtext(s)
-        return _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox, fontweight, fontstyle, variant, path_effects)
+        handle = _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox, fontweight, fontstyle, variant, path_effects)
+        # 2026-12-31：clip_on 接线（mpl Artist.set_clip_on——此前 pop 忽略）。
+        # 创建后经句柄 set_clip_on 应用（Text 句柄已有该方法——避免改 Rust
+        # text 签名增参）。clip_on=None（未指定）→ 保持默认 true（不触碰）。
+        if clip_on is not None and hasattr(handle, "set_clip_on"):
+            handle.set_clip_on(bool(clip_on))
+        # 2026-12-31：clip_path 接线（mpl Artist.set_clip_path——创建后经句柄应用）。
+        # None（未指定）→ 无自定义裁剪（默认）。
+        if clip_path is not None and hasattr(handle, "set_clip_path"):
+            handle.set_clip_path(clip_path)
+        return handle
 
     _rs.Axes.text = _text
 

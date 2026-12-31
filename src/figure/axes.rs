@@ -852,6 +852,73 @@ impl Line2D {
         });
         out
     }
+
+    /// mpl Artist.set_clip_on（2026-12-31——裁剪开关接线）：true（默认）=
+    /// 数据裁剪到轴范围；false = 允许越界绘制（绕过轴裁剪）。句柄状态存储
+    /// （Line 臂渲染门控预留——plotters 天然裁剪到 chart 范围，完整越界
+    /// 绘制需绕过 chart 范围——架构级工程后续扩展）。
+    fn set_clip_on(&self, py: Python<'_>, b: bool) {
+        self.with_line(py, |elem| {
+            if let PlotElement::Line { clip_on, .. } = elem {
+                *clip_on = b;
+            }
+        });
+    }
+
+    fn get_clip_on(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_line(py, |elem| {
+            if let PlotElement::Line { clip_on, .. } = elem {
+                out = Some(*clip_on);
+            }
+        });
+        out
+    }
+
+    /// mpl Artist.set_clip_path（2026-12-31——自定义路径裁剪接线）：设置线条
+    /// 的自定义裁剪路径。接受顶点序列 `[(x, y), ...]`（数据坐标闭合多边形——
+    /// Sutherland-Hodgman 裁剪）；None → 清除裁剪路径（恢复轴范围/clip_on）。
+    ///
+    /// 非法输入（非序列 / 顶点不足 3 / 非数值坐标）→ ValueError（显式——不
+    /// 静默丢弃）。渲染臂在 tx/ty 尺度映射前应用（数据坐标空间裁剪）。
+    #[pyo3(signature = (path=None))]
+    fn set_clip_path(&self, py: Python<'_>, path: Option<Bound<'_, PyAny>>) -> PyResult<()> {
+        // None → 清除裁剪路径
+        let Some(path_obj) = path else {
+            self.with_line(py, |elem| {
+                if let PlotElement::Line { clip_path, .. } = elem {
+                    *clip_path = None;
+                }
+            });
+            return Ok(());
+        };
+        // 解析顶点序列 [(x, y), ...]
+        let pts: Vec<(f64, f64)> = path_obj.extract().map_err(|_| {
+            PyValueError::new_err("set_clip_path() expects [(x, y), ...] vertex sequence")
+        })?;
+        if pts.len() < 3 {
+            return Err(PyValueError::new_err(format!(
+                "set_clip_path() needs at least 3 vertices, got {}",
+                pts.len()
+            )));
+        }
+        self.with_line(py, |elem| {
+            if let PlotElement::Line { clip_path, .. } = elem {
+                *clip_path = Some(pts.clone());
+            }
+        });
+        Ok(())
+    }
+
+    fn get_clip_path(&self, py: Python<'_>) -> Option<Vec<(f64, f64)>> {
+        let mut out = None;
+        self.read_line(py, |elem| {
+            if let PlotElement::Line { clip_path, .. } = elem {
+                out = clip_path.clone();
+            }
+        });
+        out
+    }
 }
 
 /// 解析线段端点参数（mpl hlines/vlines 的 xmin/xmax/ymin/ymax）：标量或
@@ -2512,6 +2579,78 @@ impl Text {
         out
     }
 
+    /// mpl Artist.set_clip_on（2026-12-31——裁剪开关接线）：true（默认）=
+    /// 数据裁剪到轴范围（plotters build_cartesian_2d 天然行为）；false =
+    /// 允许越界绘制（文本/标记可超出轴外——绕过轴裁剪）。
+    ///
+    /// 注：plotters 对越界坐标天然裁剪到 chart 范围——clip_on=false 的
+    /// 「越界绘制」在位图后端实际仍受 chart 范围约束（完整越界绘制需
+    /// 绕过 chart 范围——架构级工程，后续扩展；当前子集：句柄状态存储 +
+    /// 渲染臂门控预留）。
+    fn set_clip_on(&self, py: Python<'_>, b: bool) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { clip_on, .. } = elem {
+                *clip_on = b;
+            }
+        });
+    }
+
+    fn get_clip_on(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { clip_on, .. } = elem {
+                out = Some(*clip_on);
+            }
+        });
+        out
+    }
+
+    /// mpl Artist.set_clip_path（2026-12-31——自定义路径裁剪接线）：设置文本
+    /// 的自定义裁剪路径。接受顶点序列 `[(x, y), ...]`（数据坐标闭合多边形——
+    /// point-in-polygon ray casting 门控：文本位置在路径外 → 不绘制）；
+    /// None → 清除裁剪路径（恢复轴范围/clip_on）。
+    ///
+    /// 非法输入（非序列 / 顶点不足 3 / 非数值坐标）→ ValueError（显式——不
+    /// 静默丢弃）。渲染臂在 tx/ty 尺度映射前应用（数据坐标空间裁剪）。
+    #[pyo3(signature = (path=None))]
+    fn set_clip_path(&self, py: Python<'_>, path: Option<Bound<'_, PyAny>>) -> PyResult<()> {
+        // None → 清除裁剪路径
+        let Some(path_obj) = path else {
+            self.with_text(py, |elem| {
+                if let PlotElement::Text { clip_path, .. } = elem {
+                    *clip_path = None;
+                }
+            });
+            return Ok(());
+        };
+        // 解析顶点序列 [(x, y), ...]
+        let pts: Vec<(f64, f64)> = path_obj.extract().map_err(|_| {
+            PyValueError::new_err("set_clip_path() expects [(x, y), ...] vertex sequence")
+        })?;
+        if pts.len() < 3 {
+            return Err(PyValueError::new_err(format!(
+                "set_clip_path() needs at least 3 vertices, got {}",
+                pts.len()
+            )));
+        }
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { clip_path, .. } = elem {
+                *clip_path = Some(pts.clone());
+            }
+        });
+        Ok(())
+    }
+
+    fn get_clip_path(&self, py: Python<'_>) -> Option<Vec<(f64, f64)>> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { clip_path, .. } = elem {
+                out = clip_path.clone();
+            }
+        });
+        out
+    }
+
     /// mpl Text.set_bbox(rectprops)：设置/替换文本背景框（dict 型：
     /// facecolor/edgecolor/pad/alpha）。None → 移除背景框（比 mpl 更宽松：
     /// 允许显式清除）。
@@ -3338,6 +3477,8 @@ impl Axes {
             markeredgecolor,
             markevery: None,
             visible: true,
+            clip_on: true,
+            clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
         });
         if let Some(lbl) = actual_label {
             let c =
@@ -5236,6 +5377,9 @@ impl Axes {
             effects: effects_val,
             // P1.3：transform 默认 None（set_transform 后置设置——创建期无变换）
             transform: None,
+            // 裁剪开关默认 true（mpl Artist.set_clip_on 默认——数据裁剪到轴范围）
+            clip_on: true,
+            clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
         });
         // P0-3（2026-12-05）：返回 Text 句柄（mpl ax.text 兼容；parent+index 模式同 Line2D）
         let index = self.elements.len() - 1;
@@ -5304,6 +5448,8 @@ impl Axes {
             alpha: alpha.clamp(0.0, 1.0),
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
             hatch: hatch.unwrap_or_default(),
+            clip_on: true,
+            clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
         });
     }
 
@@ -6571,6 +6717,8 @@ impl Axes {
                 markeredgecolor: None,
                 markevery: None,
                 visible: true,
+                clip_on: true,
+                clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
             });
         }
         Ok((start, n_pushed))
@@ -7866,6 +8014,8 @@ impl Axes {
                     visible,
                     effects: _,   // 极坐标臂不消费 patheffects（子集——记录）
                     transform: _, // 极坐标臂不消费 transform（子集——记录）
+                    clip_on: _,   // 极坐标臂不消费 clip_on（子集——记录）
+                    clip_path: _, // 极坐标臂不消费 clip_path（子集——记录）
                 } => {
                     // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
                     if !*visible {

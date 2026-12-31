@@ -91,6 +91,15 @@ pub enum PlotElement {
         markevery: Option<String>,
         /// 可见性（P0-3 子集补齐——mpl Artist.set_visible；false = 渲染时跳过）
         visible: bool,
+        /// 2026-12-31：裁剪开关（mpl Artist.set_clip_on 语义子集）。true
+        ///（默认）= 数据裁剪到轴范围；false = 允许越界绘制（绕过轴裁剪）。
+        clip_on: bool,
+        /// 2026-12-31：自定义裁剪路径（mpl Artist.set_clip_path 语义子集）。
+        /// None = 无自定义裁剪（走轴范围/clip_on）；Some(顶点序列) = 数据经
+        /// Sutherland-Hodgman 多边形裁剪到该闭合路径内（越界部分剔除）。
+        /// 渲染臂在 tx/ty 尺度映射**前**应用（数据坐标空间裁剪——与 mpl
+        /// clip_path 数据坐标语义一致）。
+        clip_path: Option<Vec<(f64, f64)>>,
     },
     Scatter {
         x: Vec<f64>,
@@ -216,6 +225,15 @@ pub enum PlotElement {
         /// 变换（数据坐标 → 变换后坐标——渲染臂在 tx/ty 前应用）。Python 侧
         /// 经 set_transform(matrix) 传入 2×3 仿射矩阵（[[a,b,d],[c,e,f]]）。
         transform: Option<crate::transforms::TransformNode>,
+        /// 2026-12-31：裁剪开关（mpl Artist.set_clip_on 语义子集）。true
+        ///（默认）= 数据裁剪到轴范围（plotters build_cartesian_2d 天然行为）；
+        /// false = 允许越界绘制（渲染臂绕过轴裁剪——文本/标记可超出轴外）。
+        /// 句柄 set_clip_on(bool) 后置设置。
+        clip_on: bool,
+        /// 2026-12-31：自定义裁剪路径（mpl Artist.set_clip_path 语义子集）。
+        /// None = 无自定义裁剪；Some(顶点序列) = 文本位置经点-in-多边形判定
+        /// 裁剪（位置在路径外 → 不绘制）。渲染臂在 tx/ty 尺度映射前应用。
+        clip_path: Option<Vec<(f64, f64)>>,
     },
     HLine {
         y: f64,
@@ -483,5 +501,12 @@ pub enum PlotElement {
         /// 多边形裁剪后逐线绘制（fill-only 聚合路径不兼容 hatch——hatch 存在时
         /// 强制走逐元素 draw_series 路径）。
         hatch: String,
+        /// 2026-12-31：裁剪开关（mpl Artist.set_clip_on 语义子集）。true
+        ///（默认）= 数据裁剪到轴范围；false = 允许越界绘制（绕过轴裁剪）。
+        clip_on: bool,
+        /// 2026-12-31：自定义裁剪路径（mpl Artist.set_clip_path 语义子集）。
+        /// None = 无自定义裁剪；Some(顶点序列) = Patch 顶点经 Sutherland-Hodgman
+        /// 裁剪到该闭合路径内。渲染臂在 tx/ty 尺度映射前应用（数据坐标空间）。
+        clip_path: Option<Vec<(f64, f64)>>,
     },
 }
