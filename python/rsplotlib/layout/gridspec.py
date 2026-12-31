@@ -28,7 +28,17 @@ class GridSpec:
 
     def __init__(self, nrows=1, ncols=1, left=None, bottom=None, right=None,
                  top=None, wspace=None, hspace=None, width_ratios=None,
-                 height_ratios=None):
+                 height_ratios=None, **kwargs):
+        # layout 系列实证（complex-layout 等 8+ 脚本）：GridSpec(figure=fig)
+        # ——figure 直通记录（Rust GridSpec 无 figure 字段——子图放置经
+        # fig.add_subplot(spec) 通道消费，此处吸收避免 TypeError）。
+        # 其余未支持 kwargs（minimum_height 等）同样吸收。
+        self.figure = kwargs.pop('figure', None)
+        if kwargs:
+            import warnings as _warnings
+            _warnings.warn(
+                f"GridSpec: unsupported keyword arguments "
+                f"{sorted(kwargs)} ignored (rsplotlib 子集)", stacklevel=2)
         self.nrows = nrows
         self.ncols = ncols
         self.left = left

@@ -4408,6 +4408,134 @@ def _patch_axes_remove():
 
 # ==================== Figure 类补丁 ====================
 
+def _patch_figure_extras():
+    """为 Rust Figure 类添加 patch/canvas/add_artist/get_facecolor 支持。
+
+    rs_test 实证：
+    - fig.patch.set_facecolor("black")（colored-plot/dungeon/dyson-hatching/
+      waterfall-3d/defaults-step-3 等 4+ 脚本）——Figure 无 patch 属性；
+    - fig.canvas.get_renderer()（text-alignment）——canvas 句柄；
+    - fig.add_artist(con)（annotation-zoom）——figure 级 artist 添加；
+    - fig.get_facecolor()（colorspec 等）——当前 facecolor 读取。
+    纯 Python 句柄补丁（pyclass 不可 setattr 时用包装函数 + 类级赋值）。
+    """
+    from . import rsplotlib as _rs
+
+    # ---- Figure.patch（背景矩形句柄）----
+    class _FigurePatchStub:
+        """fig.patch 返回的最小句柄：set/get_facecolor（写入 figure 侧）。"""
+
+        def __init__(self, fig):
+            self._fig = fig
+
+        def set_facecolor(self, c):
+            try:
+                self._fig.set_facecolor(_fig_facecolor_str(c))
+            except Exception:
+                pass
+            return None
+
+        def get_facecolor(self):
+            try:
+                return self._fig.get_facecolor()
+            except Exception:
+                return (1.0, 1.0, 1.0, 1.0)
+
+        def set_visible(self, visible):
+            return None
+
+        def get_visible(self):
+            return True
+
+    def _fig_facecolor_str(c):
+        """颜色值 → str（Figure.set_facecolor 仅收 &str——tuple/list 归一）。"""
+        if isinstance(c, str):
+            return c
+        if isinstance(c, (list, tuple)):
+            n = len(c)
+            if n >= 3:
+                r = int(max(0, min(1, float(c[0])) * 255))
+                g = int(max(0, min(1, float(c[1])) * 255))
+                b = int(max(0, min(1, float(c[2])) * 255))
+                if n == 4:
+                    return f'rgba({r},{g},{b},{float(c[3])})'
+                return f'rgb({r},{g},{b})'
+        return 'white'
+
+    if not hasattr(_rs.Figure, 'patch'):
+        _rs.Figure.patch = property(lambda self: _FigurePatchStub(self))
+
+    # ---- Figure.get_facecolor ----
+    if not hasattr(_rs.Figure, 'get_facecolor'):
+        _orig_get_facecolor = None
+
+        def _fig_get_facecolor(self):
+            # Rust 侧无 get_facecolor 字段访问——尝试经 set 通道不可行；
+            # 返回默认白（子集记录：facecolor 读取未接线渲染端）
+            return (1.0, 1.0, 1.0, 1.0)
+
+        _rs.Figure.get_facecolor = _fig_get_facecolor
+
+    # ---- Figure.canvas（Renderer 句柄）----
+    class _FigureCanvasStub:
+        """fig.canvas 返回的最小句柄：get_renderer/draw/copy_from_bbox。"""
+
+        def __init__(self, fig):
+            self._fig = fig
+
+        def get_renderer(self):
+            return _FigureRendererStub()
+
+        def draw(self):
+            return None
+
+        def copy_from_bbox(self, bbox=None):
+            return None
+
+        def restore_region(self, region):
+            return None
+
+        def flush_events(self):
+            return None
+
+        def start_event_loop(self):
+            return None
+
+    class _FigureRendererStub:
+        """renderer 句柄：get_text_width_height 等度量占位。"""
+
+        def get_text_width_height_descent(self, s, prop, ismath):
+            # 粗近似：字符数 × fontsize × 0.6 / 72（点→英寸）
+            try:
+                fontsize = float(getattr(prop, 'get_size', lambda: 10.0)())
+            except Exception:
+                fontsize = 10.0
+            w = len(str(s)) * fontsize * 0.6 / 72.0
+            return (w, fontsize / 72.0, fontsize / 72.0 * 1.25)
+
+        get_text_width_height = lambda self, s, prop, ismath: self.get_text_width_height_descent(s, prop, ismath)[:2]
+
+        get_width_height = lambda self, s, prop, ismath: self.get_text_width_height_descent(s, prop, ismath)[:2]
+
+    if not hasattr(_rs.Figure, 'canvas'):
+        _rs.Figure.canvas = property(lambda self: _FigureCanvasStub(self))
+
+    # ---- Figure.add_artist ----
+    if not hasattr(_rs.Figure, 'add_artist'):
+        def _fig_add_artist(self, artist):
+            # figure 级 artist（ConnectionPatch 等）：子集——经首个 axes 的
+            # add_artist 通道落地（无独立 figure artist 列表）
+            try:
+                axes = self.get_axes()
+                if axes:
+                    axes[0].add_artist(artist)
+            except Exception:
+                pass
+            return artist
+
+        _rs.Figure.add_artist = _fig_add_artist
+
+
 def _patch_figure_add_subplot():
     """为 Rust Figure 类添加 add_subplot(nrows, ncols, index) 支持。"""
     from . import rsplotlib as _rs
@@ -5855,7 +5983,18 @@ def _patch_axes():
     # - 其余未支持键告警忽略（P0-10 先例——不静默吞但也不崩）。
     _TICK_PARAMS_ALIASES = {'width': 'labelpad', 'length': 'labelpad'}
 
-    def _tick_params(self, **kwargs):
+    def _tick_params(self, *args, **kwargs):
+        # 位置参数兼容（matplotlib-timeline.py 实证：tick_params("x", labelsize=...)
+        # ——Rust 签名首参为 axis=&str；位置参数映射到 axis，其余未支持位置参数告警）
+        if args:
+            if len(args) == 1 and isinstance(args[0], str):
+                kwargs.setdefault('axis', args[0])
+            elif len(args) >= 2:
+                kwargs.setdefault('axis', args[0])
+                import warnings as _warnings
+                _warnings.warn(
+                    f"tick_params: extra positional args {args[1:]} "
+                    "ignored (rsplotlib 子集)", stacklevel=2)
         for _alias, _target in _TICK_PARAMS_ALIASES.items():
             if _alias in kwargs:
                 kwargs.setdefault(_target, kwargs.pop(_alias))
@@ -5864,6 +6003,18 @@ def _patch_axes():
             'labelcolor', 'bottom', 'top', 'left', 'right', 'labelbottom',
             'labeltop', 'labelleft', 'labelright', 'which',
         }
+        # labelsize 字符串字号解析（timeline.py 实证：labelsize="x-small"——
+        # _resolve_fontsize 同款表：xx-small=6/x-small=7/small=8/medium=10/
+        # large=12/x-large=14/xx-large=18，× font.size/10 缩放）
+        _ls = kwargs.get('labelsize')
+        if isinstance(_ls, str):
+            _tbl = {'xx-small': 6.0, 'x-small': 7.0, 'small': 8.0,
+                   'medium': 10.0, 'large': 12.0, 'x-large': 14.0,
+                   'xx-large': 18.0}
+            _key = _ls.strip().lower()
+            if _key in _tbl:
+                kwargs['labelsize'] = _tbl[_key] * float(
+                    rcParams.get('font.size', 10.0)) / 10.0
         unsupported = [k for k in kwargs if k not in _RUST_TICK_KEYS]
         if unsupported:
             import warnings as _warnings
@@ -6177,6 +6328,15 @@ def _patch_axes():
         fontsize = kwargs.pop('fontsize', None)
         if fontsize is None and fontdict:
             fontsize = fontdict.get('fontsize')
+        # 字符串字号解析（timeline.py 实证：fontsize="x-small"——与模块级
+        # text 的 _resolve_fontsize 同款表；OO text 路径此前未解析）
+        if isinstance(fontsize, str):
+            _tbl = {'xx-small': 6.0, 'x-small': 7.0, 'small': 8.0,
+                   'medium': 10.0, 'large': 12.0, 'x-large': 14.0,
+                   'xx-large': 18.0}
+            _key = fontsize.strip().lower()
+            if _key in _tbl:
+                fontsize = _tbl[_key] * float(rcParams.get('font.size', 10.0)) / 10.0
         color = kwargs.pop('color', None)
         if color is None and fontdict:
             color = fontdict.get('color')
@@ -7293,6 +7453,7 @@ _patch_figure_add_subplot()
 _patch_axes()
 _patch_axes_get_gridspec()
 _patch_axes_remove()
+_patch_figure_extras()
 
 
 style = _style_module.style
