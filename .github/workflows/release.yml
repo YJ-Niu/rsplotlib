@@ -32,6 +32,25 @@ jobs:
           manylinux: auto
           args: --release --out dist --find-interpreter
 
+      # x86_64 leg 在宿主机跑测试套件（宿主机为 x86_64 可直接装该 wheel）。
+      # aarch64 wheel 无法在 x86_64 宿主机运行，跳过（CI 已覆盖功能测试）。
+      - uses: actions/setup-python@v5
+        if: matrix.target == 'x86_64'
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies (x86_64)
+        if: matrix.target == 'x86_64'
+        run: python -m pip install pytest pillow rsarray
+
+      - name: Install built wheel (x86_64)
+        if: matrix.target == 'x86_64'
+        run: python -m pip install --no-index --find-links dist rsplotlib
+
+      - name: Run test suite (x86_64)
+        if: matrix.target == 'x86_64'
+        run: python -m pytest testing/ -v
+
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-linux-${{ matrix.target }}
@@ -57,6 +76,15 @@ jobs:
         with:
           # -i python 指向 setup-python 激活的解释器，确保为当前矩阵版本构建。
           args: --release --out dist -i python
+
+      - name: Install test dependencies
+        run: python -m pip install pytest pillow rsarray
+
+      - name: Install built wheel
+        run: python -m pip install --no-index --find-links dist rsplotlib
+
+      - name: Run test suite
+        run: python -m pytest testing/ -v
 
       - uses: actions/upload-artifact@v4
         with:
@@ -84,6 +112,16 @@ jobs:
         with:
           target: universal2-apple-darwin
           args: --release --out dist -i python
+
+      # universal2 wheel 在 arm64 宿主机可直接安装运行
+      - name: Install test dependencies
+        run: python -m pip install pytest pillow rsarray
+
+      - name: Install built wheel
+        run: python -m pip install --no-index --find-links dist rsplotlib
+
+      - name: Run test suite
+        run: python -m pytest testing/ -v
 
       - uses: actions/upload-artifact@v4
         with:

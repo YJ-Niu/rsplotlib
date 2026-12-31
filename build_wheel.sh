@@ -50,6 +50,8 @@ fi
 
 RELEASE=true
 OUT_DIR="wheelhouse"
+SKIP_SMOKE=""
+SKIP_TESTS=""
 
 # 如果 wheelhouse 目录存在, 则删除
 if [[ -d "$OUT_DIR" ]]; then
@@ -76,6 +78,8 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --release) RELEASE=true; shift ;;
     --debug) RELEASE=false; shift ;;
+    --skip-smoke) SKIP_SMOKE=1; shift ;;
+    --skip-tests) SKIP_TESTS=1; shift ;;
     --out-dir) OUT_DIR="$2"; shift 2 ;;
     --python) PYTHON_EXEC="$2"; PYTHON_EXEC_SET=1; shift 2 ;;
     *) PYTHON_EXEC="$1"; PYTHON_EXEC_SET=1; shift ;;
@@ -160,6 +164,74 @@ if [[ -n "$WHEEL" && -f "$WHEEL" ]]; then
   fi
 else
   echo "Warning: no .whl file found in $OUT_DIR; skip install." >&2
+fi
+
+# ========== Smoke test：验证新 wheel 的导入与最小绘图闭环 ==========
+# 条件：未指定 --skip-smoke、本地 venv 存在且 wheel 已构建。
+# 内容：版本一致性检查 + plot/scatter/legend → PNG 与 SVG 输出（临时文件，跑完即删）。
+if [[ -z "$SKIP_SMOKE" && -f "$VENV_PY" && -n "${WHEEL:-}" && -f "$WHEEL" ]]; then
+  echo "Running smoke test ..."
+  # 注意：macOS 的 mktemp 不支持后缀参数（随机串会追加在扩展名之后），
+  # 所以用临时目录 + 固定文件名，保证 savefig 能从扩展名识别格式。
+  SMOKE_DIR=$(mktemp -d -t rsplotlib_smoke_XXXXXX)
+  SMOKE_PNG="$SMOKE_DIR/smoke.png"
+  SMOKE_SVG="$SMOKE_DIR/smoke.svg"
+  SMOKE_OK=false
+  if "$VENV_PY" - "$VERSION" "$SMOKE_PNG" <<'PYEOF'
+"""构建后 smoke test：导入新 wheel 并跑最小绘图闭环。"""
+import os
+import sys
+
+version, out_png = sys.argv[1], sys.argv[2]
+
+import rsplotlib
+
+assert rsplotlib.__version__ == version, (
+    f"version mismatch: installed={rsplotlib.__version__}, expected={version}"
+)
+
+from rsplotlib import pyplot as plt
+
+fig, ax = plt.subplots(figsize=(4, 3))
+ax.plot([1, 2, 3], [2, 4, 6], label="line")
+ax.scatter([1, 2, 3], [1, 2, 1])
+ax.set_title("smoke test")
+ax.legend()
+fig.savefig(out_png, dpi=100)
+assert os.path.getsize(out_png) > 0, "empty png output"
+
+out_svg = os.path.splitext(out_png)[0] + ".svg"
+fig.savefig(out_svg, dpi=100)
+assert os.path.getsize(out_svg) > 0, "empty svg output"
+
+print(f"  -> import/plot/savefig(png,svg) OK (v{rsplotlib.__version__})")
+PYEOF
+  then
+    SMOKE_OK=true
+  fi
+  rm -rf "$SMOKE_DIR"
+  if ! $SMOKE_OK; then
+    echo "Error: smoke test failed. The freshly built wheel is broken." >&2
+    exit 1
+  fi
+  echo "  -> smoke test passed."
+elif [[ -z "$SKIP_SMOKE" && -n "${WHEEL:-}" && -f "$WHEEL" ]]; then
+  echo "Warning: .venv not found; skip smoke test." >&2
+fi
+
+# ========== 测试套件：testing/ 全量 pytest ==========
+# 条件：未指定 --skip-tests、本地 venv 存在且 venv 内有 pytest。
+# pytest 缺失时给出警告跳过（纯构建场景不因缺测试依赖而失败）。
+if [[ -z "$SKIP_TESTS" && -f "$VENV_PY" ]]; then
+  if "$VENV_PY" -c "import pytest" >/dev/null 2>&1; then
+    echo "Running test suite (pytest testing/) ..."
+    if ! "$VENV_PY" -m pytest testing/ -q; then
+      echo "Error: test suite failed. See pytest output above." >&2
+      exit 1
+    fi
+  else
+    echo "Warning: pytest not installed in venv; skip test suite." >&2
+  fi
 fi
 
 echo "Done."
