@@ -28,7 +28,7 @@ def _render_nonwhite(pe=None, use_oo=True, text="MMMM", fontsize=36):
     fig.savefig("/tmp/_pe_test.png", dpi=60)
     plt.close("all")
     img = Image.open("/tmp/_pe_test.png").convert("L")
-    return sum(1 for v in img.getdata() if v < 200)
+    return sum(1 for v in img.get_flattened_data() if v < 200)
 
 
 def test_patheffects_baseline_no_effect():
@@ -131,5 +131,5 @@ def test_patheffects_title_and_xlabel():
     fig.savefig("/tmp/_pe_multi.png", dpi=60)
     plt.close("all")
     img = Image.open("/tmp/_pe_multi.png").convert("L")
-    nonwhite = sum(1 for v in img.getdata() if v < 200)
+    nonwhite = sum(1 for v in img.get_flattened_data() if v < 200)
     assert nonwhite > 800, f"多实例效果渲染输出过小：{nonwhite}"

@@ -30,7 +30,7 @@ def _interior_nonwhite(hatch, facecolor="white", edgecolor="black"):
     plt.close("all")
     img = Image.open("/tmp/_hatch_test.png").convert("L")
     w, h = img.size
-    px = list(img.getdata())
+    px = list(img.get_flattened_data())
     interior = px[(h // 4):: max(1, h // 8)]  # 稀疏采样内部行（避开边框）
     return sum(1 for v in interior if v < 200), len(interior)
 
@@ -110,13 +110,13 @@ def test_hatch_circle_ellipse_polygon():
     """hatch 适用于全部数据 Patch 类（Circle/Ellipse/Polygon——鸭型协议）。"""
     fig, ax = plt.subplots(figsize=(6, 4))
     c = Circle((2.0, 2.0), 1.2, facecolor="lightyellow",
-              edgecolor="black", hatch="//")
+               edgecolor="black", hatch="//")
     ax.add_patch(c)
     e = Ellipse((5.0, 2.0), 2.0, 1.2, facecolor="lightcoral",
-              edgecolor="black", hatch="xx")
+                edgecolor="black", hatch="xx")
     ax.add_patch(e)
     p = Polygon([(8.0, 1.0), (9.5, 2.0), (8.0, 3.0)],
-              facecolor="lightgreen", edgecolor="black", hatch="..")
+                facecolor="lightgreen", edgecolor="black", hatch="..")
     ax.add_patch(p)
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 4)
@@ -125,7 +125,7 @@ def test_hatch_circle_ellipse_polygon():
     img = Image.open("/tmp/_hatch_shapes.png").convert("L")
     # 渲染不崩 + 非平凡输出（含 hatch 线）
     assert img.size[0] > 100
-    nonwhite = sum(1 for v in img.getdata() if v < 200)
+    nonwhite = sum(1 for v in img.get_flattened_data() if v < 200)
     assert nonwhite > 1000, f"hatch 形状渲染输出过小：{nonwhite}"
 
 
@@ -144,7 +144,7 @@ def test_hatch_with_fill_false():
     plt.close("all")
     img = Image.open("/tmp/_hatch_nofill.png").convert("L")
     w, h = img.size
-    px = list(img.getdata())
+    px = list(img.get_flattened_data())
     interior = px[(h // 4):: max(1, h // 8)]
     nonwhite = sum(1 for v in interior if v < 200)
     # fill=False：内部应接近无 hatch 基线（hatch 不绘制——仅边框）

@@ -57,8 +57,9 @@ jobs:
       - name: Install built wheel
         run: python -m pip install --no-index --find-links dist rsplotlib
 
-      - name: Install pytest
-        run: python -m pip install pytest
+      - name: Install test dependencies
+        # pillow：测试脚本用 PIL 读取输出 PNG 做像素级校验
+        run: python -m pip install pytest pillow
 
       - name: Run test suite (testing/)
         run: python -m pytest testing/ -v
