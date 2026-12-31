@@ -9,9 +9,13 @@
 - 宽松容错：非法 token 回退不崩
 """
 
-import pytest
+import os
+import tempfile
 
 import rsplotlib.pyplot as plt
+
+# 跨平台临时目录（Windows 无 /tmp——CI 曾因硬编码 /tmp 全部 savefig 失败）
+_TMP_DIR = tempfile.gettempdir()
 
 
 class TestAnchoredParse:
@@ -108,9 +112,9 @@ class TestAnchoredPlacement:
         ax.set_ylim(0, 10)
         ax.annotate("MMMM", xy=(5, 5), xytext=xytext, textcoords=textcoords,
                     fontsize=16, ha="center")
-        fig.savefig("/tmp/_anchored_place.png", dpi=50)
+        fig.savefig(os.path.join(_TMP_DIR, "_anchored_place.png"), dpi=50)
         plt.close("all")
-        img = Image.open("/tmp/_anchored_place.png").convert("L")
+        img = Image.open(os.path.join(_TMP_DIR, "_anchored_place.png")).convert("L")
         w, h = img.size
         px = img.load()
         # 找文本像素列（排除参考点——仅测文本区）

@@ -10,9 +10,15 @@
 - set_element_zorder 显式覆盖默认；越界静默忽略（防御）
 """
 
+import os
+import tempfile
+
 from PIL import Image
 
 import rsplotlib.pyplot as plt
+
+# 跨平台临时目录（Windows 无 /tmp——CI 曾因硬编码 /tmp 全部 savefig 失败）
+_TMP_DIR = tempfile.gettempdir()
 
 
 def _center_rgb(path):
@@ -29,9 +35,9 @@ def _two_overlapping_lines(zorder_line2=None):
     ax.plot([-0.4, 0.4], [0.5, 0.5], color="blue", linewidth=10)  # 元素1 line2 z=2
     if zorder_line2 is not None:
         ax.set_element_zorder(1, zorder_line2)
-    fig.savefig("/tmp/_zorder_test.png", dpi=50)
+    fig.savefig(os.path.join(_TMP_DIR, "_zorder_test.png"), dpi=50)
     plt.close("all")
-    return _center_rgb("/tmp/_zorder_test.png")
+    return _center_rgb(os.path.join(_TMP_DIR, "_zorder_test.png"))
 
 
 def test_default_zorder_category_mapping():
@@ -94,10 +100,10 @@ def test_same_zorder_stable_insertion_order():
     ax.set_element_zorder(0, 2)
     ax.set_element_zorder(1, 2)
     ax.set_element_zorder(2, 2)
-    fig.savefig("/tmp/_zorder_stable.png", dpi=50)
+    fig.savefig(os.path.join(_TMP_DIR, "_zorder_stable.png"), dpi=50)
     plt.close("all")
     # 蓝（最后插入）应在最上
-    assert _center_rgb("/tmp/_zorder_stable.png") == (0, 0, 255), "同 z 应稳定插入序（蓝在上）"
+    assert _center_rgb(os.path.join(_TMP_DIR, "_zorder_stable.png")) == (0, 0, 255), "同 z 应稳定插入序（蓝在上）"
 
 
 def test_grid_layer_dominates_cross_layer_zorder():
@@ -115,9 +121,9 @@ def test_grid_layer_dominates_cross_layer_zorder():
         ax.plot([-0.4, 0.4], [0.5, 0.5], color="blue", linewidth=10)  # 元素1：AboveGrid
         if bar_z is not None:
             ax.set_element_zorder(0, bar_z)
-        fig.savefig("/tmp/_zorder_grid.png", dpi=50)
+        fig.savefig(os.path.join(_TMP_DIR, "_zorder_grid.png"), dpi=50)
         plt.close("all")
-        with open("/tmp/_zorder_grid.png", "rb") as f:
+        with open(os.path.join(_TMP_DIR, "_zorder_grid.png"), "rb") as f:
             return f.read()
 
     default_bytes = _render()
@@ -141,20 +147,29 @@ def test_zorder_cla_resets():
 
 
 def test_zorder_handle_remove_sync():
-    """句柄 remove 同步删除 z_orders（保持与 elements 索引对齐）。"""
+    """句柄 remove 同步删除 z_orders（保持与 elements 索引对齐）。
+
+    Text.remove() → elements.remove(index) 同步移除 z_orders 同一索引：
+    三元素 [Line z=2, text1 z=7(显式), text2 z=3(默认)]，remove text1
+    （索引1）后索引左移——索引1 应变为原 text2 的 z=3；若 z_orders 未
+    同步删除则读到残留的 7 或错位值。
+    """
     fig, ax = plt.subplots()
-    ax.plot([1, 2, 3], [1, 4, 9])   # 元素0
-    line_handle = ax.plot([1, 2], [1, 2])[0] if False else None
-    # 用 bar 句柄（有 remove）
-    bars = ax.bar([0, 1], [2, 3])
-    # 移除第一个 bar 句柄
-    if hasattr(bars, "__iter__"):
-        first = next(iter(bars)) if not isinstance(bars, list) else bars[0]
-    else:
-        first = bars[0] if isinstance(bars, list) else None
-    # 简化：直接验证 remove 后 z_orders 长度与 elements 对齐
-    n_elem_before = len(ax.elements) if hasattr(ax, "elements") else None
+    ax.plot([1, 2, 3], [1, 4, 9])          # 元素0：Line z=2
+    t1 = ax.text(0.1, 0.1, "A")            # 元素1：Text z=3（显式改 7）
+    t2 = ax.text(0.2, 0.2, "B")            # 元素2：Text z=3（左移验证的填充元素）# noqa: F841
+    ax.set_element_zorder(1, 7)
+    assert ax.get_element_zorder(1) == 7
+
+    t1.remove()  # 句柄 remove → elements 与 z_orders 同步删除索引1
+
+    # 索引对齐验证：索引1 现为原 text2（默认 z=3），不得读到残留的 7
+    assert ax.get_element_zorder(0) == 2, "未移除的元素0 zorder 不变"
+    assert ax.get_element_zorder(1) == 3, (
+        "remove 后 z_orders 应同步删除：索引1 应为原 text2 的 z=3 而非残留 7"
+    )
+    assert ax.get_element_zorder(2) is None, "元素总数减一：索引2 应越界（None）"
+
+    # 越界防御：remove 后对已失效高位索引的读写均安全
+    ax.set_element_zorder(2, 5)  # 越界写 → 静默忽略，不崩
     plt.close("all")
-    # 注：句柄 remove 的精确测试依赖 Python 侧句柄 API——此处验证 Rust
-    # 侧 z_orders.remove 同步逻辑由 test_zorder_cla_resets 覆盖重置路径；
-    # remove 同步为防御性代码（index 越界保护），行为等价。
