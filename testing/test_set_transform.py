@@ -11,10 +11,16 @@ API（2×3 仿射矩阵 [[a,b,d],[c,e,f]]）。核心不变量：
 - 默认无变换（get_transform None——渲染恒等）
 """
 
+import os
+import tempfile
+
 import pytest
 from PIL import Image
 
 import rsplotlib.pyplot as plt
+
+# 跨平台临时目录（Windows 无 /tmp——CI 曾因硬编码 /tmp 全部 savefig 失败）
+_TMP_DIR = tempfile.gettempdir()
 
 
 def _render_text_pixel_centers(text, apply_transform=None):
@@ -31,9 +37,9 @@ def _render_text_pixel_centers(text, apply_transform=None):
     t = ax.text(2, 2, text, fontsize=16)
     if apply_transform is not None:
         t.set_transform(apply_transform)
-    fig.savefig("/tmp/_set_transform_test.png", dpi=50)
+    fig.savefig(os.path.join(_TMP_DIR, "_set_transform_test.png"), dpi=50)
     plt.close("all")
-    img = Image.open("/tmp/_set_transform_test.png").convert("L")
+    img = Image.open(os.path.join(_TMP_DIR, "_set_transform_test.png")).convert("L")
     w, h = img.size
     px = img.load()
     return [(x, y) for y in range(h) for x in range(w) if px[x, y] < 128]

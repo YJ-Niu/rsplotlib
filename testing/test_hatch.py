@@ -10,10 +10,16 @@
 - 渲染不崩：14 图案全谱 savefig 正常输出
 """
 
+import os
+import tempfile
+
 from PIL import Image
 
 import rsplotlib.pyplot as plt
 from rsplotlib.patches import Rectangle, Circle, Ellipse, Polygon
+
+# 跨平台临时目录（Windows 无 /tmp——CI 曾因硬编码 /tmp 全部 savefig 失败）
+_TMP_DIR = tempfile.gettempdir()
 
 
 def _interior_nonwhite(hatch, facecolor="white", edgecolor="black"):
@@ -26,9 +32,9 @@ def _interior_nonwhite(hatch, facecolor="white", edgecolor="black"):
     ax.add_patch(rect)
     ax.set_xlim(0, 4)
     ax.set_ylim(0, 4)
-    fig.savefig("/tmp/_hatch_test.png", dpi=50)
+    fig.savefig(os.path.join(_TMP_DIR, "_hatch_test.png"), dpi=50)
     plt.close("all")
-    img = Image.open("/tmp/_hatch_test.png").convert("L")
+    img = Image.open(os.path.join(_TMP_DIR, "_hatch_test.png")).convert("L")
     w, h = img.size
     px = list(img.get_flattened_data())
     interior = px[(h // 4):: max(1, h // 8)]  # 稀疏采样内部行（避开边框）
@@ -120,9 +126,9 @@ def test_hatch_circle_ellipse_polygon():
     ax.add_patch(p)
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 4)
-    fig.savefig("/tmp/_hatch_shapes.png", dpi=60)
+    fig.savefig(os.path.join(_TMP_DIR, "_hatch_shapes.png"), dpi=60)
     plt.close("all")
-    img = Image.open("/tmp/_hatch_shapes.png").convert("L")
+    img = Image.open(os.path.join(_TMP_DIR, "_hatch_shapes.png")).convert("L")
     # 渲染不崩 + 非平凡输出（含 hatch 线）
     assert img.size[0] > 100
     nonwhite = sum(1 for v in img.get_flattened_data() if v < 200)
@@ -140,9 +146,9 @@ def test_hatch_with_fill_false():
     ax.add_patch(rect)
     ax.set_xlim(0, 4)
     ax.set_ylim(0, 4)
-    fig.savefig("/tmp/_hatch_nofill.png", dpi=50)
+    fig.savefig(os.path.join(_TMP_DIR, "_hatch_nofill.png"), dpi=50)
     plt.close("all")
-    img = Image.open("/tmp/_hatch_nofill.png").convert("L")
+    img = Image.open(os.path.join(_TMP_DIR, "_hatch_nofill.png")).convert("L")
     w, h = img.size
     px = list(img.get_flattened_data())
     interior = px[(h // 4):: max(1, h // 8)]

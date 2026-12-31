@@ -11,9 +11,15 @@
 - PDF/SVG 回归：patheffects 分支不影响既有格式
 """
 
+import os
+import tempfile
+
 from PIL import Image
 
 import rsplotlib.pyplot as plt
+
+# 跨平台临时目录（Windows 无 /tmp——CI 曾因硬编码 /tmp 全部 savefig 失败）
+_TMP_DIR = tempfile.gettempdir()
 
 
 def _render_nonwhite(pe=None, use_oo=True, text="MMMM", fontsize=36):
@@ -25,9 +31,9 @@ def _render_nonwhite(pe=None, use_oo=True, text="MMMM", fontsize=36):
         ax.text(0.5, 0.5, text, fontsize=fontsize, ha="center", va="center", **kwargs)
     else:
         plt.text(0.5, 0.5, text, fontsize=fontsize, ha="center", va="center", **kwargs)
-    fig.savefig("/tmp/_pe_test.png", dpi=60)
+    fig.savefig(os.path.join(_TMP_DIR, "_pe_test.png"), dpi=60)
     plt.close("all")
-    img = Image.open("/tmp/_pe_test.png").convert("L")
+    img = Image.open(os.path.join(_TMP_DIR, "_pe_test.png")).convert("L")
     return sum(1 for v in img.get_flattened_data() if v < 200)
 
 
@@ -128,8 +134,8 @@ def test_patheffects_title_and_xlabel():
     ax.text(0.2, 0.8, "A", fontsize=24, path_effects=["stroke:4"])
     ax.text(0.5, 0.5, "B", fontsize=24, path_effects=["shadow:4,-4"])
     ax.text(0.8, 0.2, "C", fontsize=24)  # 无效果基线实例
-    fig.savefig("/tmp/_pe_multi.png", dpi=60)
+    fig.savefig(os.path.join(_TMP_DIR, "_pe_multi.png"), dpi=60)
     plt.close("all")
-    img = Image.open("/tmp/_pe_multi.png").convert("L")
+    img = Image.open(os.path.join(_TMP_DIR, "_pe_multi.png")).convert("L")
     nonwhite = sum(1 for v in img.get_flattened_data() if v < 200)
     assert nonwhite > 800, f"多实例效果渲染输出过小：{nonwhite}"

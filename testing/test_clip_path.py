@@ -11,10 +11,16 @@
 - 渲染不崩（含 clip_path 元素）
 """
 
+import os
+import tempfile
+
 import pytest
 from PIL import Image
 
 import rsplotlib.pyplot as plt
+
+# 跨平台临时目录（Windows 无 /tmp——CI 曾因硬编码 /tmp 全部 savefig 失败）
+_TMP_DIR = tempfile.gettempdir()
 
 
 def _line_x_extent(clip=None):
@@ -23,9 +29,9 @@ def _line_x_extent(clip=None):
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 10)
     ax.plot([0, 10], [5, 5], color="black", linewidth=2, clip_path=clip)
-    fig.savefig("/tmp/_clip_path_extent.png", dpi=50)
+    fig.savefig(os.path.join(_TMP_DIR, "_clip_path_extent.png"), dpi=50)
     plt.close("all")
-    img = Image.open("/tmp/_clip_path_extent.png").convert("L")
+    img = Image.open(os.path.join(_TMP_DIR, "_clip_path_extent.png")).convert("L")
     w, h = img.size
     px = img.load()
     mid_y = h // 2
@@ -96,24 +102,23 @@ class TestClipPathPixelClipping:
         ax.set_ylim(0, 10)
         ax.plot([0, 10], [5, 5], color="black", linewidth=2,
                 clip_path=[(0, 20), (10, 20), (10, 30), (0, 30)])
-        fig.savefig("/tmp/_clip_fully_out.png", dpi=50)
+        fig.savefig(os.path.join(_TMP_DIR, "_clip_fully_out.png"), dpi=50)
         plt.close("all")
-        img = Image.open("/tmp/_clip_fully_out.png").convert("L")
+        img = Image.open(os.path.join(_TMP_DIR, "_clip_fully_out.png")).convert("L")
         w, h = img.size
         px = img.load()
         # 线在数据 y=5（轴中部）——扫描线实际 y 位置带，不应有黑色像素
         # 数据 y=5 → 像素 y ≈ h*0.5（y-up 翻转后轴中部）
         line_y = h // 2
-        black_near_line = sum(1 for x in range(w)
-                             for y in range(line_y - 5, line_y + 5) if px[x, y] < 100)
+        black_near_line = sum(1 for x in range(w) for y in range(line_y - 5, line_y + 5) if px[x, y] < 100)
         # 对照：无 clip 时同位置应有线（基线验证扫描位置正确）
         fig, ax = plt.subplots(figsize=(5, 4))
         ax.set_xlim(0, 10)
         ax.set_ylim(0, 10)
         ax.plot([0, 10], [5, 5], color="black", linewidth=2)  # 无 clip
-        fig.savefig("/tmp/_clip_baseline.png", dpi=50)
+        fig.savefig(os.path.join(_TMP_DIR, "_clip_baseline.png"), dpi=50)
         plt.close("all")
-        img_b = Image.open("/tmp/_clip_baseline.png").convert("L")
+        img_b = Image.open(os.path.join(_TMP_DIR, "_clip_baseline.png")).convert("L")
         px_b = img_b.load()
         black_baseline = sum(1 for x in range(w)
                              for y in range(line_y - 5, line_y + 5) if px_b[x, y] < 100)
@@ -159,9 +164,9 @@ class TestClipPathText:
         ax.set_xlim(0, 10)
         ax.set_ylim(0, 10)
         ax.text(8, 8, "OUT", fontsize=14, clip_path=[(0, 0), (5, 0), (5, 5), (0, 5)])
-        fig.savefig("/tmp/_text_out.png", dpi=50)
+        fig.savefig(os.path.join(_TMP_DIR, "_text_out.png"), dpi=50)
         plt.close("all")
-        img = Image.open("/tmp/_text_out.png").convert("L")
+        img = Image.open(os.path.join(_TMP_DIR, "_text_out.png")).convert("L")
         w, h = img.size
         px = img.load()
         # 右上区域（文本 8,8 映射处）不应有黑像素
