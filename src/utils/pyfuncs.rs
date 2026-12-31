@@ -942,7 +942,7 @@ pub fn boxplot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None))]
+#[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None, path_effects=None))]
 pub fn text(
     py: Python,
     x: f64,
@@ -961,6 +961,7 @@ pub fn text(
     fontweight: Option<String>,
     fontstyle: Option<String>,
     variant: Option<String>,
+    path_effects: Option<Bound<'_, PyAny>>,
 ) -> PyResult<Py<crate::figure::axes::Text>> {
     let ax = get_current_axes(py)?;
     let mut ax_ref = ax.borrow_mut(py);
@@ -984,6 +985,7 @@ pub fn text(
         fontweight,
         fontstyle,
         variant,
+        path_effects,
     )
 }
 
@@ -1458,7 +1460,30 @@ pub fn subplots<'a>(
     crate::figure::figure::register_figure(py, number, &fig_py);
     set_current_figure(fig_py.clone_ref(py));
 
-    if total == 1 {
+    // 3D 路由（projection='3d'）：创建 Axes3D 推入 axes3d_list，与 plt.subplot
+    // 同款路径——渲染分派靠 axes3d_list 非空（figure.rs render），各 Axes3D 按
+    // cell (nrows,ncols,index) 分配区域。此前 subplots(subplot_kw={'projection':
+    // '3d'}) 误创建 2D Axes（projection 字段记 '3d' 但无 3D 方法/不入渲染列表）。
+    if proj_str.eq_ignore_ascii_case("3d") {
+        let fig_obj = fig_py.bind(py).as_any().clone();
+        if total == 1 {
+            let ax3 =
+                fig_py
+                    .bind(py)
+                    .call_method("add_subplot_3d", (1usize, 1usize, 1usize), None)?;
+            PyTuple::new(py, [fig_obj, ax3])
+        } else {
+            let mut py_axes: Vec<Bound<'_, PyAny>> = Vec::new();
+            for k in 1..=(total as u32) {
+                let ax3 = fig_py
+                    .bind(py)
+                    .call_method("add_subplot_3d", (nrows, ncols, k), None)?;
+                py_axes.push(ax3);
+            }
+            let axes_list = PyList::new(py, py_axes)?;
+            PyTuple::new(py, [fig_obj, axes_list.as_any().clone()])
+        }
+    } else if total == 1 {
         let mut ax = Axes::new();
         ax.projection = proj_str.clone();
         // 第十三批：单轴全幅注入（get_position——渲染照旧 (0,1,0,1) 分支——
@@ -1568,9 +1593,10 @@ pub fn plot<'a>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None))]
-/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg 按扩展名选择格式；
-/// format= 显式格式覆盖扩展名推断——mpl savefig format 参数，2026-12-13）。
+#[pyo3(signature = (filename, dpi=None, facecolor=None, format=None, quality=None, transparent=None, bbox_inches=None, lossy=None, compression=None))]
+/// plt.savefig：保存当前图形到文件（.png / .jpg / .svg / .pdf / .webp / .tiff
+/// 按扩展名选择格式；format= 显式格式覆盖扩展名推断——mpl savefig format
+/// 参数，2026-12-13）。
 ///
 /// 2026-12-18：filename 改 Bound 透传——文件对象（io.BytesIO 等 write 协议）
 /// 亦可达 Figure.savefig（此前 &str 提取拒非字符串——vswr_analyze.py
@@ -1579,9 +1605,15 @@ pub fn plot<'a>(
 /// 2026-12-19：bbox_inches 直通 Figure.savefig（'tight' → 内容裁剪——mpl
 /// savefig tight 语义；此前 plt 层仅 tight_layout 不裁剪）。
 ///
+/// 2026-12-30：lossy 直通 Figure.savefig（WebP 有损 VP8 切换——默认无损
+/// VP8L；P1.4 WebP 输出）；compression 直通（TIFF 压缩算法——lzw 默认/
+/// deflate/none；P1.4 TIFF 输出）。
+///
 /// 示例:
 ///     >>> plt.savefig("output.png", dpi=200)
 ///     >>> plt.savefig("output.svg", facecolor="white")
+///     >>> plt.savefig("output.webp", lossy=True)  # 有损 VP8
+///     >>> plt.savefig("output.tiff", compression="deflate")
 pub fn savefig(
     py: Python,
     filename: Bound<'_, PyAny>,
@@ -1591,12 +1623,15 @@ pub fn savefig(
     quality: Option<u32>,
     transparent: Option<bool>,
     bbox_inches: Option<String>,
+    lossy: Option<bool>,
+    compression: Option<String>,
 ) -> PyResult<()> {
     let fig = get_current_figure(py)?;
     // Option 实现 ToPyObject：None → None、Some → 值（P0-8 facecolor 扩展，2026-12-05；
     // format/quality 2026-12-13 gap 修复——mpl savefig 同名参数；transparent
     // 2026-12-13——Figure.savefig 签名兼容（SVG 天然透明/位图告警）；bbox_inches
-    // 2026-12-19——Figure.savefig tight 裁剪接线）
+    // 2026-12-19——Figure.savefig tight 裁剪接线；lossy 2026-12-30——WebP
+    // 有损切换接线；compression 2026-12-30——TIFF 压缩算法接线）
     fig.call_method1(
         "savefig",
         (
@@ -1607,6 +1642,8 @@ pub fn savefig(
             quality,
             transparent,
             bbox_inches,
+            lossy,
+            compression,
         ),
     )?;
     Ok(())
@@ -1872,4 +1909,45 @@ pub fn axline(
         .borrow_mut(py)
         .axline(xy1, xy2, slope, color, linestyle, linewidth)?;
     Ok(())
+}
+
+/// P2.9 offsetbox：通用定位规格解析（mpl OffsetBox loc/bbox_to_anchor 语义）。
+///
+/// 把定位规格（loc 九宫格字符串 / bbox_to_anchor axes-fraction 锚点 +
+/// box_anchor 框角）解析为框体数据坐标矩形 (x1, y1, x2, y2)。Python 侧
+/// `AnchoredText`/`OffsetBox` 类消费——框体矩形经 add_patch_data 渲染、
+/// 文本经 text 渲染。
+///
+/// 参数：
+/// - `loc`: 九宫格位置字符串（'upper right' 等；bbox_to_anchor=None 时消费）
+/// - `bbox_to_anchor`: axes-fraction 锚点 (fx, fy)（Some = 显式锚点定位——优先 loc）
+/// - `box_anchor`: 框体对齐到锚点的角 ('left'/'center'/'right', 'bottom'/'center'/'top')
+/// - `x_min/x_max/y_min/y_max`: 轴范围（数据坐标）
+/// - `box_w/box_h`: 框体尺寸（数据坐标——调用方从像素度量换算）
+/// - `pad_frac`: 内边距比例（默认 0.02——轴范围 2%）
+///
+/// 返回：(x1, y1, x2, y2) 框体左下角 + 右上角（数据坐标，越界 clamp 到轴内）。
+#[pyfunction]
+#[pyo3(signature = (loc=None, bbox_to_anchor=None, box_anchor=("left", "bottom"), x_min=0.0, x_max=1.0, y_min=0.0, y_max=1.0, box_w=0.1, box_h=0.1, pad_frac=0.02))]
+pub fn offsetbox_resolve(
+    loc: Option<&str>,
+    bbox_to_anchor: Option<(f64, f64)>,
+    box_anchor: (&str, &str),
+    x_min: f64,
+    x_max: f64,
+    y_min: f64,
+    y_max: f64,
+    box_w: f64,
+    box_h: f64,
+    pad_frac: f64,
+) -> (f64, f64, f64, f64) {
+    use crate::utils::anchored::{HAnchor, OffsetBoxSpec, VAnchor};
+    let bh = HAnchor::parse(box_anchor.0).unwrap_or(HAnchor::Left);
+    let bv = VAnchor::parse(box_anchor.1).unwrap_or(VAnchor::Bottom);
+    let spec = OffsetBoxSpec {
+        bbox_to_anchor,
+        box_anchor: (bh, bv),
+        loc: loc.map(|s| s.to_string()),
+    };
+    spec.resolve(x_min, x_max, y_min, y_max, box_w, box_h, pad_frac)
 }

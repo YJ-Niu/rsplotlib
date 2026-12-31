@@ -24,8 +24,8 @@ pub struct Axes3D {
     pub lines: Vec<(Vec<(f64, f64, f64)>, String, f64)>,
     // scatters: (点列, 颜色, 点大小)
     pub scatters: Vec<(Vec<(f64, f64, f64)>, String, f64)>,
-    // surfaces: (x 网格, y 网格, Z 值网格 [j][i], 颜色, filled——false 为纯线框)
-    pub surfaces: Vec<(Vec<f64>, Vec<f64>, Vec<Vec<f64>>, String, bool)>,
+    // surfaces: (x 网格, y 网格, Z 值网格 [j][i], 颜色, filled——false 为纯线框, alpha 透明度)
+    pub surfaces: Vec<(Vec<f64>, Vec<f64>, Vec<Vec<f64>>, String, bool, f64)>,
     pub xlim: Option<(f64, f64)>,
     pub ylim: Option<(f64, f64)>,
     pub zlim: Option<(f64, f64)>,
@@ -138,21 +138,28 @@ impl Axes3D {
     }
 
     /// mpl Axes3D.plot_surface：规则网格曲面（渲染为网格线框——wireframe 子集）。
-    #[pyo3(signature = (x, y, z, cmap=None))]
+    #[pyo3(signature = (x, y, z, cmap=None, alpha=None))]
     fn plot_surface(
         &mut self,
         x: Vec<f64>,
         y: Vec<f64>,
         z: Vec<Vec<f64>>,
         cmap: Option<String>,
+        alpha: Option<f64>,
     ) -> PyResult<()> {
         let ny = y.len();
         let nx = x.len();
         if z.len() != ny || z.iter().any(|r| r.len() != nx) {
             return Err(PyValueError::new_err("Z shape must match (len(y), len(x))"));
         }
-        self.surfaces
-            .push((x, y, z, cmap.unwrap_or_else(|| "viridis".to_string()), true));
+        self.surfaces.push((
+            x,
+            y,
+            z,
+            cmap.unwrap_or_else(|| "viridis".to_string()),
+            true,
+            alpha.unwrap_or(1.0),
+        ));
         Ok(())
     }
 
@@ -176,6 +183,7 @@ impl Axes3D {
             z,
             color.unwrap_or_else(|| "viridis".to_string()),
             false,
+            1.0,
         ));
         Ok(())
     }
@@ -245,19 +253,11 @@ impl Axes3D {
         for (pts, _, _) in &self.scatters {
             all_pts.extend(pts.iter().copied());
         }
-        for (_, _, zz, _, _) in &self.surfaces {
+        for (xs, ys, zz, _, _, _) in &self.surfaces {
             for (j, row) in zz.iter().enumerate() {
                 for (i, zval) in row.iter().enumerate() {
-                    let x = self
-                        .surfaces
-                        .last()
-                        .map(|(xs, _, _, _, _)| xs[i.min(xs.len() - 1)])
-                        .unwrap_or(0.0);
-                    let y = self
-                        .surfaces
-                        .last()
-                        .map(|(_, zs, _, _, _)| zs[j.min(zs.len() - 1)])
-                        .unwrap_or(0.0);
+                    let x = xs[i.min(xs.len() - 1)];
+                    let y = ys[j.min(ys.len() - 1)];
                     all_pts.push((x, y, *zval));
                 }
             }
@@ -386,7 +386,7 @@ impl Axes3D {
                 let (px, py, _) = ppx(pane[k]);
                 q[k] = (px, py);
             }
-            fill_quad(root, q, pane_color).map_err(to_pyerr)?;
+            fill_quad(root, q, pane_color, 1.0).map_err(to_pyerr)?;
             for k in 0..4 {
                 stroke_px(
                     root,
@@ -424,8 +424,8 @@ impl Axes3D {
 
         // ============ 数据图元：面片/线框/线/点统一收集 → 深度排序（画家算法）→ 绘制 ============
         enum Prim {
-            /// 凸四边形（屏幕坐标）+ 填充色
-            Quad([(f64, f64); 4], RGBColor),
+            /// 凸四边形（屏幕坐标）+ 填充色 + 透明度
+            Quad([(f64, f64); 4], RGBColor, f64),
             /// 折线（屏幕坐标）+ 颜色 + 线宽（像素）
             Line(Vec<(f64, f64)>, RGBColor, f64),
             /// 散点（屏幕圆心, 半径像素）+ 颜色
@@ -433,7 +433,7 @@ impl Axes3D {
         }
         let mut prims: Vec<(f64, Prim)> = Vec::new();
 
-        for (gx, gy, zz, cmap_name, filled) in &self.surfaces {
+        for (gx, gy, zz, cmap_name, filled, alpha) in &self.surfaces {
             if *filled {
                 // surface：每面片按 4 角平均 z 经 cmap 着色（mpl plot_surface 同款）
                 let zmin = zz.iter().flatten().cloned().fold(f64::INFINITY, f64::min);
@@ -461,7 +461,7 @@ impl Axes3D {
                             q[k] = (px, py);
                             dsum += depth_of(*c);
                         }
-                        prims.push((dsum / 4.0, Prim::Quad(q, color)));
+                        prims.push((dsum / 4.0, Prim::Quad(q, color, *alpha)));
                     }
                 }
             } else {
@@ -529,7 +529,7 @@ impl Axes3D {
         prims.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         for (_, prim) in &prims {
             match prim {
-                Prim::Quad(q, c) => fill_quad(root, *q, *c).map_err(to_pyerr)?,
+                Prim::Quad(q, c, a) => fill_quad(root, *q, *c, *a).map_err(to_pyerr)?,
                 Prim::Line(pts, c, w) => {
                     let style = ShapeStyle::from(c).stroke_width((w.round().max(1.0)) as u32);
                     root.draw(&plotters::element::PathElement::new(
@@ -570,70 +570,98 @@ impl Axes3D {
             10.0 * crate::figure::axes::DEFAULT_FONT_SCALE,
             font_scale,
         );
-        // 刻度密度自适应（**每轴独立**）：字号 = min(base, 该轴最密刻度对屏幕间距×0.38)
-        // ——小图/密刻度自动收缩防重叠；分轴避免某轴密刻度把其他轴字号一并拖小。
-        // 系数 0.38：刻度数字沿轴排列时占间距 ~0.6×字号（含间隙），0.38 留有余量。
-        // 间距用完整 2D 屏幕距离（z 轴刻度垂直排列，仅 x 分量会≈0 致字号塌缩）。
-        let tick_font = |gap: f64| -> f64 {
-            if gap.is_finite() {
-                f_tick_base.min(gap * 0.38)
-            } else {
-                f_tick_base
-            }
-        };
-        // 每轴相邻刻度对的屏幕欧氏距离最小值
-        let min_gap_of = |pts: &[(f64, f64)]| -> f64 {
-            let mut g = f64::INFINITY;
-            for (w0, w1) in pts.iter().zip(pts.iter().skip(1)) {
-                let dx = w1.0 - w0.0;
-                let dy = w1.1 - w0.1;
-                g = g.min((dx * dx + dy * dy).sqrt());
-            }
-            g
-        };
-        let x_pts: Vec<(f64, f64)> = xticks
-            .iter()
-            .map(|t| {
-                let (a, a2, _) = ppx((*t, yf, zb));
-                (a, a2)
-            })
-            .collect();
-        let y_pts: Vec<(f64, f64)> = yticks
-            .iter()
-            .map(|t| {
-                let (a, a2, _) = ppx((xf, *t, zb));
-                (a, a2)
-            })
-            .collect();
-        let z_pts: Vec<(f64, f64)> = zticks
-            .iter()
-            .map(|t| {
-                let (_, a, a2) = ppx((xf, yb, *t));
-                (a, a2)
-            })
-            .collect();
-        let f_tick_x = tick_font(min_gap_of(&x_pts));
-        let f_tick_y = tick_font(min_gap_of(&y_pts));
-        let f_tick_z = tick_font(min_gap_of(&z_pts));
+        // 三轴统一刻度字号（2026-12-21——对齐 mpl font.size 全轴一致）：此前每轴按
+        // 最密刻度间距独立收缩（tick_font/min_gap_of）致 z 轴垂直刻度间距小→字号被
+        // 压小、三轴不一，且径向间距随字号漂移。mpl 3D 刻度不分轴收缩、统一字号。
+        let f_tick = f_tick_base;
         let black = RGBColor(0, 0, 0);
         let spine_w = (font_scale).round().max(1.0) as u32; // mpl 脊线 ~1pt
-        let tick_px = 3.0 * font_scale;
-        let sgn = |v: f64| if v >= 0.0 { 1.0 } else { -1.0 };
-        // 刻度/标签 outward 3D 方向（mpl _move_from_center 语义：除轴自身外两坐标
-        // 各按 sign(坐标-中心)×deltas 偏移——x 标签 (-y,-z)、y 标签 (+x,-z)、z 标签 (+x,+y)）
-        let sx = sgn(xf - xb);
-        let sy = sgn(yf - yb);
-        let sz = sgn(zf - zb);
-        let o3x = (0.0, -sy, -sz);
-        let o3y = (sx, 0.0, -sz);
-        let o3z = (sx, sy, 0.0);
-        // 脊线：mpl 刻度边路径（ground-truth：x 边 (yf,zb)、y 边 (xf,zb)、z 边 (xf,yb)
-        // ——三边首尾相连成折线：x 边止于 (xf,yf,zb) → y 边止于 (xf,yb,zb) → z 边）
-        for (a, b) in [
-            ((x0, yf, zb), (x1, yf, zb)),
-            ((xf, y0, zb), (xf, y1, zb)),
-            ((xf, yb, z0), (xf, yb, z1)),
-        ] {
+        // ============ mpl 刻度定位忠实移植（2026-12-21）============
+        // 旧实现用 w 向量选背面 + 屏幕法向启发式，默认视角下三处错位：x 刻度压
+        // 底面网格线、y 刻度贴轴、z 刻度斜排（z 边选错面）。mpl 真实算法（ground-
+        // truth 探针验证，elev=30/azim=-60, highs=[F,T,F]）：
+        //   x 边 (min_x, near_y, min_z)→(max_x, near_y, min_z)  底面前侧边
+        //   y 边 (near_x, min_y, min_z)→(near_x, max_y, min_z)  底面右侧边
+        //   z 边 (near_x, near_y, min_z)→(near_x, near_y, max_z) 右前垂直边
+        // near(a) = highs[a] ? max : min；highs = 平行面中屏幕投影更近观察者侧。
+        let limits = [(x0, x1), (y0, y1), (z0, z1)];
+        let highs = crate::figure::proj3d::compute_highs(&proj, limits);
+        let (x_e0, x_e1) = crate::figure::proj3d::tick_edge_points(0, &highs, limits);
+        let (y_e0, y_e1) = crate::figure::proj3d::tick_edge_points(1, &highs, limits);
+        let (z_e0, z_e1) = crate::figure::proj3d::tick_edge_points(2, &highs, limits);
+        // mpl tickdelta = deltas[tickdir] × (highs ? +1 : -1)——tickdir（_get_tickdir
+        // _vertical_axis=2 默认行 [1,0,0]，ground-truth 探针验证）：x 轴=1(y)、
+        // y/z 轴=0(x)。
+        let centers = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0];
+        let scale08 = |lo: f64, hi: f64| (hi - lo) * 0.08; // mpl _calc_centers_deltas scale=0.08
+        let deltas = [scale08(x0, x1), scale08(y0, y1), scale08(z0, z1)];
+        let tick_dirs = crate::figure::proj3d::tick_dirs_vertical_z();
+        let td_of = |axis_idx: usize| {
+            let td = tick_dirs[axis_idx];
+            if highs[td] { deltas[td] } else { -deltas[td] }
+        };
+        // y 轴刻度横移（2026-12-21 用户要求）：数字沿 y 轴大值方向（屏幕空间）横移
+        // 20% 相邻刻度间距。方向判定（2026-12-21 修复）：比较边两端点的真实 y 坐标
+        // 值（y_e0.1 vs y_e1.1）定大值端——旧投影比较 proj1>=proj0 恒真（投影方向
+        // 即 e0→e1 本身，proj1-proj0=|e1-e0|>0），方向退化为依赖 e0/e1 arbitrary
+        // 顺序而非真实值，致横移方向错乱。
+        let (ye_a, ye_b) = if y_e1.1 >= y_e0.1 {
+            (y_e0, y_e1) // ye_a = 小值端, ye_b = 大值端
+        } else {
+            (y_e1, y_e0)
+        };
+        let (yax_a, yay_a, _) = ppx(ye_a);
+        let (yax_b, yay_b, _) = ppx(ye_b);
+        let ylen = ((yax_b - yax_a).powi(2) + (yay_b - yay_a).powi(2))
+            .sqrt()
+            .max(1e-9);
+        // 指向 y 大值端（小→大）
+        let y_ux = (yax_b - yax_a) / ylen;
+        let y_uy = (yay_b - yay_a) / ylen;
+        // 相邻 y 刻度屏幕间距（前两个刻度值）
+        let y_spacing = if yticks.len() >= 2 {
+            let (a0, b0, _) = ppx((y_e0.0, yticks[0], y_e0.2));
+            let (a1, b1, _) = ppx((y_e0.0, yticks[1], y_e0.2));
+            let ddx = a1 - a0;
+            let ddy = b1 - b0;
+            (ddx * ddx + ddy * ddy).sqrt()
+        } else {
+            0.0
+        };
+        // 横移幅度 = 20% × 相邻刻度间距（屏幕像素）
+        let y_slide_x = y_ux * y_spacing * 0.2;
+        let y_slide_y = y_uy * y_spacing * 0.2;
+        // z 轴刻度横移（2026-12-21 用户要求）：刻度值沿 z 小值方向（屏幕向下，z
+        // 增大朝上故小值=下）横移 20% 相邻刻度间距。方向判定同 y 轴修复：比较边
+        // 两端点真实 z 坐标值（z_e0.2 vs z_e1.2）定小值端，横移指向小值端。
+        let (ze_a, ze_b) = if z_e1.2 >= z_e0.2 {
+            (z_e1, z_e0) // ze_a = 大值端, ze_b = 小值端（横移指向 ze_b）
+        } else {
+            (z_e0, z_e1)
+        };
+        let (zax_a, yay_a, _) = ppx(ze_a);
+        let (zax_b, yay_b, _) = ppx(ze_b);
+        let zlen = ((zax_b - zax_a).powi(2) + (yay_b - yay_a).powi(2))
+            .sqrt()
+            .max(1e-9);
+        // 指向 z 小值端（大→小）
+        let z_ux = (zax_b - zax_a) / zlen;
+        let z_uy = (yay_b - yay_a) / zlen;
+        // 相邻 z 刻度屏幕间距
+        let z_spacing = if zticks.len() >= 2 {
+            let (a0, b0, _) = ppx((z_e0.0, z_e0.1, zticks[0]));
+            let (a1, b1, _) = ppx((z_e0.0, z_e0.1, zticks[1]));
+            let ddx = a1 - a0;
+            let ddy = b1 - b0;
+            (ddx * ddx + ddy * ddy).sqrt()
+        } else {
+            0.0
+        };
+        // 横移幅度 = 35% × 相邻刻度间距（2026-12-21 用户要求调大：20%→35%）
+        let z_slide_x = z_ux * z_spacing * 0.35;
+        let z_slide_y = z_uy * z_spacing * 0.35;
+        // 脊线（刻度边黑色粗线）：mpl edgep1→edgep2
+        for (a, b) in [(x_e0, x_e1), (y_e0, y_e1), (z_e0, z_e1)] {
             let (pa, qa, _) = ppx(a);
             let (pb, qb, _) = ppx(b);
             stroke_px(
@@ -644,34 +672,75 @@ impl Axes3D {
             )
             .map_err(to_pyerr)?;
         }
-        // 刻度线 + 刻度数字：向外屏幕方向 = 3D  outward 向量投影；数字按轴对齐在刻度外侧
-        // fs = 该轴自适应字号（密度收缩后）
-        let tick_group = |point_of: &dyn Fn(f64) -> (f64, f64, f64),
-                          o3: (f64, f64, f64),
+        // 刻度线 + 刻度数字（mpl _get_updated_ticks 精确移植）：
+        //   tick 线：(轴=t, tickdir=edge+0.1·td) ↔ (轴=t, tickdir=edge−0.2·td)
+        //   数字锚点：pos=(轴=t, 余坐标=edge)，再 _move_from_center——除轴自身外
+        //   两坐标各 + copysign(1, coord−center)×labeldeltas（含 tickdir 坐标与
+        //   第三坐标——此前只移第三坐标致 x 刻度仍压网格线）。
+        // labeldeltas = (pad 3.5 + 8) × deltas_per_point × deltas；deltas_per_point
+        // = 48/(72×(轴宽+高)英寸)——dpi 在 render 签名中不可得，以 rect 像素 ÷72
+        // 折算点（dpi 约掉，量纲正确）。
+        let label_deltas =
+            crate::figure::proj3d::tick_label_deltas(limits, rect.2 / 72.0, rect.3 / 72.0);
+        // 对齐（ground-truth 目测 mpl 默认视角）：x=Center/Top（底边下方）、
+        // y=Center/Top（底右边下方）、z=Left/Center（2026-12-21 用户要求刻度值
+        // 移出轴外——Left 使文字从锚点向右延伸，配合 off 外推锚点即落在轴外侧；
+        // 旧 Right 使文字向左折回压在轴线上）。
+        // 其他视角沿用同套对齐（mpl 对齐随视角微调——子集记录，默认视角精确）。
+        let tick_group = |e0: [f64; 3],
+                          axis_idx: usize,
+                          td: f64,
                           ticks: &[f64],
                           dec: usize,
                           fs: f64,
                           hal: HAlign,
                           val: VAlign|
          -> PyResult<()> {
+            let tickdir = tick_dirs[axis_idx];
+            let out_td = e0[tickdir] + 0.1 * td; // outward_factor=0.1
+            let in_td = e0[tickdir] - 0.2 * td; // inward_factor=0.2
+            // 数字偏移：除轴自身外两坐标 copysign(边值−center)×labeldeltas（_move_from_center）
+            let mut off = [0.0f64; 3];
+            for a in 0..3 {
+                if a != axis_idx {
+                    let s = if e0[a] - centers[a] >= 0.0 { 1.0 } else { -1.0 };
+                    off[a] = s * label_deltas[a];
+                }
+            }
             for t in ticks {
-                let p3 = point_of(*t);
-                let (px, py, _) = ppx(p3);
-                let (qx, qy, _) = ppx((p3.0 + o3.0, p3.1 + o3.1, p3.2 + o3.2));
-                let mut dx = qx - px;
-                let mut dy = qy - py;
-                let l = (dx * dx + dy * dy).sqrt().max(1e-9);
-                dx /= l;
-                dy /= l;
+                // tick 线两端（世界坐标：轴=i 取刻度值 t，tickdir 取 out/in）
+                let mut p_out = e0;
+                let mut p_in = e0;
+                p_out[axis_idx] = *t;
+                p_in[axis_idx] = *t;
+                p_out[tickdir] = out_td;
+                p_in[tickdir] = in_td;
+                let (ax_, ay_, _) = ppx((p_out[0], p_out[1], p_out[2]));
+                let (bx_, by_, _) = ppx((p_in[0], p_in[1], p_in[2]));
                 stroke_px(
                     root,
-                    (px, py),
-                    (px + dx * tick_px, py + dy * tick_px),
+                    (ax_, ay_),
+                    (bx_, by_),
                     ShapeStyle::from(&black).stroke_width(spine_w),
                 )
                 .map_err(to_pyerr)?;
-                let lx = px + dx * (tick_px + fs * 0.3);
-                let ly = py + dy * (tick_px + fs * 0.3);
+                // 数字锚点：边点（轴=刻度值，余坐标=边值）+ 双坐标 outward 偏移
+                let mut lp = e0;
+                lp[axis_idx] = *t;
+                lp[0] += off[0];
+                lp[1] += off[1];
+                lp[2] += off[2];
+                let (mut lx, mut ly, _) = ppx((lp[0], lp[1], lp[2]));
+                // y 轴刻度数字屏幕空间横移（沿 y 大值方向 20% 刻度间距）
+                if axis_idx == 1 {
+                    lx += y_slide_x;
+                    ly += y_slide_y;
+                }
+                // z 轴刻度数字屏幕空间横移（沿 z 小值方向 20% 刻度间距）
+                if axis_idx == 2 {
+                    lx += z_slide_x;
+                    ly += z_slide_y;
+                }
                 // -0.0 归一（ceil×step 算术产生 -0.0，format 会显示 "-0.0"）
                 let t_norm = if t.abs() < 1e-12 { 0.0 } else { *t };
                 crate::utils::mathtext::draw_math_area(
@@ -691,29 +760,32 @@ impl Axes3D {
             Ok(())
         };
         tick_group(
-            &|t| (t, yf, zb),
-            o3x,
+            [x_e0.0, x_e0.1, x_e0.2],
+            0,
+            td_of(0),
             &xticks,
             xdec,
-            f_tick_x,
+            f_tick,
             HAlign::Center,
             VAlign::Top,
         )?;
         tick_group(
-            &|t| (xf, t, zb),
-            o3y,
+            [y_e0.0, y_e0.1, y_e0.2],
+            1,
+            td_of(1),
             &yticks,
             ydec,
-            f_tick_y,
+            f_tick,
             HAlign::Center,
             VAlign::Top,
         )?;
         tick_group(
-            &|t| (xf, yb, t),
-            o3z,
+            [z_e0.0, z_e0.1, z_e0.2],
+            2,
+            td_of(2),
             &zticks,
             zdec,
-            f_tick_z,
+            f_tick,
             HAlign::Left,
             VAlign::Center,
         )?;
@@ -724,6 +796,11 @@ impl Axes3D {
         // (4+21)×0.08=2，deltas_per_point=48×font_scale/(rect_w+rect_h) → frac 跨轴相同）。
         // 旋转（get_rotate_label：len>4 沿投影轴方向；glyph_cache 逐像素，屏幕 y 向下）。
         let frac = 96.0 * font_scale / (rect.2 + rect.3);
+        // 轴标签 outward 方向符号（沿用旧语义：刻度边 (yf,zb)/(xf,zb)/(xf,yb) 的
+        // 外法向——y/z 取 front-back 符号，x 取 front 符号）
+        let sx = if xf >= xb { 1.0 } else { -1.0 };
+        let sy = if yf >= yb { 1.0 } else { -1.0 };
+        let sz = if zf >= zb { 1.0 } else { -1.0 };
         let ox = frac * (x1 - x0);
         let oy = frac * (y1 - y0);
         let oz = frac * (z1 - z0);
@@ -809,7 +886,7 @@ impl Axes3D {
 
         // 颜色条：手动绘制（mpl fig.colorbar 等价物——axes 矩形右侧渐变条 + 刻度）
         let colorbar_target = self.colorbar_flag.then(|| {
-            self.surfaces.last().map(|(_, _, zz, cmap_name, _)| {
+            self.surfaces.last().map(|(_, _, zz, cmap_name, _, _)| {
                 (
                     cmap_name,
                     zz.iter().flatten().cloned().fold(f64::INFINITY, f64::min),
@@ -846,7 +923,7 @@ impl Axes3D {
                     (bx + bar_w + 4) as f64,
                     ty as f64,
                     &format!("{:.2}", v),
-                    f_tick_z,
+                    f_tick,
                     black,
                     None,
                     HAlign::Left,
@@ -905,11 +982,26 @@ where
 }
 
 /// 像素域凸四边形扫描线填充（逐行 draw_rect；mpl surface 面片等价物）。
+/// alpha < 1 时与背景色（默认白）线性混合——扫描线填充无逐像素 alpha 通道，
+/// 预混合等效视觉透明度（mpl surface alpha 默认 1.0，此处仅 < 1 时混合）。
 fn fill_quad<B: DrawingBackend>(
     area: &DrawingArea<B, Shift>,
     pts: [(f64, f64); 4],
     color: RGBColor,
+    alpha: f64,
 ) -> Result<(), plotters::drawing::DrawingAreaErrorKind<B::ErrorType>> {
+    // alpha 预混合：c' = c*a + bg*(1-a)，bg 默认白（255,255,255）
+    let a = alpha.clamp(0.0, 1.0);
+    let blended = if a >= 1.0 {
+        color
+    } else {
+        let ia = 1.0 - a;
+        RGBColor(
+            (color.0 as f64 * a + 255.0 * ia) as u8,
+            (color.1 as f64 * a + 255.0 * ia) as u8,
+            (color.2 as f64 * a + 255.0 * ia) as u8,
+        )
+    };
     let ymin = pts
         .iter()
         .map(|p| p.1)
@@ -937,7 +1029,7 @@ fn fill_quad<B: DrawingBackend>(
             let x1e = (pair[1].ceil() as i32).max(x0 + 1);
             area.draw(&plotters::element::Rectangle::new(
                 [(x0, y), (x1e, y + 1)],
-                ShapeStyle::from(&color).filled(),
+                ShapeStyle::from(&blended).filled(),
             ))?;
         }
     }

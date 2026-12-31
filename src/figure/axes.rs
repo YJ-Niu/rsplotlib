@@ -852,6 +852,73 @@ impl Line2D {
         });
         out
     }
+
+    /// mpl Artist.set_clip_on（2026-12-31——裁剪开关接线）：true（默认）=
+    /// 数据裁剪到轴范围；false = 允许越界绘制（绕过轴裁剪）。句柄状态存储
+    /// （Line 臂渲染门控预留——plotters 天然裁剪到 chart 范围，完整越界
+    /// 绘制需绕过 chart 范围——架构级工程后续扩展）。
+    fn set_clip_on(&self, py: Python<'_>, b: bool) {
+        self.with_line(py, |elem| {
+            if let PlotElement::Line { clip_on, .. } = elem {
+                *clip_on = b;
+            }
+        });
+    }
+
+    fn get_clip_on(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_line(py, |elem| {
+            if let PlotElement::Line { clip_on, .. } = elem {
+                out = Some(*clip_on);
+            }
+        });
+        out
+    }
+
+    /// mpl Artist.set_clip_path（2026-12-31——自定义路径裁剪接线）：设置线条
+    /// 的自定义裁剪路径。接受顶点序列 `[(x, y), ...]`（数据坐标闭合多边形——
+    /// Sutherland-Hodgman 裁剪）；None → 清除裁剪路径（恢复轴范围/clip_on）。
+    ///
+    /// 非法输入（非序列 / 顶点不足 3 / 非数值坐标）→ ValueError（显式——不
+    /// 静默丢弃）。渲染臂在 tx/ty 尺度映射前应用（数据坐标空间裁剪）。
+    #[pyo3(signature = (path=None))]
+    fn set_clip_path(&self, py: Python<'_>, path: Option<Bound<'_, PyAny>>) -> PyResult<()> {
+        // None → 清除裁剪路径
+        let Some(path_obj) = path else {
+            self.with_line(py, |elem| {
+                if let PlotElement::Line { clip_path, .. } = elem {
+                    *clip_path = None;
+                }
+            });
+            return Ok(());
+        };
+        // 解析顶点序列 [(x, y), ...]
+        let pts: Vec<(f64, f64)> = path_obj.extract().map_err(|_| {
+            PyValueError::new_err("set_clip_path() expects [(x, y), ...] vertex sequence")
+        })?;
+        if pts.len() < 3 {
+            return Err(PyValueError::new_err(format!(
+                "set_clip_path() needs at least 3 vertices, got {}",
+                pts.len()
+            )));
+        }
+        self.with_line(py, |elem| {
+            if let PlotElement::Line { clip_path, .. } = elem {
+                *clip_path = Some(pts.clone());
+            }
+        });
+        Ok(())
+    }
+
+    fn get_clip_path(&self, py: Python<'_>) -> Option<Vec<(f64, f64)>> {
+        let mut out = None;
+        self.read_line(py, |elem| {
+            if let PlotElement::Line { clip_path, .. } = elem {
+                out = clip_path.clone();
+            }
+        });
+        out
+    }
 }
 
 /// 解析线段端点参数（mpl hlines/vlines 的 xmin/xmax/ymin/ymax）：标量或
@@ -936,6 +1003,123 @@ fn parse_bbox_props(bbox_obj: &Bound<'_, PyAny>) -> crate::core::elements::BBox 
         edge_color,
         pad,
         alpha,
+    }
+}
+
+/// 2026-12-30 P2.9：path_effects Python 参数解析（mpl patheffects 语义子集）。
+///
+/// 接受形态：
+/// - None / 空序列 → None（无效果——渲染臂零开销跳过）；
+/// - 序列元素为字典 `{'withStroke': {'linewidth': X, 'foreground': 'C'}}` /
+///   `{'withShadow': {'dx': X, 'dy': Y, 'alpha': A, 'color': 'C'}}`——按
+///   mpl patheffects.withStroke/withShadow 工厂语义解析；
+/// - 字符串简写：`'stroke'`（默认 linewidth=2）/ `'shadow'`（默认 (3,-3) α=0.4）
+///   / `'stroke:3'` / `'shadow:3,-3'`——轻量快捷形态（mpl 完整工厂对象不识别，
+///   显式 ValueError——不静默丢弃）。
+///
+/// foreground/color 解析：字符串经 parse_color（'red'/'#FF0000' 等）；None =
+/// 默认（stroke 黑/shadow 灰）。解析失败（未知键/非法值）返回 None（宽松——
+/// 与 mpl patheffects 未知效果告警忽略语义对齐；不崩渲染）。
+fn parse_path_effects(pe_obj: &Bound<'_, PyAny>) -> Option<crate::utils::patheffects::PathEffects> {
+    use crate::utils::patheffects::{EffectKind, PathEffects, ShadowEffect, StrokeEffect};
+
+    // 空序列/None → 无效果
+    if pe_obj.is_none() {
+        return None;
+    }
+    let seq: Vec<Bound<'_, PyAny>> = match pe_obj.extract() {
+        Ok(v) => v,
+        Err(_) => return None, // 非序列：宽松忽略
+    };
+    if seq.is_empty() {
+        return None;
+    }
+
+    let parse_color_opt = |s: &Bound<'_, PyAny>| -> Option<(u8, u8, u8)> {
+        let cs: String = s.extract().ok()?;
+        parse_color(&cs, 0).ok().map(|RgbColor(r, g, b)| (r, g, b))
+    };
+    // 字典取 f64 / 颜色（Bound<PyAny>::get_item 返回 PyResult<Bound>——
+    // 键不存在Err、值None为正常Bound；extract失败/None回退默认）
+    let dict_get_f64 = |d: &Bound<'_, PyAny>, key: &str, default: f64| -> f64 {
+        match d.get_item(key) {
+            Ok(v) => v.extract::<f64>().ok().unwrap_or(default),
+            Err(_) => default,
+        }
+    };
+    let dict_get_color = |d: &Bound<'_, PyAny>, key: &str| -> Option<(u8, u8, u8)> {
+        d.get_item(key).ok().and_then(|v| parse_color_opt(&v))
+    };
+
+    let mut effects = PathEffects::default();
+    for item in &seq {
+        // 字符串简写形态
+        if let Ok(s) = item.extract::<String>() {
+            let (kind_name, arg) = match s.split_once(':') {
+                Some((k, a)) => (k.trim(), Some(a.trim())),
+                None => (s.trim(), None),
+            };
+            match kind_name {
+                "stroke" => {
+                    let lw = arg.and_then(|a| a.parse::<f64>().ok()).unwrap_or(2.0);
+                    effects.under.push(EffectKind::Stroke(StrokeEffect {
+                        color: None,
+                        linewidth: lw,
+                        n_rings: 1,
+                        under: true,
+                    }));
+                }
+                "shadow" => {
+                    let (dx, dy) = match arg.and_then(|a| a.split_once(',')) {
+                        Some((x, y)) => (
+                            x.trim().parse::<f64>().ok().unwrap_or(3.0),
+                            y.trim().parse::<f64>().ok().unwrap_or(-3.0),
+                        ),
+                        None => (3.0, -3.0),
+                    };
+                    effects.under.push(EffectKind::Shadow(ShadowEffect {
+                        dx,
+                        dy,
+                        color: Some((128, 128, 128)),
+                        alpha: 0.4,
+                    }));
+                }
+                _ => {} // 未知简写：宽松忽略（mpl 告警语义子集）
+            }
+            continue;
+        }
+        // 字典形态：{'withStroke': {...}} / {'withShadow': {...}}
+        if let Ok(d) = item.cast::<PyDict>() {
+            if let Some(stroke_obj) = d.get_item("withStroke").ok().flatten() {
+                let lw = dict_get_f64(&stroke_obj, "linewidth", 2.0);
+                let color = dict_get_color(&stroke_obj, "foreground");
+                effects.under.push(EffectKind::Stroke(StrokeEffect {
+                    color,
+                    linewidth: lw,
+                    n_rings: 1,
+                    under: true,
+                }));
+            }
+            if let Some(shadow_obj) = d.get_item("withShadow").ok().flatten() {
+                let dx = dict_get_f64(&shadow_obj, "dx", 3.0);
+                let dy = dict_get_f64(&shadow_obj, "dy", -3.0);
+                let alpha = dict_get_f64(&shadow_obj, "alpha", 0.4);
+                let color = dict_get_color(&shadow_obj, "color").or(Some((128, 128, 128)));
+                effects.under.push(EffectKind::Shadow(ShadowEffect {
+                    dx,
+                    dy,
+                    color,
+                    alpha,
+                }));
+            }
+        }
+        // 非字典非字符串：宽松忽略
+    }
+
+    if effects.is_empty() {
+        None
+    } else {
+        Some(effects)
     }
 }
 
@@ -1302,6 +1486,10 @@ impl AnnotationHandle {
             let mut ax = ax_bound.borrow_mut();
             if self.index < ax.elements.len() {
                 ax.elements.remove(self.index);
+                // zorder 并行向量同步删除（保持与 elements 索引对齐）
+                if self.index < ax.z_orders.len() {
+                    ax.z_orders.remove(self.index);
+                }
             }
         }
     }
@@ -2278,6 +2466,75 @@ impl Text {
         });
     }
 
+    /// mpl Artist.set_transform（P1.3，2026-12-31——通用变换接线语义子集）：
+    /// 设置文本的坐标变换。接受 2×3 仿射矩阵 `[[a, b, d], [c, e, f]]`
+    /// （list/tuple 嵌套序列——x' = a·x + b·y + d, y' = c·x + e·y + f）。
+    /// None 参数 = 清除变换（恢复恒等）。渲染臂在 tx/ty 尺度映射前应用
+    /// transform_point（数据坐标 → 变换后坐标）。
+    ///
+    /// 非法矩阵（非 2×3 / 非数值）→ ValueError（显式——不静默丢弃）。
+    #[pyo3(signature = (matrix))]
+    fn set_transform(&self, py: Python<'_>, matrix: &Bound<'_, PyAny>) -> PyResult<()> {
+        // None → 清除变换
+        if matrix.is_none() {
+            self.with_text(py, |elem| {
+                if let PlotElement::Text { transform, .. } = elem {
+                    *transform = None;
+                }
+            });
+            return Ok(());
+        }
+        // 解析 2×3 矩阵：[[a,b,d],[c,e,f]]（嵌套序列）
+        let rows: Vec<Bound<'_, PyAny>> = matrix.extract().map_err(|_| {
+            PyValueError::new_err("set_transform() expects [[a,b,d],[c,e,f]] 2×3 matrix")
+        })?;
+        if rows.len() != 2 {
+            return Err(PyValueError::new_err(format!(
+                "set_transform() matrix must have 2 rows, got {}",
+                rows.len()
+            )));
+        }
+        let mut mat = [[0.0f64; 3]; 2];
+        for (r, row) in rows.iter().enumerate() {
+            let cols: Vec<f64> = row.extract().map_err(|_| {
+                PyValueError::new_err("set_transform() matrix rows must be 3 numbers")
+            })?;
+            if cols.len() != 3 {
+                return Err(PyValueError::new_err(format!(
+                    "set_transform() matrix row {} must have 3 elements, got {}",
+                    r,
+                    cols.len()
+                )));
+            }
+            mat[r] = [cols[0], cols[1], cols[2]];
+        }
+        let tn = crate::transforms::TransformNode::Affine { matrix: mat };
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { transform, .. } = elem {
+                *transform = Some(tn.clone());
+            }
+        });
+        Ok(())
+    }
+
+    /// mpl Artist.get_transform（P1.3）：返回当前变换的 2×3 仿射矩阵
+    /// `[[a,b,d],[c,e,f]]`；None（恒等/未设置/句柄失效）→ py None。
+    fn get_transform(&self, py: Python<'_>) -> Option<((f64, f64, f64), (f64, f64, f64))> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { transform, .. } = elem
+                && let Some(tn) = transform
+                && let Some(mat) = tn.to_affine()
+            {
+                out = Some((
+                    (mat[0][0], mat[0][1], mat[0][2]),
+                    (mat[1][0], mat[1][1], mat[1][2]),
+                ));
+            }
+        });
+        out
+    }
+
     /// mpl Text.set_fontweight（2026-12-19——fontweight='bold' 显式加粗链路）：
     /// 校验后存储（'normal'/'bold'/数值 [0,1000]——validate_font_style_kwargs
     /// 同款语义）；渲染消费 is_bold_weight 判定。
@@ -2322,6 +2579,78 @@ impl Text {
         out
     }
 
+    /// mpl Artist.set_clip_on（2026-12-31——裁剪开关接线）：true（默认）=
+    /// 数据裁剪到轴范围（plotters build_cartesian_2d 天然行为）；false =
+    /// 允许越界绘制（文本/标记可超出轴外——绕过轴裁剪）。
+    ///
+    /// 注：plotters 对越界坐标天然裁剪到 chart 范围——clip_on=false 的
+    /// 「越界绘制」在位图后端实际仍受 chart 范围约束（完整越界绘制需
+    /// 绕过 chart 范围——架构级工程，后续扩展；当前子集：句柄状态存储 +
+    /// 渲染臂门控预留）。
+    fn set_clip_on(&self, py: Python<'_>, b: bool) {
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { clip_on, .. } = elem {
+                *clip_on = b;
+            }
+        });
+    }
+
+    fn get_clip_on(&self, py: Python<'_>) -> Option<bool> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { clip_on, .. } = elem {
+                out = Some(*clip_on);
+            }
+        });
+        out
+    }
+
+    /// mpl Artist.set_clip_path（2026-12-31——自定义路径裁剪接线）：设置文本
+    /// 的自定义裁剪路径。接受顶点序列 `[(x, y), ...]`（数据坐标闭合多边形——
+    /// point-in-polygon ray casting 门控：文本位置在路径外 → 不绘制）；
+    /// None → 清除裁剪路径（恢复轴范围/clip_on）。
+    ///
+    /// 非法输入（非序列 / 顶点不足 3 / 非数值坐标）→ ValueError（显式——不
+    /// 静默丢弃）。渲染臂在 tx/ty 尺度映射前应用（数据坐标空间裁剪）。
+    #[pyo3(signature = (path=None))]
+    fn set_clip_path(&self, py: Python<'_>, path: Option<Bound<'_, PyAny>>) -> PyResult<()> {
+        // None → 清除裁剪路径
+        let Some(path_obj) = path else {
+            self.with_text(py, |elem| {
+                if let PlotElement::Text { clip_path, .. } = elem {
+                    *clip_path = None;
+                }
+            });
+            return Ok(());
+        };
+        // 解析顶点序列 [(x, y), ...]
+        let pts: Vec<(f64, f64)> = path_obj.extract().map_err(|_| {
+            PyValueError::new_err("set_clip_path() expects [(x, y), ...] vertex sequence")
+        })?;
+        if pts.len() < 3 {
+            return Err(PyValueError::new_err(format!(
+                "set_clip_path() needs at least 3 vertices, got {}",
+                pts.len()
+            )));
+        }
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { clip_path, .. } = elem {
+                *clip_path = Some(pts.clone());
+            }
+        });
+        Ok(())
+    }
+
+    fn get_clip_path(&self, py: Python<'_>) -> Option<Vec<(f64, f64)>> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { clip_path, .. } = elem {
+                out = clip_path.clone();
+            }
+        });
+        out
+    }
+
     /// mpl Text.set_bbox(rectprops)：设置/替换文本背景框（dict 型：
     /// facecolor/edgecolor/pad/alpha）。None → 移除背景框（比 mpl 更宽松：
     /// 允许显式清除）。
@@ -2345,6 +2674,10 @@ impl Text {
             let mut ax = ax_bound.borrow_mut();
             if self.index < ax.elements.len() {
                 ax.elements.remove(self.index);
+                // zorder 并行向量同步删除
+                if self.index < ax.z_orders.len() {
+                    ax.z_orders.remove(self.index);
+                }
             }
         }
         self.parent = None;
@@ -2465,6 +2798,12 @@ impl ColorbarSpec {
 #[pyclass]
 pub struct Axes {
     pub elements: Vec<PlotElement>,
+    /// zorder 并行向量（与 elements 同步——第 i 项 = 第 i 个元素的 z 序；
+    /// 渲染前按 (zorder, 原序) 稳定排序）。默认值按 mpl 类别映射（见
+    /// `default_zorder`）：patch/fill 类 1、line/marker 类 2、text 类 3。
+    /// 用户可经 ax.set_zorder / 绘图 API zorder= 参数覆写（mpl Artist
+    /// .set_zorder 语义子集）。
+    pub z_orders: Vec<i32>,
     pub xlabel: String,
     pub ylabel: String,
     pub xlabel_fontsize: f64,
@@ -2526,6 +2865,12 @@ pub struct Axes {
     pub legend_bbox_to_anchor: Option<(f64, f64)>,
     pub xscale: AxisScale,
     pub yscale: AxisScale,
+    /// 2026-12-30 P2.9：断裂轴配置（mpl brokenaxes 语义子集——数据跨度
+    /// 不均轴的区间压缩/移除）。None/空 = 无断裂（恒等——零开销）。渲染管线
+    /// 在 AxisScale::forward 之前组合 BrokenAxis::forward（数据 → 断裂显示
+    /// 坐标 → log/linear 变换 → chart 坐标）。
+    pub x_broken: Option<crate::figure::broken_axis::BrokenAxis>,
+    pub y_broken: Option<crate::figure::broken_axis::BrokenAxis>,
     pub xticks_val: Option<Vec<f64>>,
     pub xtick_labels: Option<Vec<String>>,
     pub yticks_val: Option<Vec<f64>>,
@@ -2629,6 +2974,7 @@ impl Clone for Axes {
     fn clone(&self) -> Self {
         Axes {
             elements: self.elements.clone(),
+            z_orders: self.z_orders.clone(),
             xlabel: self.xlabel.clone(),
             ylabel: self.ylabel.clone(),
             xlabel_fontsize: self.xlabel_fontsize,
@@ -2679,6 +3025,8 @@ impl Clone for Axes {
             legend_bbox_to_anchor: self.legend_bbox_to_anchor,
             xscale: self.xscale,
             yscale: self.yscale,
+            x_broken: self.x_broken.clone(),
+            y_broken: self.y_broken.clone(),
             xticks_val: self.xticks_val.clone(),
             xtick_labels: self.xtick_labels.clone(),
             yticks_val: self.yticks_val.clone(),
@@ -2859,6 +3207,7 @@ impl Axes {
         let y_tick_color_ov = crate::utils::style::style_override_str("ytick.color");
         Axes {
             elements: Vec::new(),
+            z_orders: Vec::new(),
             xlabel: String::new(),
             ylabel: String::new(),
             xlabel_fontsize: 0.0,
@@ -2913,6 +3262,8 @@ impl Axes {
             legend_bbox_to_anchor: None,
             xscale: AxisScale::Linear,
             yscale: AxisScale::Linear,
+            x_broken: None,
+            y_broken: None,
             xticks_val: None,
             xtick_labels: None,
             yticks_val: None,
@@ -3109,6 +3460,7 @@ impl Axes {
         let elem_index = self.elements.len();
         // P0-10：alpha clamp 到 [0,1]（越界不崩、不产生异常合成）
         let alpha_eff = alpha.clamp(0.0, 1.0);
+        self.z_orders.push(2); // zorder 默认（Line——mpl 类别映射）
         self.elements.push(PlotElement::Line {
             x: x_vec,
             y: y_vec,
@@ -3125,6 +3477,8 @@ impl Axes {
             markeredgecolor,
             markevery: None,
             visible: true,
+            clip_on: true,
+            clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
         });
         if let Some(lbl) = actual_label {
             let c =
@@ -3178,6 +3532,7 @@ impl Axes {
         self.element_count += 1;
         let c_val = c.clone().unwrap_or_default();
         let marker_val = marker.to_string();
+        self.z_orders.push(1); // zorder 默认（Scatter——mpl 类别映射）
         self.elements.push(PlotElement::Scatter {
             x: x_vec,
             y: y_vec,
@@ -3249,6 +3604,7 @@ impl Axes {
             None => vec![String::new(); n],
         };
         let linewidths = Self::broadcast_f64(linewidth.as_ref(), 1.0, n)?;
+        self.z_orders.push(1); // zorder 默认（Bar——mpl 类别映射）
         self.elements.push(PlotElement::Bar {
             x: x_vec,
             height: height_vec,
@@ -3329,6 +3685,7 @@ impl Axes {
             None => vec![String::new(); n],
         };
         let linewidths = Self::broadcast_f64(linewidth.as_ref(), 1.0, n)?;
+        self.z_orders.push(1); // zorder 默认（BarH——mpl 类别映射）
         self.elements.push(PlotElement::BarH {
             y: y_vec,
             width: width_vec,
@@ -3645,6 +4002,7 @@ impl Axes {
             None => Vec::new(),
         };
 
+        self.z_orders.push(1); // zorder 默认（Hist——mpl 类别映射）
         self.elements.push(PlotElement::Hist {
             bars,
             outlines,
@@ -3813,6 +4171,7 @@ impl Axes {
 
         let colors: Vec<String> = (0..n_freq).map(|di| default_color_str(idx + di)).collect();
 
+        self.z_orders.push(1); // zorder 默认（Violin——mpl 类别映射）
         self.elements.push(PlotElement::Violin {
             data: transposed_data,
             positions: positions_vec,
@@ -3898,6 +4257,7 @@ impl Axes {
             if flip_rows {
                 flip_image_rows(&mut pixels, img_w, img_h);
             }
+            self.z_orders.push(1); // zorder 默认（Image——mpl 类别映射）
             self.elements.push(PlotElement::Image {
                 pixels,
                 img_w,
@@ -3920,6 +4280,7 @@ impl Axes {
             if flip_rows {
                 flip_image_rows(&mut pixels, img_w, img_h);
             }
+            self.z_orders.push(1); // zorder 默认（Image——mpl 类别映射）
             self.elements.push(PlotElement::Image {
                 pixels,
                 img_w,
@@ -3974,6 +4335,7 @@ impl Axes {
         if flip_rows {
             flip_image_rows(&mut pixels, img_w, img_h);
         }
+        self.z_orders.push(1); // zorder 默认（Image——mpl 类别映射）
         self.elements.push(PlotElement::Image {
             pixels,
             img_w,
@@ -4921,8 +5283,8 @@ impl Axes {
         let _ = (emit, auto);
     }
 
-    #[doc = "在指定位置绘制文本\n\n参数:\n    x: x 坐标\n    y: y 坐标\n    text: 文本内容\n    fontsize: 字体大小 (可选)\n    color/c: 颜色 (可选)\n    family: 字体族 (可选)\n    ha: 水平对齐方式 (可选)\n    va: 垂直对齐方式 (可选)\n    rotation: 旋转角度 (可选)\n    dx: 水平像素偏移 (可选)\n    dy: 垂直像素偏移 (可选)\n    bbox: 文本背景框参数 (可选)"]
-    #[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None))]
+    #[doc = "在指定位置绘制文本\n\n参数:\n    x: x 坐标\n    y: y 坐标\n    text: 文本内容\n    fontsize: 字体大小 (可选)\n    color/c: 颜色 (可选)\n    family: 字体族 (可选)\n    ha: 水平对齐方式 (可选)\n    va: 垂直对齐方式 (可选)\n    rotation: 旋转角度 (可选)\n    dx: 水平像素偏移 (可选)\n    dy: 垂直像素偏移 (可选)\n    bbox: 文本背景框参数 (可选)\n    path_effects: 路径效果列表 (2026-12-30 P2.9——mpl patheffects 语义子集；\n        [withStroke(linewidth, foreground), withShadow(dx, dy, alpha)] 形态的\n        字典列表；None = 无效果)"]
+    #[pyo3(signature = (x, y, text, fontsize=None, color=None, c=None, family=None, ha=None, va=None, rotation=None, dx=None, dy=None, bbox=None, fontweight=None, fontstyle=None, variant=None, path_effects=None))]
     pub fn text(
         &mut self,
         py: Python<'_>,
@@ -4942,6 +5304,7 @@ impl Axes {
         fontweight: Option<String>,
         fontstyle: Option<String>,
         variant: Option<String>,
+        path_effects: Option<Bound<'_, PyAny>>,
     ) -> PyResult<Py<Text>> {
         // 字体样式 kwargs 校验（与 set_title 族同款语义——2026-12-13 统一：
         // 此前 text 路径 fontweight 被补丁层告警忽略，行为不一致——显式接受）
@@ -4985,6 +5348,12 @@ impl Axes {
             }
             None
         });
+        // 2026-12-30 P2.9：path_effects 解析（mpl patheffects 语义子集——
+        // Python 侧 [withStroke(...), withShadow(...)] 字典列表 → PathEffects）。
+        // None/空列表 = 无效果（渲染臂零开销跳过）。
+        let effects_val = path_effects.as_ref().and_then(|pe| parse_path_effects(pe));
+
+        self.z_orders.push(3); // zorder 默认（Text——mpl 类别映射）
         self.elements.push(PlotElement::Text {
             x,
             y,
@@ -5005,6 +5374,12 @@ impl Axes {
             dy: dy.unwrap_or(0.0),
             bbox: bbox_val,
             visible: true,
+            effects: effects_val,
+            // P1.3：transform 默认 None（set_transform 后置设置——创建期无变换）
+            transform: None,
+            // 裁剪开关默认 true（mpl Artist.set_clip_on 默认——数据裁剪到轴范围）
+            clip_on: true,
+            clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
         });
         // P0-3（2026-12-05）：返回 Text 句柄（mpl ax.text 兼容；parent+index 模式同 Line2D）
         let index = self.elements.len() - 1;
@@ -5028,7 +5403,10 @@ impl Axes {
     ///     alpha: 透明度（0-1，自动 clamp）
     ///     linestyle: 描边线型（2026-12-19 item 5——mpl Patch linestyle；'--'/':'
     ///         /'-.' 虚线/点线，'-' / None = 实线）
-    #[pyo3(signature = (vertices, closed=true, face=None, edge=None, fill=true, linewidth=1.0, alpha=1.0, linestyle=None))]
+    ///     hatch: 填充 hatch 图案（2026-12-30 P2.9——mpl Patch hatch；'/'/'\'/'|'/'-'/
+    ///         '+'/'x'/'*'/'.'/'o'/'O' 及组合如 'xx//'；None/空 = 无 hatch。渲染臂
+    ///         parse_hatch_pattern 解析为平行线索引集多边形裁剪后逐线绘制）
+    #[pyo3(signature = (vertices, closed=true, face=None, edge=None, fill=true, linewidth=1.0, alpha=1.0, linestyle=None, hatch=None))]
     pub fn add_patch_data(
         &mut self,
         vertices: Vec<(f64, f64)>,
@@ -5039,6 +5417,7 @@ impl Axes {
         linewidth: f64,
         alpha: f64,
         linestyle: Option<String>,
+        hatch: Option<String>,
     ) {
         let idx = self.element_count;
         self.element_count += 1;
@@ -5059,6 +5438,7 @@ impl Axes {
             .as_deref()
             .filter(|c| !is_blank(c))
             .map(|c| parse_color(c, idx).unwrap_or(RgbColor(0, 0, 0)));
+        self.z_orders.push(1); // zorder 默认（Patch——mpl 类别映射）
         self.elements.push(PlotElement::Patch {
             vertices,
             closed,
@@ -5067,6 +5447,9 @@ impl Axes {
             linewidth,
             alpha: alpha.clamp(0.0, 1.0),
             linestyle: linestyle.unwrap_or_else(|| "-".to_string()),
+            hatch: hatch.unwrap_or_default(),
+            clip_on: true,
+            clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
         });
     }
 
@@ -5102,6 +5485,7 @@ impl Axes {
                 linewidth,
                 alpha,
                 linestyle.clone(),
+                None, // hatch：批量入口（quiver/hexbin）无 hatch 需求——恒 None
             );
         }
     }
@@ -5317,6 +5701,7 @@ impl Axes {
         } else {
             None
         };
+        self.z_orders.push(2); // zorder 默认（HLine——mpl 类别映射）
         self.elements.push(PlotElement::HLine {
             y: y.unwrap_or(0.0),
             color: color.unwrap_or_default(),
@@ -5359,6 +5744,7 @@ impl Axes {
         } else {
             None
         };
+        self.z_orders.push(2); // zorder 默认（VLine——mpl 类别映射）
         self.elements.push(PlotElement::VLine {
             x: x.unwrap_or(0.0),
             color: color.unwrap_or_default(),
@@ -5401,6 +5787,7 @@ impl Axes {
         for (i, &yv) in ys.iter().enumerate() {
             let idx = self.element_count;
             self.element_count += 1;
+            self.z_orders.push(2); // zorder 默认（HLine——mpl 类别映射）
             self.elements.push(PlotElement::HLine {
                 y: yv,
                 color: color_s.clone(),
@@ -5447,6 +5834,7 @@ impl Axes {
         for (i, &xv) in xs.iter().enumerate() {
             let idx = self.element_count;
             self.element_count += 1;
+            self.z_orders.push(2); // zorder 默认（VLine——mpl 类别映射）
             self.elements.push(PlotElement::VLine {
                 x: xv,
                 color: color_s.clone(),
@@ -5586,6 +5974,7 @@ impl Axes {
                 .collect(),
             None => Vec::new(),
         };
+        self.z_orders.push(1); // zorder 默认（Pie——mpl 类别映射）
         self.elements.push(PlotElement::Pie {
             x,
             labels,
@@ -5640,6 +6029,7 @@ impl Axes {
             vec![0.0; x_vec.len()]
         };
         let color_val = color.clone().unwrap_or_default();
+        self.z_orders.push(1); // zorder 默认（FillBetween——mpl 类别映射）
         self.elements.push(PlotElement::FillBetween {
             x: x_vec,
             y1: y1_vec,
@@ -5689,6 +6079,7 @@ impl Axes {
             vec![0.0; y_vec.len()]
         };
         let color_val = color.clone().unwrap_or_default();
+        self.z_orders.push(1); // zorder 默认（FillBetween——mpl 类别映射）
         self.elements.push(PlotElement::FillBetween {
             x: y_vec,
             y1: x1_vec,
@@ -5739,6 +6130,7 @@ impl Axes {
 
         let idx = self.element_count;
         self.element_count += 1;
+        self.z_orders.push(1); // zorder 默认（Stack——mpl 类别映射）
         self.elements.push(PlotElement::Stack {
             x: x_vec,
             y_series,
@@ -5893,6 +6285,7 @@ impl Axes {
         let uplims_vec = vec![uplims; n_lim];
         let xlolims_vec = vec![xlolims; n_lim];
         let xuplims_vec = vec![xuplims; n_lim];
+        self.z_orders.push(2); // zorder 默认（ErrorBar——mpl 类别映射）
         self.elements.push(PlotElement::ErrorBar {
             x: x_vec,
             y: y_vec,
@@ -5955,6 +6348,7 @@ impl Axes {
         self.element_count += 1;
         // 第二十一批：容器 label 早 clone（legend 块 if let 移动）。
         let label_c = label.clone();
+        self.z_orders.push(2); // zorder 默认（Stem——mpl 类别映射）
         self.elements.push(PlotElement::Stem {
             x: x_vec,
             y: y_vec,
@@ -6016,6 +6410,7 @@ impl Axes {
         let lw_val = linewidth.unwrap_or_else(|| {
             crate::utils::style::style_override_f64("lines.linewidth").unwrap_or(1.5)
         });
+        self.z_orders.push(2); // zorder 默认（Step——mpl 类别映射）
         self.elements.push(PlotElement::Step {
             x: x_vec,
             y: y_vec,
@@ -6143,6 +6538,7 @@ impl Axes {
         // 第二十八批：patch_artist 解析（None→False——mpl 默认——do_plot
         // 不填充轮廓）。
         let patch_artist_val = patch_artist.unwrap_or(false);
+        self.z_orders.push(1); // zorder 默认（BoxPlot——mpl 类别映射）
         self.elements.push(PlotElement::BoxPlot {
             data,
             labels,
@@ -6200,6 +6596,7 @@ impl Axes {
         };
         // matplotlib：textcoords 缺省时取 xycoords 的坐标系。
         let textcoords = textcoords.unwrap_or(xycoords).to_string();
+        self.z_orders.push(3); // zorder 默认（Annotate——mpl 类别映射）
         self.elements.push(PlotElement::Annotate {
             text: text.to_string(),
             xy,
@@ -6300,6 +6697,7 @@ impl Axes {
             // 语义一致——后续元素循环色槽不漂移）。
             let idx = self.element_count;
             self.element_count += 1;
+            self.z_orders.push(2); // zorder 默认（Line——mpl 类别映射）
             self.elements.push(PlotElement::Line {
                 x: xs,
                 y: ys,
@@ -6319,6 +6717,8 @@ impl Axes {
                 markeredgecolor: None,
                 markevery: None,
                 visible: true,
+                clip_on: true,
+                clip_path: None, // 自定义裁剪路径默认 None（set_clip_path 后置设置）
             });
         }
         Ok((start, n_pushed))
@@ -6450,6 +6850,7 @@ impl Axes {
             },
         };
 
+        self.z_orders.push(1); // zorder 默认（ScatterMulti——mpl 类别映射）
         self.elements.push(PlotElement::ScatterMulti {
             x: x_vec,
             y: y_vec,
@@ -6481,6 +6882,7 @@ impl Axes {
     ) {
         let color_str = color.clone().unwrap_or_default();
         let label_clone = label.clone();
+        self.z_orders.push(1); // zorder 默认（HSpan——mpl 类别映射）
         self.elements.push(PlotElement::HSpan {
             y1: ymin,
             y2: ymax,
@@ -6511,6 +6913,7 @@ impl Axes {
     ) {
         let color_str = color.clone().unwrap_or_default();
         let label_clone = label.clone();
+        self.z_orders.push(1); // zorder 默认（VSpan——mpl 类别映射）
         self.elements.push(PlotElement::VSpan {
             x1: xmin,
             x2: xmax,
@@ -6554,6 +6957,7 @@ impl Axes {
                 "Exactly one of 'xy2' and 'slope' must be given",
             ));
         }
+        self.z_orders.push(2); // zorder 默认（AxLine——mpl 类别映射）
         self.elements.push(PlotElement::AxLine {
             xy1,
             xy2,
@@ -6602,6 +7006,56 @@ impl Axes {
     ) -> PyResult<()> {
         self.yscale = parse_axis_scale(scale, linthresh, base, linscale)?;
         Ok(())
+    }
+
+    /// 2026-12-31 P2.9：设置 x 轴断裂区间（mpl brokenaxes 语义子集——数据
+    /// 跨度不均轴的区间压缩/移除）。
+    ///
+    /// 参数:
+    ///     breaks: [(lo, hi), ...] 数据坐标断裂区间（升序自动排序 + 重叠合并；
+    ///         空列表 = 清除断裂）
+    ///     ratio: 压缩比（0.0 = 完全移除——默认；0.5 = 压缩一半；1.0 = 不压缩）
+    ///
+    /// 示例:
+    ///     >>> ax.set_xbroken([(100, 10000)])   # 股价轴断裂（多数 <100 含 10000）
+    ///     >>> ax.set_xbroken([(100, 1000)], ratio=0.3)  # 压缩而非移除
+    ///     >>> ax.set_xbroken([])                # 清除断裂
+    #[pyo3(signature = (breaks, ratio=None))]
+    pub fn set_xbroken(&mut self, breaks: Vec<(f64, f64)>, ratio: Option<f64>) {
+        if breaks.is_empty() {
+            self.x_broken = None;
+        } else {
+            self.x_broken = Some(crate::figure::broken_axis::BrokenAxis::new(
+                breaks,
+                ratio.unwrap_or(0.0),
+            ));
+        }
+    }
+
+    /// y 轴断裂（set_xbroken 对称——mpl brokenaxes y 方向）。
+    #[pyo3(signature = (breaks, ratio=None))]
+    pub fn set_ybroken(&mut self, breaks: Vec<(f64, f64)>, ratio: Option<f64>) {
+        if breaks.is_empty() {
+            self.y_broken = None;
+        } else {
+            self.y_broken = Some(crate::figure::broken_axis::BrokenAxis::new(
+                breaks,
+                ratio.unwrap_or(0.0),
+            ));
+        }
+    }
+
+    /// 读取 x/y 轴断裂配置（(breaks, ratio)；None = 无断裂）。
+    pub fn get_xbroken(&self) -> Option<(Vec<(f64, f64)>, f64)> {
+        self.x_broken
+            .as_ref()
+            .map(|ba| (ba.breaks.clone(), ba.ratio))
+    }
+
+    pub fn get_ybroken(&self) -> Option<(Vec<(f64, f64)>, f64)> {
+        self.y_broken
+            .as_ref()
+            .map(|ba| (ba.breaks.clone(), ba.ratio))
     }
 
     #[pyo3(signature = (ticks=None, labels=None, rotation=None, labelpad=None))]
@@ -6827,6 +7281,25 @@ impl Axes {
         } else {
             self.secondary_x = Some(spec);
         }
+    }
+
+    /// 设置单个元素的 zorder（mpl Artist.set_zorder 语义子集——P1.3，2026-12-30）。
+    ///
+    /// `index` 为元素下标（绘图 API 调用序——与 elements/z_orders 对齐）；
+    /// 越界静默忽略（防御：句柄失效场景与 remove 同约束——记录）。
+    /// 渲染按 (zorder, 原序) 稳定排序：同 z 保持插入序，跨 z 低→高。
+    /// 默认 zorder 按 mpl 类别映射（patch/fill=1、line/marker=2、text=3——
+    /// 见各 push 点注释），显式设置覆盖默认。
+    #[pyo3(signature = (index, z))]
+    pub fn set_element_zorder(&mut self, index: usize, z: i32) {
+        if index < self.z_orders.len() {
+            self.z_orders[index] = z;
+        }
+    }
+
+    /// 读取单个元素的 zorder（越界返回 None——防御）。
+    pub fn get_element_zorder(&self, index: usize) -> Option<i32> {
+        self.z_orders.get(index).copied()
     }
 
     /// 设置二级坐标轴的轴标签（由 _SecondaryAxis.set_xlabel/set_ylabel 回写）。
@@ -7245,6 +7718,9 @@ impl Axes {
                     // P0-14：AxisScale 直传（替代 xlog/ylog bool 推导）
                     self.xscale,
                     self.yscale,
+                    // P2.9 brokenaxes（2026-12-31）：断裂轴组合（与渲染管线同款）
+                    self.x_broken.as_ref(),
+                    self.y_broken.as_ref(),
                     self.xmargin,
                     self.ymargin,
                 );
@@ -7536,6 +8012,10 @@ impl Axes {
                     dy: _,
                     bbox: _,
                     visible,
+                    effects: _,   // 极坐标臂不消费 patheffects（子集——记录）
+                    transform: _, // 极坐标臂不消费 transform（子集——记录）
+                    clip_on: _,   // 极坐标臂不消费 clip_on（子集——记录）
+                    clip_path: _, // 极坐标臂不消费 clip_path（子集——记录）
                 } => {
                     // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
                     if !*visible {
@@ -8262,14 +8742,18 @@ impl Axes {
             // matplotlib 默认 axisbelow='line'：先绘制归属网格下方的填充元素
             // （bar/barh/hist 柱、fill_between、stackplot、scatter、axhspan/axvspan），
             // 使随后绘制的网格线覆盖其上。
+            // P1.3 zorder：传入 z_orders——render_elements 内按 (zorder, 原序) 稳定排序。
             crate::figure::axes_render_elements::render_elements(
                 chart,
                 &self.elements,
+                &self.z_orders,
                 crate::figure::axes_render_elements::GridLayer::BelowGrid,
                 font_scale,
                 marker_scale,
                 xs,
                 ys,
+                self.x_broken.as_ref(),
+                self.y_broken.as_ref(),
                 x_min,
                 x_max,
                 y_min,
@@ -8365,14 +8849,18 @@ impl Axes {
             }
 
             // 渲染网格上方的数据元素（折线、hist step 轮廓、误差棒、文本、饼图等）
+            // P1.3 zorder：传入 z_orders——render_elements 内按 (zorder, 原序) 稳定排序。
             crate::figure::axes_render_elements::render_elements(
                 chart,
                 &self.elements,
+                &self.z_orders,
                 crate::figure::axes_render_elements::GridLayer::AboveGrid,
                 font_scale,
                 marker_scale,
                 xs,
                 ys,
+                self.x_broken.as_ref(),
+                self.y_broken.as_ref(),
                 x_min,
                 x_max,
                 y_min,

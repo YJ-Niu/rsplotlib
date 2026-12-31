@@ -198,9 +198,9 @@ plt.savefig(<span class="s">'ml.png'</span>)</code></pre>
 
 <h3 class="section-title">两种接口：OO 风格 vs pyplot 状态机</h3>
 <div class="info-grid">
-<div class="info-card"><div class="fb-title">OO 风格（推荐）</div><div class="fb-desc"><code>fig, ax = plt.subplots()</code> 后所有操作经 <code>ax.*</code>——目标明确、可测、支持多图并存与函数封装。脚本/库代码首选。</div></div>
-<div class="info-card"><div class="fb-title">pyplot 状态机</div><div class="fb-desc"><code>plt.plot(...)</code> 自动作用于"当前 Axes"——交互式探索便捷；<code>plt.gca()/gcf()</code> 显式获取。有全局状态副作用。</div></div>
-<div class="info-card"><div class="fb-title">模块级接口（上方代码卡第三块）</div><div class="fb-desc"><code>plt.figure()</code> + <code>plt.plot()</code> + <code>plt.title()</code> + <code>plt.savefig()</code>——无需显式 ax，适合单图快速脚本。</div></div>
+<div class="info-card"><div class="fb-title">OO 风格（推荐）</div><div class="fb-desc">fig, ax = plt.subplots() 后所有操作经 <code>ax.*</code>——目标明确、可测、支持多图并存与函数封装。脚本/库代码首选。</div></div>
+<div class="info-card"><div class="fb-title">pyplot 状态机</div><div class="fb-desc">plt.plot(...) 自动作用于"当前 Axes"——交互式探索便捷；<code>plt.gca()/gcf()</code> 显式获取。有全局状态副作用。</div></div>
+<div class="info-card"><div class="fb-title">模块级接口（上方代码卡第三块）</div><div class="fb-desc">plt.figure() + <code>plt.plot()</code> + <code>plt.title()</code> + <code>plt.savefig()</code>——无需显式 ax，适合单图快速脚本。</div></div>
 </div>
 
 <h3 class="section-title">常见新手错误（快速入门阶段）</h3>
@@ -242,8 +242,8 @@ fig.savefig(<span class="s">'figure_axes.png'</span>, dpi=300)</code></pre></div
 <h3 class="section-title">pyplot 状态机</h3>
 <p>pyplot 模块维护"当前 Figure / 当前 Axes"全局状态。模块级函数（<code>plt.plot</code>）自动作用于当前 Axes，适合交互式快速绘图；面向对象接口（<code>ax.plot</code>）显式指定目标，适合脚本与库代码。两者可混用。</p>
 <div class="info-grid">
-<div class="info-card"><div class="fb-title">面向对象（推荐）</div><div class="fb-desc"><code>fig, ax = plt.subplots()</code> 后所有操作经 <code>ax.*</code>——目标明确、可测、支持多图并存。</div></div>
-<div class="info-card"><div class="fb-title">pyplot 状态机</div><div class="fb-desc"><code>plt.plot(...)</code> 自动作用于当前 Axes；<code>plt.gca()</code> / <code>plt.gcf()</code> 显式获取当前对象。</div></div>
+<div class="info-card"><div class="fb-title">面向对象（推荐）</div><div class="fb-desc">fig, ax = plt.subplots() 后所有操作经 <code>ax.*</code>——目标明确、可测、支持多图并存。</div></div>
+<div class="info-card"><div class="fb-title">pyplot 状态机</div><div class="fb-desc">plt.plot(...) 自动作用于当前 Axes；<code>plt.gca()</code> / <code>plt.gcf()</code> 显式获取当前对象。</div></div>
 <div class="info-card"><div class="fb-title">Rust 核心</div><div class="fb-desc">渲染、刻度算法、colormap 与字体度量在 Rust 端完成——Python 层仅做参数校验与调度。</div></div>
 </div>
 <h3 class="section-title">坐标变换与尺度</h3>
@@ -2201,13 +2201,33 @@ fig.<span class="k">savefig</span>(<span class="s">'errorbar_band.png'</span>, d
 <figure class="variant-cell"><img src="tutorial_images/view3d_04.png" alt="view3d_04" loading="lazy" /><figcaption class="variant-label">view3d_04</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/view3d_05.png" alt="view3d_05" loading="lazy" /><figcaption class="variant-label">view3d_05</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/multi3d_2x1.png" alt="multi3d_2x1" loading="lazy" /><figcaption class="variant-label">multi3d_2x1</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/multi3d_2x2.png" alt="multi3d_2x2" loading="lazy" /><figcaption class="variant-label">multi3d_2x2</figcaption></figure>
 <figure class="variant-cell"><img src="tutorial_images/combo3d.png" alt="combo3d" loading="lazy" /><figcaption class="variant-label">combo3d</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_00.png" alt="plot3d_00" loading="lazy" /><figcaption class="variant-label">plot3d_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_01.png" alt="plot3d_01" loading="lazy" /><figcaption class="variant-label">plot3d_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_02.png" alt="plot3d_02" loading="lazy" /><figcaption class="variant-label">plot3d_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_03.png" alt="plot3d_03" loading="lazy" /><figcaption class="variant-label">plot3d_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_04.png" alt="plot3d_04" loading="lazy" /><figcaption class="variant-label">plot3d_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_05.png" alt="plot3d_05" loading="lazy" /><figcaption class="variant-label">plot3d_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_06.png" alt="plot3d_06" loading="lazy" /><figcaption class="variant-label">plot3d_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/plot3d_07.png" alt="plot3d_07" loading="lazy" /><figcaption class="variant-label">plot3d_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_00.png" alt="scatter3d_00" loading="lazy" /><figcaption class="variant-label">scatter3d_00</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_01.png" alt="scatter3d_01" loading="lazy" /><figcaption class="variant-label">scatter3d_01</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_02.png" alt="scatter3d_02" loading="lazy" /><figcaption class="variant-label">scatter3d_02</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_03.png" alt="scatter3d_03" loading="lazy" /><figcaption class="variant-label">scatter3d_03</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_04.png" alt="scatter3d_04" loading="lazy" /><figcaption class="variant-label">scatter3d_04</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_05.png" alt="scatter3d_05" loading="lazy" /><figcaption class="variant-label">scatter3d_05</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_06.png" alt="scatter3d_06" loading="lazy" /><figcaption class="variant-label">scatter3d_06</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/scatter3d_07.png" alt="scatter3d_07" loading="lazy" /><figcaption class="variant-label">scatter3d_07</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/wireframe3d.png" alt="wireframe3d" loading="lazy" /><figcaption class="variant-label">wireframe3d</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/labels3d.png" alt="labels3d" loading="lazy" /><figcaption class="variant-label">labels3d</figcaption></figure>
+<figure class="variant-cell"><img src="tutorial_images/colorbar3d.png" alt="colorbar3d" loading="lazy" /><figcaption class="variant-label">colorbar3d</figcaption></figure>
 </div>
-<h3 class="section-title">3D 绘图现状说明（当前版本缺口）</h3>
-<p><strong>当前版本 3D 未落地</strong>：<code>add_subplot(projection='3d')</code> 返回 2D Axes（无 plot_surface/scatter3d/view_init 等方法）；模块级 plot_surface/scatter3d/plot_wireframe 等函数不存在。上方变体图为历史版本生成（当前无法复现）。</p>
-<div class="variant-tip"><strong>要点</strong>：3D 替代方案：① 二维投影——contourf 展示三维数据的高度场（最接近 surface 的 2D 替代）；② scatter 加颜色映射 z 值（伪 3D 散点）；③ 多子图分面（按 z 区间分面 2D 图）。3D 计划<strong>待确认</strong>——关注版本更新。下方代码为 2D 替代示例（contourf 投影）。</div>
-<h3 class="section-title">3D 现状与 2D 替代方案（contourf 投影）</h3>
-<p>当前版本 3D 未落地（见上方说明）。<strong>contourf 投影是 3D surface 的最佳 2D 替代</strong>——填充色块展示高度场，等值线语义与 surface 一致。另两种替代：scatter 加颜色映射 z 值（伪 3D 散点）、多子图按 z 区间分面。</p>
+<h3 class="section-title">3D 绘图使用说明</h3>
+<p><strong>3D 已落地</strong>（v0.3.7+）：<code>plt.subplot(projection='3d')</code> / <code>fig.add_subplot(projection='3d')</code> / <code>plt.subplots(subplot_kw={'projection': '3d'})</code> 均返回 Axes3D——支持 plot_surface / plot_wireframe / plot3d / scatter3d / view_init / colorbar。上方变体图即当前版本渲染效果。</p>
+<div class="variant-tip"><strong>要点</strong>：视角用 view_init(elev=仰角, azim=方位角) 调整；elev=30, azim=-60 是常用默认。3D 性能：大数据集降低面片密度（rstride/cstride）或用 scatter3d 批量入口。2D 高度场补充：contourf 投影（下方示例）适合不需要真 3D 透视的场景。</div>
+<h3 class="section-title">2D 高度场补充：contourf 投影</h3>
+<p>不需要真 3D 透视时，<strong>contourf 投影是高度场的 2D 补充</strong>——填充色块展示高度场，等值线语义与 surface 一致。另两种补充：scatter 加颜色映射 z 值（伪 3D 散点）、多子图按 z 区间分面。</p>
 <div class="code-card">
 <div class="code-card-header"><span class="code-file">weak_sec26_contourf.py</span><button class="copy-btn" data-copy aria-label="复制代码到剪贴板">复制</button></div>
 <div class="demo-pane"><img class="demo-img" src="tutorial_images/weak_sec26_contourf.png" alt="weak_sec26_contourf.py 运行效果" loading="lazy" /></div>
@@ -2225,7 +2245,7 @@ ax.<span class="k">set_xlim</span>(-3, 3); ax.<span class="k">set_ylim</span>(-3
 ax.<span class="k">set_title</span>(<span class="s">'contourf 投影（3D surface 的 2D 替代）'</span>)
 fig.<span class="k">savefig</span>(<span class="s">'contourf_projection.png'</span>, dpi=120)</code></pre>
 </div></div>
-<div class="variant-tip"><strong>要点</strong>：3D 替代要点：① contourf 投影——高度场填充（最接近 surface）；② scatter + cmap 映射 z——伪 3D 散点（适合点云）；③ 多子图分面——按 z 区间分 2D 图（适合大范围）。contour/contourf 必须显式 set_xlim/set_ylim（轴限不自动扩展）。3D 计划待确认——关注版本更新。</div>
+<div class="variant-tip"><strong>要点</strong>：contourf 补充要点：① contourf 投影——高度场填充（2D 补充）；② scatter + cmap 映射 z——伪 3D 散点（适合点云）；③ 多子图分面——按 z 区间分 2D 图（适合大范围）。contour/contourf 必须显式 set_xlim/set_ylim（轴限不自动扩展）。</div>
 </section>
 </div>
 <div class="page" id="page-sec-11" data-ch="sec-11">
@@ -2238,39 +2258,39 @@ fig.<span class="k">savefig</span>(<span class="s">'contourf_projection.png'</sp
 <table class="data-table">
 <th scope="col"ead><tr><th scope="col">函数</th><th scope="col">用途</th><th scope="col">关键参数</th></tr></thead>
 <tbody>
-<tr><td><code>plot</code></td><td>折线 / 散点</td><td><code>x, y, fmt, color, lw, ls, marker, label</code></td></tr>
-<tr><td><code>scatter</code></td><td>散点（每点独立颜色/大小）</td><td><code>x, y, s, c, cmap, marker, alpha</code></td></tr>
-<tr><td><code>bar / barh</code></td><td>垂直 / 水平柱状</td><td><code>x, height, width, color, bottom, edgecolor</code></td></tr>
-<tr><td><code>hist</code></td><td>直方图</td><td><code>x, bins, color, alpha, cumulative</code></td></tr>
-<tr><td><code>pie</code></td><td>饼图</td><td><code>x, labels, colors, explode, autopct</code></td></tr>
-<tr><td><code>boxplot / violinplot</code></td><td>箱线 / 小提琴</td><td><code>x, labels, patch_artist, showmeans</code></td></tr>
-<tr><td><code>errorbar</code></td><td>误差棒</td><td><code>x, y, yerr, xerr, fmt, capsize</code></td></tr>
-<tr><td><code>fill_between / fill</code></td><td>区域填充</td><td><code>x, y1, y2, color, alpha, hatch</code></td></tr>
-<tr><td><code>imshow / pcolormesh</code></td><td>图像 / 伪彩</td><td><code>X, cmap, vmin, vmax, extent, interpolation</code></td></tr>
-<tr><td><code>contour / contourf</code></td><td>等高线 / 填充</td><td><code>X, Y, Z, levels, cmap, colors</code></td></tr>
-<tr><td><code>quiver</code></td><td>向量场</td><td><code>x, y, u, v, scale, colors</code></td></tr>
-<tr><td><code>hexbin / hist2d</code></td><td>六边形分箱</td><td><code>x, y, gridsize, Cmap</code></td></tr>
-<tr><td><code>stem / step / eventplot</code></td><td>杆图 / 阶梯 / 事件图</td><td><code>x, y, basefmt, where</code></td></tr>
-<tr><td><code>axhline / axvline / axline</code></td><td>参考线</td><td><code>y, color, ls, lw, xmin, xmax</code></td></tr>
-<tr><td><code>annotate / text</code></td><td>标注 / 文本</td><td><code>s, xy, xytext, arrowprops, ha, va</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 plot 的代码示例与图（第 03 章）">plot<span class="jump-hint">→03</span></a></td><td>折线 / 散点</td><td><code>x, y, fmt, color, lw, ls, marker, label</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 scatter 的代码示例与图（第 03 章）">scatter<span class="jump-hint">→03</span></a></td><td>散点（每点独立颜色/大小）</td><td><code>x, y, s, c, cmap, marker, alpha</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 bar 的代码示例与图（第 03 章）">bar<span class="jump-hint">→03</span></a> / <a href="#sec-13" class="jump-link" data-jump="sec-13" title="查看 barh 的代码示例与图（第 13 章）">barh<span class="jump-hint">→13</span></a></td><td>垂直 / 水平柱状</td><td><code>x, height, width, color, bottom, edgecolor</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 hist 的代码示例与图（第 03 章）">hist<span class="jump-hint">→03</span></a></td><td>直方图</td><td><code>x, bins, color, alpha, cumulative</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 pie 的代码示例与图（第 03 章）">pie<span class="jump-hint">→03</span></a></td><td>饼图</td><td><code>x, labels, colors, explode, autopct</code></td></tr>
+<tr><td><a href="#sec-28" class="jump-link" data-jump="sec-28" title="查看 boxplot 的代码示例与图（第 28 章）">boxplot<span class="jump-hint">→28</span></a> / <a href="#sec-28" class="jump-link" data-jump="sec-28" title="查看 violinplot 的代码示例与图（第 28 章）">violinplot<span class="jump-hint">→28</span></a></td><td>箱线 / 小提琴</td><td><code>x, labels, patch_artist, showmeans</code></td></tr>
+<tr><td><a href="#sec-25" class="jump-link" data-jump="sec-25" title="查看 errorbar 的代码示例与图（第 25 章）">errorbar<span class="jump-hint">→25</span></a></td><td>误差棒</td><td><code>x, y, yerr, xerr, fmt, capsize</code></td></tr>
+<tr><td><a href="#sec-13" class="jump-link" data-jump="sec-13" title="查看 fill_between 的代码示例与图（第 13 章）">fill_between<span class="jump-hint">→13</span></a> / <a href="#sec-13" class="jump-link" data-jump="sec-13" title="查看 fill 的代码示例与图（第 13 章）">fill<span class="jump-hint">→13</span></a></td><td>区域填充</td><td><code>x, y1, y2, color, alpha, hatch</code></td></tr>
+<tr><td><a href="#sec-10" class="jump-link" data-jump="sec-10" title="查看 imshow 的代码示例与图（第 10 章）">imshow<span class="jump-hint">→10</span></a> / <a href="#sec-10" class="jump-link" data-jump="sec-10" title="查看 pcolormesh 的代码示例与图（第 10 章）">pcolormesh<span class="jump-hint">→10</span></a></td><td>图像 / 伪彩</td><td><code>X, cmap, vmin, vmax, extent, interpolation</code></td></tr>
+<tr><td><a href="#sec-10" class="jump-link" data-jump="sec-10" title="查看 contour 的代码示例与图（第 10 章）">contour<span class="jump-hint">→10</span></a> / <a href="#sec-10" class="jump-link" data-jump="sec-10" title="查看 contourf 的代码示例与图（第 10 章）">contourf<span class="jump-hint">→10</span></a></td><td>等高线 / 填充</td><td><code>X, Y, Z, levels, cmap, colors</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 quiver 的代码示例与图（第 03 章）">quiver<span class="jump-hint">→03</span></a></td><td>向量场</td><td><code>x, y, u, v, scale, colors</code></td></tr>
+<tr><td><a href="#sec-25" class="jump-link" data-jump="sec-25" title="查看 hexbin 的代码示例与图（第 25 章）">hexbin<span class="jump-hint">→25</span></a> / hist2d</td><td>六边形分箱</td><td><code>x, y, gridsize, Cmap</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 stem 的代码示例与图（第 03 章）">stem<span class="jump-hint">→03</span></a> / <a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 step 的代码示例与图（第 03 章）">step<span class="jump-hint">→03</span></a> / <a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 eventplot 的代码示例与图（第 03 章）">eventplot<span class="jump-hint">→03</span></a></td><td>杆图 / 阶梯 / 事件图</td><td><code>x, y, basefmt, where</code></td></tr>
+<tr><td><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 axhline 的代码示例与图（第 03 章）">axhline<span class="jump-hint">→03</span></a> / <a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 axvline 的代码示例与图（第 03 章）">axvline<span class="jump-hint">→03</span></a> / <a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 axline 的代码示例与图（第 03 章）">axline<span class="jump-hint">→03</span></a></td><td>参考线</td><td><code>y, color, ls, lw, xmin, xmax</code></td></tr>
+<tr><td><a href="#sec-4" class="jump-link" data-jump="sec-4" title="查看 annotate 的代码示例与图（第 04 章）">annotate<span class="jump-hint">→04</span></a> / <a href="#sec-4" class="jump-link" data-jump="sec-4" title="查看 text 的代码示例与图（第 04 章）">text<span class="jump-hint">→04</span></a></td><td>标注 / 文本</td><td><code>s, xy, xytext, arrowprops, ha, va</code></td></tr>
 </tbody></table>
 <h3 class="section-title">Axes 核心方法（104 个）</h3>
 <div class="info-grid">
-<div class="info-card"><div class="fb-title">坐标轴</div><div class="fb-desc"><code>set_xlim / set_ylim / set_axis_off / tick_params / xticks / yticks / twinx / twiny / set_aspect</code></div></div>
-<div class="info-card"><div class="fb-title">标签与标题</div><div class="fb-desc"><code>set_title / set_xlabel / set_ylabel / annotate / text / legend / colorbar / suptitle</code></div></div>
-<div class="info-card"><div class="fb-title">网格与样式</div><div class="fb-desc"><code>grid / set_facecolor / patch / add_patch / set_position / tight_layout / subplots_adjust</code></div></div>
+<div class="info-card"><div class="fb-title">坐标轴</div><div class="fb-desc"><a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 set_xlim 的代码示例与图（第 03 章）">set_xlim<span class="jump-hint">→03</span></a> / <a href="#sec-3" class="jump-link" data-jump="sec-3" title="查看 set_ylim 的代码示例与图（第 03 章）">set_ylim<span class="jump-hint">→03</span></a> / <a href="#sec-14" class="jump-link" data-jump="sec-14" title="查看 set_axis_off 的代码示例与图（第 14 章）">set_axis_off<span class="jump-hint">→14</span></a> / <a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 tick_params 的代码示例与图（第 05 章）">tick_params<span class="jump-hint">→05</span></a> / <a href="#sec-6" class="jump-link" data-jump="sec-6" title="查看 xticks 的代码示例与图（第 06 章）">xticks<span class="jump-hint">→06</span></a> / <a href="#sec-6" class="jump-link" data-jump="sec-6" title="查看 yticks 的代码示例与图（第 06 章）">yticks<span class="jump-hint">→06</span></a> / <a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 twinx 的代码示例与图（第 05 章）">twinx<span class="jump-hint">→05</span></a> / <a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 twiny 的代码示例与图（第 05 章）">twiny<span class="jump-hint">→05</span></a> / <a href="#sec-6" class="jump-link" data-jump="sec-6" title="查看 set_aspect 的代码示例与图（第 06 章）">set_aspect<span class="jump-hint">→06</span></a></div></div>
+<div class="info-card"><div class="fb-title">标签与标题</div><div class="fb-desc"><a href="#sec-1" class="jump-link" data-jump="sec-1" title="查看 set_title 的代码示例与图（第 01 章）">set_title<span class="jump-hint">→01</span></a> / <a href="#sec-1" class="jump-link" data-jump="sec-1" title="查看 set_xlabel 的代码示例与图（第 01 章）">set_xlabel<span class="jump-hint">→01</span></a> / <a href="#sec-1" class="jump-link" data-jump="sec-1" title="查看 set_ylabel 的代码示例与图（第 01 章）">set_ylabel<span class="jump-hint">→01</span></a> / <a href="#sec-4" class="jump-link" data-jump="sec-4" title="查看 annotate 的代码示例与图（第 04 章）">annotate<span class="jump-hint">→04</span></a> / <a href="#sec-4" class="jump-link" data-jump="sec-4" title="查看 text 的代码示例与图（第 04 章）">text<span class="jump-hint">→04</span></a> / <a href="#sec-23" class="jump-link" data-jump="sec-23" title="查看 legend 的代码示例与图（第 23 章）">legend<span class="jump-hint">→23</span></a> / <a href="#sec-10" class="jump-link" data-jump="sec-10" title="查看 colorbar 的代码示例与图（第 10 章）">colorbar<span class="jump-hint">→10</span></a> / <a href="#sec-8" class="jump-link" data-jump="sec-8" title="查看 suptitle 的代码示例与图（第 08 章）">suptitle<span class="jump-hint">→08</span></a></div></div>
+<div class="info-card"><div class="fb-title">网格与样式</div><div class="fb-desc"><a href="#sec-6" class="jump-link" data-jump="sec-6" title="查看 grid 的代码示例与图（第 06 章）">grid<span class="jump-hint">→06</span></a> / <a href="#sec-7" class="jump-link" data-jump="sec-7" title="查看 set_facecolor 的代码示例与图（第 07 章）">set_facecolor<span class="jump-hint">→07</span></a> / <a href="#sec-7" class="jump-link" data-jump="sec-7" title="查看 patch 的代码示例与图（第 07 章）">patch<span class="jump-hint">→07</span></a> / <a href="#sec-4" class="jump-link" data-jump="sec-4" title="查看 add_patch 的代码示例与图（第 04 章）">add_patch<span class="jump-hint">→04</span></a> / <a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 set_position 的代码示例与图（第 05 章）">set_position<span class="jump-hint">→05</span></a> / <a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 tight_layout 的代码示例与图（第 05 章）">tight_layout<span class="jump-hint">→05</span></a> / <a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 subplots_adjust 的代码示例与图（第 05 章）">subplots_adjust<span class="jump-hint">→05</span></a></div></div>
 <div class="info-card"><div class="fb-title">句柄方法</div><div class="fb-desc"><code>Line2D / BarHandle / Text / WedgeHandle / ColorbarHandle / BoxPlotHandle——set_*/get_* 事后修改</code></div></div>
 </div>
 <h3 class="section-title">Figure 方法</h3>
 <table class="data-table">
 <th scope="col"ead><tr><th scope="col">方法</th><th scope="col">用途</th></tr></thead>
 <tbody>
-<tr><td><code>subplots / add_subplot / add_axes</code></td><td>创建子图（网格 / 索引 / 矩形三种形态）</td></tr>
-<tr><td><code>savefig</code></td><td>保存（png / jpg / svg / pdf；<code>dpi, bbox_inches, transparent, format</code>）</td></tr>
-<tr><td><code>tight_layout / subplots_adjust / constrained</code></td><td>布局调整（自动 / 手动 / 约束式）</td></tr>
-<tr><td><code>set_size_inches / set_dpi / figsize / dpi</code></td><td>尺寸与分辨率</td></tr>
-<tr><td><code>colorbar / figlegend / figtext / suptitle</code></td><td>图级元素</td></tr>
-<tr><td><code>clf / close / clear</code></td><td>清除与关闭</td></tr>
+<tr><td><a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 subplots 的代码示例与图（第 05 章）">subplots<span class="jump-hint">→05</span></a> / add_subplot / add_axes</td><td>创建子图（网格 / 索引 / 矩形三种形态）</td></tr>
+<tr><td><a href="#sec-8" class="jump-link" data-jump="sec-8" title="查看 savefig 的代码示例与图（第 08 章）">savefig<span class="jump-hint">→08</span></a></td><td>保存（png / jpg / svg / pdf；<code>dpi, bbox_inches, transparent, format</code>）</td></tr>
+<tr><td><a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 tight_layout 的代码示例与图（第 05 章）">tight_layout<span class="jump-hint">→05</span></a> / <a href="#sec-5" class="jump-link" data-jump="sec-5" title="查看 subplots_adjust 的代码示例与图（第 05 章）">subplots_adjust<span class="jump-hint">→05</span></a> / constrained</td><td>布局调整（自动 / 手动 / 约束式）</td></tr>
+<tr><td>set_size_inches / set_dpi / figsize / dpi</td><td>尺寸与分辨率</td></tr>
+<tr><td><a href="#sec-10" class="jump-link" data-jump="sec-10" title="查看 colorbar 的代码示例与图（第 10 章）">colorbar<span class="jump-hint">→10</span></a> / figlegend / figtext / suptitle</td><td>图级元素</td></tr>
+<tr><td><a href="#sec-2" class="jump-link" data-jump="sec-2" title="查看 clf 的代码示例与图（第 02 章）">clf<span class="jump-hint">→02</span></a> / <a href="#sec-2" class="jump-link" data-jump="sec-2" title="查看 close 的代码示例与图（第 02 章）">close<span class="jump-hint">→02</span></a> / clear</td><td>清除与关闭</td></tr>
 </tbody></table>
 <div class="note"><strong>与 matplotlib 的差异</strong>：rsplotlib 渲染在 Rust 端完成（plotters 后端），字体度量 / 刻度算法 / colormap 与 mpl 对齐但实现独立；hist2d/contour 真引擎、violinplot 列箱取向等为已记录子集缺口。</div>
 <h3 class="section-title">子集缺口记录（未实现 / 异常函数）</h3>
@@ -2278,10 +2298,10 @@ fig.<span class="k">savefig</span>(<span class="s">'contourf_projection.png'</sp
 <table class="data-table">
 <th scope="col"ead><tr><th scope="col">函数</th><th scope="col">状态</th><th scope="col">说明 / 替代方案</th></tr></thead>
 <tbody>
-<tr><td><code>streamplot</code></td><td>OO 路径异常</td><td>ax.streamplot 报 "must be real number, not list"——向量场流线图未落地。替代：quiver（向量箭头）或 contourf（势场填充）。</td></tr>
-<tr><td><code>clim</code></td><td>OO 路径未实现</td><td>ax.clim 属性不存在；plt.clim 报 "No mappable was found"。替代：scatter/imshow 的 vmin/vmax 参数直接控制颜色范围。</td></tr>
-<tr><td><code>quiverkey</code></td><td>quiver 返回 None</td><td>ax.quiver 返回 None（无 Quiver key 对象）——quiverkey 依赖该对象而失败。替代：text 手动标注比例尺。</td></tr>
-<tr><td><code>xkcd</code></td><td>未实现</td><td>xkcd 手绘风格主题未落地。替代：plt.style.use 内置样式（ggplot/seaborn 等）。</td></tr>
+<tr><td><a href="#sec-14" class="jump-link" data-jump="sec-14" title="查看 streamplot 的代码示例与图（第 14 章）">streamplot<span class="jump-hint">→14</span></a></td><td>OO 路径异常</td><td>ax.streamplot 报 "must be real number, not list"——向量场流线图未落地。替代：quiver（向量箭头）或 contourf（势场填充）。</td></tr>
+<tr><td>clim</td><td>OO 路径未实现</td><td>ax.clim 属性不存在；plt.clim 报 "No mappable was found"。替代：scatter/imshow 的 vmin/vmax 参数直接控制颜色范围。</td></tr>
+<tr><td>quiverkey</td><td>quiver 返回 None</td><td>ax.quiver 返回 None（无 Quiver key 对象）——quiverkey 依赖该对象而失败。替代：text 手动标注比例尺。</td></tr>
+<tr><td>xkcd</td><td>未实现</td><td>xkcd 手绘风格主题未落地。替代：plt.style.use 内置样式（ggplot/seaborn 等）。</td></tr>
 </tbody></table>
 <div class="note"><strong>说明</strong>：以上缺口为当前版本子集限制——函数签名存在但实现不完整或未落地。</div>
 
@@ -2318,7 +2338,7 @@ fig.savefig(<span class="s">'million_points.png'</span>, dpi=150)</code></pre></
 <h3 class="section-title">SSAA 超采样抗锯齿</h3>
 <p>位图输出默认 <strong>2× 超采样</strong>（SSAA）：先在 2 倍边长画布光栅化，再盒式滤波缩回目标尺寸——线条 / 文本 / 曲线边缘平滑。SVG 输出天然矢量无需超采样。</p>
 <div class="info-grid">
-<div class="info-card"><div class="fb-title">批量渲染入口</div><div class="fb-desc"><code>scatter_multi</code> / <code>LineCollection</code> / <code>add_patch_batch</code>——单次 pyo3 调用渲染全数据集。</div></div>
+<div class="info-card"><div class="fb-title">批量渲染入口</div><div class="fb-desc">scatter_multi / <code>LineCollection</code> / <code>add_patch_batch</code>——单次 pyo3 调用渲染全数据集。</div></div>
 <div class="info-card"><div class="fb-title">字形缓存</div><div class="fb-desc">GlyphCacheBackend 光栅化字形一次缓存复用——重复文本零重复开销。</div></div>
 <div class="info-card"><div class="fb-title">预解析颜色</div><div class="fb-desc">scatter 逐点颜色构建时一次算好 RgbColor——渲染直接索引。</div></div>
 </div>
@@ -2616,7 +2636,7 @@ grep -nE <span class="s">"plt\.cm|plt\.use\(|hist2d|streamplot|\.clim|quiverkey|
 <tr><td><code>plt.quiverkey</code></td><td>quiver 返回 None 而失败</td><td><code>text</code> 手动标注比例尺</td></tr>
 <tr><td><code>plt.xkcd</code> 手绘主题</td><td>未实现</td><td><code>plt.style.use</code> 内置样式</td></tr>
 <tr><td><code>ax.broken_barh</code>（OO）</td><td>不可用</td><td>模块级 <code>plt.broken_barh</code></td></tr>
-<tr><td>3D（plot_surface 等）</td><td>未落地（projection='3d' 返回 2D Axes）</td><td>2D 替代（contourf 投影）——待确认</td></tr>
+<tr><td>3D（plot_surface 等）</td><td>已落地（Axes3D：plot_surface/plot_wireframe/plot3d/scatter3d/view_init）</td><td>plt.subplot(projection='3d')；2D 补充 contourf 投影</td></tr>
 <tr><td><code>color=(r, g, b)</code> tuple</td><td>报错（str 类型检查）</td><td>hex <code>'#FF6666'</code></td></tr>
 <tr><td>rcParams 无限键空间</td><td>仅 29 固定键</td><td>查 <code>_DEFAULT_RC</code>；非法键 KeyError</td></tr>
 <tr><td><code>subplots(2,2)</code> 单维索引 <code>axes[i]</code></td><td>返回行子集（无绘图方法）</td><td><code>axes[行][列]</code> 或 <code>flatten()</code></td></tr>
@@ -2713,7 +2733,7 @@ grep -nE <span class="s">"plt\.cm|plt\.use\(|hist2d|streamplot|\.clim|quiverkey|
 <tr><td>看核密度形态（双峰/偏态）</td><td><code>violinplot</code></td><td><a href="#sec-25" class="jump-link" data-jump="sec-25">25 统计分布</a></td></tr>
 <tr><td>画热力图 / 图像</td><td><code>imshow</code> + <code>colorbar</code></td><td><a href="#sec-10" class="jump-link" data-jump="sec-10">10 图像色条</a></td></tr>
 <tr><td>画等高线 / 地形</td><td><code>contour</code> + <code>clabel</code> / <code>contourf</code></td><td><a href="#sec-10" class="jump-link" data-jump="sec-10">10 图像色条</a></td></tr>
-<tr><td>画 3D（当前 2D 替代）</td><td><code>contourf</code> 投影（3D 未落地）</td><td><a href="#sec-26" class="jump-link" data-jump="sec-26">26 3D 绘图</a></td></tr>
+<tr><td>画 3D</td><td><code>plt.subplot(projection='3d')</code> + plot_surface/scatter3d</td><td><a href="#sec-26" class="jump-link" data-jump="sec-26">26 3D 绘图</a></td></tr>
 <tr><td>双 Y 轴（价格+成交量）</td><td><code>twinx()</code> + 右轴 labelcolor</td><td><a href="#sec-5" class="jump-link" data-jump="sec-5">05 子图与布局</a></td></tr>
 <tr><td>多子图仪表盘</td><td><code>subplots(2,2)</code> + <code>tight_layout</code></td><td><a href="#sec-5" class="jump-link" data-jump="sec-5">05 子图与布局</a> · <a href="#sec-13" class="jump-link" data-jump="sec-13">13 综合实战</a></td></tr>
 <tr><td>数学公式 / 希腊字母</td><td>mathtext <code>$...$</code>（raw string）</td><td><a href="#sec-21" class="jump-link" data-jump="sec-21">21 函数与公式</a></td></tr>
@@ -2753,7 +2773,7 @@ grep -nE <span class="s">"plt\.cm|plt\.use\(|hist2d|streamplot|\.clim|quiverkey|
 <tr><td><strong>savefig</strong></td><td>保存图形——dpi/format/quality/bbox_inches/facecolor。PNG/JPG/SVG。</td></tr>
 <tr><td><strong>bbox_inches='tight'</strong></td><td>保存按内容边界裁剪多余边距。</td></tr>
 <tr><td><strong>子集缺口</strong></td><td>rs 未实现/行为不同的 mpl API 集合——迁移必查（见上表）。</td></tr>
-<tr><td><strong>待确认项</strong></td><td>0.3.7 未完全验证：3D 计划/show() 行为/LogNorm 路径/bins 算法名/violinplot bw_method。（PDF 输出已验证可用——format='pdf'）</td></tr>
+<tr><td><strong>待确认项</strong></td><td>0.3.7 未完全验证：show() 行为/LogNorm 路径/bins 算法名/violinplot bw_method。（3D 已验证可用；PDF 输出已验证可用——format='pdf'）</td></tr>
 </tbody></table>
 </section>
 </div>
@@ -2774,8 +2794,8 @@ grep -nE <span class="s">"plt\.cm|plt\.use\(|hist2d|streamplot|\.clim|quiverkey|
 </tbody></table>
 <div class="info-grid">
 <div class="info-card"><div class="fb-title">共享 Rust 核心</div><div class="fb-desc">三库同源 Rust 实现——数据在库间流转<strong>零序列化开销</strong>，不经 Python 对象转换。</div></div>
-<div class="info-card"><div class="fb-title">buffer 协议互通</div><div class="fb-desc">rsarray / veloxframe Series 均实现 PEP 688 <code>__buffer__</code>——rsplotlib 直接零拷贝读取渲染。</div></div>
-<div class="info-card"><div class="fb-title">API 兼容迁移</div><div class="fb-desc">veloxframe 对齐 pandas API、rsplotlib 对齐 matplotlib API——<code>import</code> 替换即可迁移既有代码。</div></div>
+<div class="info-card"><div class="fb-title">buffer 协议互通</div><div class="fb-desc">rsarray / veloxframe Series 均实现 PEP 688 __buffer__——rsplotlib 直接零拷贝读取渲染。</div></div>
+<div class="info-card"><div class="fb-title">API 兼容迁移</div><div class="fb-desc">veloxframe 对齐 pandas API、rsplotlib 对齐 matplotlib API——import 替换即可迁移既有代码。</div></div>
 </div>
 
 <h3 class="section-title">数据流全景</h3>
@@ -2960,9 +2980,9 @@ ax2.bar(edges[:-1], hist_data, width=edges[1] - edges[0],
 ax2.set_title(<span class="s">'降采样直方图（veloxframe 采样 + rsarray 聚合）'</span>)
 fig2.savefig(<span class="s">'million_hist.png'</span>, dpi=150)</code></pre></div></div>
 <div class="info-grid">
-<div class="info-card"><div class="fb-title">buffer 零拷贝</div><div class="fb-desc">rsarray/veloxframe 数据经 PEP 688 <code>__buffer__</code> 直接进 Rust 渲染——无 Python list 中间层，百万点同样流畅。</div></div>
-<div class="info-card"><div class="fb-title">批量渲染入口</div><div class="fb-desc"><code>scatter_multi</code> / <code>LineCollection</code> / <code>add_patch_batch</code>——单次 pyo3 调用渲染全数据集，省去逐点往返。</div></div>
-<div class="info-card"><div class="fb-title">降采样策略</div><div class="fb-desc">大数据集先 veloxframe <code>.sample()</code> 采样或 rsarray 聚合（histogram/mean）再渲染——避免百万像素光栅化。</div></div>
+<div class="info-card"><div class="fb-title">buffer 零拷贝</div><div class="fb-desc">rsarray/veloxframe 数据经 PEP 688 __buffer__ 直接进 Rust 渲染——无 Python list 中间层，百万点同样流畅。</div></div>
+<div class="info-card"><div class="fb-title">批量渲染入口</div><div class="fb-desc">scatter_multi / <code>LineCollection</code> / <code>add_patch_batch</code>——单次 pyo3 调用渲染全数据集，省去逐点往返。</div></div>
+<div class="info-card"><div class="fb-title">降采样策略</div><div class="fb-desc">大数据集先 veloxframe .sample() 采样或 rsarray 聚合（histogram/mean）再渲染——避免百万像素光栅化。</div></div>
 </div>
 
 <h3 class="section-title">实战四：时间序列分析联动</h3>
@@ -3035,10 +3055,10 @@ fig.savefig(<span class="s">'timeseries_ma.png'</span>, dpi=150, bbox_inches=<sp
 <div class="info-grid">
 <div class="info-card"><div class="fb-title">数据保持 Rust 表示</div><div class="fb-desc">全程用 rsarray/veloxframe 对象流转，<strong>不要 .tolist() 转 Python list</strong>——buffer 协议自动提取，转 list 反增开销。</div></div>
 <div class="info-card"><div class="fb-title">表格运算归 veloxframe</div><div class="fb-desc">筛选/分组/聚合/合并/缺失值用 veloxframe（SQL 式，列式高效）；纯数值向量化用 rsarray（广播/统计）。</div></div>
-<div class="info-card"><div class="fb-title">大数据降采样</div><div class="fb-desc">&gt;10 万点先 veloxframe <code>.sample()</code> 或 rsarray <code>histogram</code> 聚合再渲染——避免百万像素光栅化瓶颈。</div></div>
-<div class="info-card"><div class="fb-title">批量入口优先</div><div class="fb-desc">scatter/LineCollection 用 ndarray 直接喂（Rust 批量入口）；避免循环单点 <code>ax.plot</code> 调用。</div></div>
+<div class="info-card"><div class="fb-title">大数据降采样</div><div class="fb-desc">&gt;10 万点先 veloxframe .sample() 或 rsarray <code>histogram</code> 聚合再渲染——避免百万像素光栅化瓶颈。</div></div>
+<div class="info-card"><div class="fb-title">批量入口优先</div><div class="fb-desc">scatter/LineCollection 用 ndarray 直接喂（Rust 批量入口）；避免循环单点 ax.plot 调用。</div></div>
 <div class="info-card"><div class="fb-title">导出格式选择</div><div class="fb-desc">屏幕预览用 PNG（SSAA 抗锯齿）；出版/网页用 SVG（矢量无限缩放）；报告嵌入用 JPG（quality 可调）。</div></div>
-<div class="info-card"><div class="fb-title">中文字体配置</div><div class="fb-desc"><code>plt.rcParams['font.sans-serif'] = ['PingFang SC']</code> + <code>axes.unicode_minus = False</code>——CJK 需显式指定覆盖字体。</div></div>
+<div class="info-card"><div class="fb-title">中文字体配置</div><div class="fb-desc">plt.rcParams[&#x27;font.sans-serif&#x27;] = [&#x27;PingFang SC&#x27;] + <code>axes.unicode_minus = False</code>——CJK 需显式指定覆盖字体。</div></div>
 </div>
 
 <div class="tip"><strong>完整示例</strong>：本章所有代码均可直接运行（三库已安装：rsarray 1.2.11 / veloxframe 1.0.3 / rsplotlib 0.3.7）。用户脚本 <code>vswr_analyze.py</code> 即为三库联动的真实案例——veloxframe 读 CSV → rsarray 数值 → rsplotlib 生成 VSWR 分析报告。</div>

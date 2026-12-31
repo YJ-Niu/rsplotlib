@@ -18,6 +18,18 @@ jpeg-decoder = "0.3.2"
 # 不引入新下载）：glyph 缓存需直接引用 ab_glyph 光栅化器与后端 trait 类型。
 ab_glyph = "0.2.33"
 plotters-backend = "0.3.7"
+# P1.4: PDF 输出格式（pdf-writer：类型化 PDF 对象写入器，Typst 团队维护，
+# 无 unsafe、MIT/Apache-2.0 双许可）。rsplotlib 侧自行绘制 content stream ops。
+pdf-writer = "0.16"
+# PDF FontFile2 流压缩（FlateDecode——未压缩 TTF 嵌入使 PDF 达 20MB+；
+# miniz_oxide 已是 pdf-writer 传递依赖，此处显式声明直接引用）。
+miniz_oxide = "0.9.1"
+# P1.4: WebP 输出格式（image-webp：image-rs 项目纯 Rust WebP 编解码，
+# 无损 VP8L 编码，无 unsafe、无 C 依赖——与项目 Rust 纯实现风格一致）。
+image-webp = "0.2"
+# P1.4: TIFF 输出格式（tiff：image-rs 项目纯 Rust TIFF 编解码，RGB8 +
+# LZW/Deflate 编码，MIT——与 image-webp 同生态）。
+tiff = "0.11"
 
 [profile.release]
 opt-level = 3          # 通常 opt-level=2 已经足够，3 可能带来边际收益而时间翻倍

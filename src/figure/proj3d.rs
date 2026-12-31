@@ -135,6 +135,13 @@ pub struct Proj3d {
 
 impl Proj3d {
     /// axes3d.py get_proj：M = persp @ viewM(eye_focal) @ worldM。
+    ///
+    /// box_aspect 归一化（2026-12-21——对齐 mpl set_box_aspect）：mpl 对默认
+    /// (4,4,3) 做 `aspect *= 1.8294640721620434 * 25/24 / norm(aspect)`，得
+    /// [1.1905,1.1905,0.8929]（world box 量级 ~1.19）。rs 此前直接用未归一化
+    /// (4,4,3)（量级 4，3.36× 于 mpl）→ 眼睛 dist=10 相对盒子更近→透视过强→
+    /// z 轴脊线倾角 8° vs mpl 2.6°（xz/yz 面 z 向网格线随之倾斜）。归一化保持
+    /// 4:4:3 比例不变、仅校准量级至 mpl 观感——z 轴近垂直、网格线垂直。
     pub fn build(
         xr: (f64, f64),
         yr: (f64, f64),
@@ -145,6 +152,18 @@ impl Proj3d {
         dist: f64,
         focal_length: f64,
     ) -> Self {
+        // mpl set_box_aspect 归一化：aspect *= 1.8294640721620434 * 25/24 / norm
+        let ba_norm = (box_aspect.0 * box_aspect.0
+            + box_aspect.1 * box_aspect.1
+            + box_aspect.2 * box_aspect.2)
+            .sqrt()
+            .max(1e-12);
+        let ba_scale = 1.8294640721620434 * 25.0 / 24.0 / ba_norm;
+        let box_aspect = (
+            box_aspect.0 * ba_scale,
+            box_aspect.1 * ba_scale,
+            box_aspect.2 * ba_scale,
+        );
         let world_m = world_transformation(xr, yr, zr, Some(box_aspect));
         let r = [0.5 * box_aspect.0, 0.5 * box_aspect.1, 0.5 * box_aspect.2];
         let elev = elev_deg.to_radians();
@@ -224,6 +243,110 @@ pub fn nice_ticks(lo: f64, hi: f64, max_ticks: usize) -> (f64, Vec<f64>) {
         k += 1.0;
     }
     (step, ticks)
+}
+
+/// mpl axis3d.Axis._PLANES：6 个单位立方体面（每轴 2 个平行面，角点索引）。
+/// 角点编号与 mpl _transformed_cube 生成顺序一致（z 面分组）：
+///   k 0-3 = z=min 环 (min,min)→(max,min)→(max,max)→(min,max)；k 4-7 = z=max 环同序。
+///   即 iz=k/4，环内 ix=[0,1,1,0][k%4]、iy=[0,0,1,1][k%4]。
+///   yz 面: (0,3,7,4),(1,2,6,5) | xz 面: (0,1,5,4),(3,2,6,7) | xy 面: (0,1,2,3),(4,5,6,7)
+const PLANES: [[usize; 4]; 6] = [
+    [0, 3, 7, 4],
+    [1, 2, 6, 5],
+    [0, 1, 5, 4],
+    [3, 2, 6, 7],
+    [0, 1, 2, 3],
+    [4, 5, 6, 7],
+];
+
+/// mpl axis3d.Axis._get_coord_info 的 highs 判定：每轴两平行面中「投影 NDC z
+/// 更小（更近相机）」的一面为 high（mpl means_z0 < means_z1，z = 透视除法后的
+/// 第三分量）。返回 [high_x, high_y, high_z]。proj: 已构建的投影。
+pub fn compute_highs(proj: &Proj3d, bounds: [(f64, f64); 3]) -> [bool; 3] {
+    // 8 角点投影 NDC（与 mpl _transformed_cube 同款顺序——z 面分组：k 0-3 = z=min
+    // 环 (min,min)→(max,min)→(max,max)→(min,max)，k 4-7 = z=max 环同序；PLANES
+    // 索引依赖此顺序——位掩码顺序（k&1=x）与 PLANES 不匹配致非默认视角 highs 错）。
+    // clippy 1.101 needless_range_loop 修复：环序计算需同时用 k 的商/余数，改用
+    // enumerate 迭代器形式满足 lint（语义逐字节不变）。
+    let mut corner_ndc = [(0.0f64, 0.0f64, 0.0f64); 8];
+    for (k, slot) in corner_ndc.iter_mut().enumerate() {
+        let iz = k / 4; // 0/1：z 面
+        let r = k % 4; // 环内位置
+        let ix = [0.0f64, 1.0, 1.0, 0.0][r]; // mpl 环序 x 位
+        let iy = [0.0f64, 0.0, 1.0, 1.0][r]; // mpl 环序 y 位
+        let p = (
+            if ix != 0.0 { bounds[0].1 } else { bounds[0].0 },
+            if iy != 0.0 { bounds[1].1 } else { bounds[1].0 },
+            if iz != 0 { bounds[2].1 } else { bounds[2].0 },
+        );
+        *slot = proj.project(p);
+    }
+    // 每轴两平行面（PLANES[2i]/[2i+1]）平均 NDC z 比较——mpl 语义：z 小 = 近
+    let mut highs = [false; 3];
+    for i in 0..3 {
+        let m0: f64 = PLANES[2 * i].iter().map(|&k| corner_ndc[k].2).sum::<f64>() / 4.0;
+        let m1: f64 = PLANES[2 * i + 1]
+            .iter()
+            .map(|&k| corner_ndc[k].2)
+            .sum::<f64>()
+            / 4.0;
+        highs[i] = m0 < m1; // mpl means_z0 < means_z1
+    }
+    highs
+}
+
+/// mpl axis3d.Axis._get_axis_line_edge_points（default position 分支精确移植）。
+/// 算法（ground-truth 探针逐轴验证，_vertical_axis=2 → mm=[minmax,maxmin]）：
+///   edge_point_0 = minmax（coord juggled[0] ← maxmin[juggled[0]]）
+///   edge_point_1 = edge_point_0（coord juggled[1] ← maxmin[juggled[1]]）
+///   minmax[a] = highs[a] ? max : min；maxmin = 反向。
+///   juggled（_AXINFO）：x=(1,0,2), y=(0,1,2), z=(0,2,1)。
+/// 默认视角（highs=[F,T,F]）ground-truth：
+///   x 边 (min_x, min_y, min_z)→(max_x, min_y, min_z)
+///   y 边 (max_x, max_y, min_z)→(max_x, min_y, min_z)
+///   z 边 (max_x, max_y, min_z)→(max_x, max_y, max_z)——右前垂直边（屏幕垂直）
+pub fn tick_edge_points(
+    axis_idx: usize,
+    highs: &[bool; 3],
+    limits: [(f64, f64); 3],
+) -> ((f64, f64, f64), (f64, f64, f64)) {
+    let mins = [limits[0].0, limits[1].0, limits[2].0];
+    let maxs = [limits[0].1, limits[1].1, limits[2].1];
+    let minmax = [
+        if highs[0] { maxs[0] } else { mins[0] },
+        if highs[1] { maxs[1] } else { mins[1] },
+        if highs[2] { maxs[2] } else { mins[2] },
+    ];
+    let maxmin = [
+        if highs[0] { mins[0] } else { maxs[0] },
+        if highs[1] { mins[1] } else { maxs[1] },
+        if highs[2] { mins[2] } else { maxs[2] },
+    ];
+    let juggled: [[usize; 3]; 3] = [[1, 0, 2], [0, 1, 2], [0, 2, 1]];
+    let jg = juggled[axis_idx];
+    let mut e0 = minmax;
+    e0[jg[0]] = maxmin[jg[0]];
+    let mut e1 = e0;
+    e1[jg[1]] = maxmin[jg[1]];
+    ((e0[0], e0[1], e0[2]), (e1[0], e1[1], e1[2]))
+}
+
+/// mpl _get_updated_ticks 的标签偏移量：(tick.pad + default_label_offset=8) ×
+/// deltas_per_point × deltas，deltas_per_point = 48 / (72×(轴宽+高)英寸)，
+/// deltas = (max-min)×0.08（_calc_centers_deltas）。返回各轴 labeldeltas。
+pub fn tick_label_deltas(limits: [(f64, f64); 3], ax_w_in: f64, ax_h_in: f64) -> [f64; 3] {
+    let ax_points = 72.0 * (ax_w_in + ax_h_in);
+    let deltas_per_point = 48.0 / ax_points.max(1e-9);
+    // mpl tick.get_pad() 默认 3.5（xtick.major.pad）+ default_label_offset 8；
+    // ×1.9——2026-12-21 用户要求刻度数字离轴间距在 mpl 基准上再大 90%
+    let pad_pts = (3.5 + 8.0) * 1.9;
+    limits.map(|(lo, hi)| pad_pts * deltas_per_point * (hi - lo) * 0.08)
+}
+
+/// mpl _get_tickdir（_vertical_axis=2 默认行 [1,0,0]）：x 轴 tick 沿 y、y/z 轴
+/// tick 沿 x。ground-truth 探针验证（x:tickdir=1, y:tickdir=0, z:tickdir=0）。
+pub fn tick_dirs_vertical_z() -> [usize; 3] {
+    [1, 0, 0]
 }
 
 #[cfg(test)]

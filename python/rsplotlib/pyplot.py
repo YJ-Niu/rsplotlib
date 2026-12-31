@@ -2112,6 +2112,9 @@ def text(x, y, s, fontdict=None, **kwargs):
     fontweight = kwargs.get('fontweight', fontdict.get('fontweight') if fontdict else None)
     fontstyle = kwargs.get('fontstyle', fontdict.get('fontstyle') if fontdict else None)
     variant = kwargs.get('variant', fontdict.get('variant') if fontdict else None)
+    # 2026-12-30 P2.9：path_effects 透传（mpl patheffects 语义子集——
+    # [withStroke(...), withShadow(...)] 字典列表或字符串简写；None = 无效果）
+    path_effects = kwargs.pop('path_effects', None)
     if not isinstance(s, str):
         s = str(s)
     s = _render_mathtext(s)
@@ -2131,7 +2134,7 @@ def text(x, y, s, fontdict=None, **kwargs):
             # 字体注册失败不影响绘制（会回退到默认 sans-serif）
             pass
 
-    return _rsplotlib.text(x, y, s, fontsize, color, c, family, ha, va, rotation, dx, dy, bbox, fontweight, fontstyle, variant)
+    return _rsplotlib.text(x, y, s, fontsize, color, c, family, ha, va, rotation, dx, dy, bbox, fontweight, fontstyle, variant, path_effects)
 
 
 def axhline(y=0, **kwargs):
@@ -3338,6 +3341,14 @@ def savefig(fname, **kwargs):
         - .png: 便携式网络图形 (位图)
         - .jpg: JPEG 图像
         - .svg: 可缩放矢量图形
+        - .pdf: PDF 文档（矢量 + 字体子集嵌入）
+        - .webp: WebP 图像（默认无损 VP8L——图表内容精确无损且体积优；
+          lossy=True 切有损 VP8 quality 90）
+        - .tif/.tiff: TIFF 图像（地理/医学影像标准格式；默认 LZW 压缩——
+          TIFF 最通用算法；compression= 切 deflate/none）
+        - .ps: PostScript 文档（矢量——学术出版/打印传统格式）
+        - .eps: EPS 文档（PostScript 封装变体——EPSF 头 + 无 showpage，
+          LaTeX/学术插图传统格式）
 
     Args:
         fname: 输出文件名 (含扩展名)
@@ -3345,6 +3356,12 @@ def savefig(fname, **kwargs):
              对于高清晰度出版物, 使用 300 或更高。
         facecolor: 仅覆盖本次保存的图形背景色（不改变 figure 持久状态）
         bbox_inches: 'tight' → 保存前应用智能紧凑布局；None/'standard' → 原样
+        lossy: WebP 有损编码切换（默认 False → 无损 VP8L——图表内容无损更小
+            且精确；True → 有损 VP8 quality 90——照片类内容或极限体积用。
+            实测 image-webp 有损编码器对图表反大于无损：q90 23.5KB > VP8L
+            16.3KB）
+        compression: TIFF 压缩算法（'lzw' 默认——TIFF 最通用 / 'deflate'
+            更高压缩比 / 'none' 无压缩最大兼容；仅 TIFF 格式生效）
         orientation: 接受但不生效（mpl 仅对 PostScript 打印应用该参数，对齐）
         pad_inches, edgecolor, transparent: 暂未支持——显式提供时会
             UserWarning 并忽略（完整实现见审计报告 P0-8 追踪项）
@@ -3354,6 +3371,13 @@ def savefig(fname, **kwargs):
         plt.savefig('figure.png', dpi=300)   # 高分辨率
         plt.savefig('figure.png', facecolor='white', bbox_inches='tight')
         plt.savefig('figure.svg')
+        plt.savefig('figure.pdf')                    # PDF（矢量+字体子集）
+        plt.savefig('figure.webp')                  # WebP（无损默认）
+        plt.savefig('figure.webp', lossy=True)     # WebP 有损 VP8
+        plt.savefig('figure.tiff')                  # TIFF（LZW 默认）
+        plt.savefig('figure.tiff', compression='deflate')  # TIFF Deflate
+        plt.savefig('figure.ps')                   # PostScript（矢量）
+        plt.savefig('figure.eps')                  # EPS（LaTeX 学术插图）
     """
     dpi = kwargs.pop('dpi', None)
     facecolor = kwargs.pop('facecolor', None)
@@ -3361,6 +3385,10 @@ def savefig(fname, **kwargs):
     fmt = kwargs.pop('format', None)
     quality = kwargs.pop('quality', None)
     bbox_inches = kwargs.pop('bbox_inches', None)
+    # WebP lossy（2026-12-30 P1.4——默认无损 VP8L / lossy=True 切有损 VP8）
+    lossy = kwargs.pop('lossy', None)
+    # TIFF compression（2026-12-30 P1.4——lzw 默认 / deflate / none）
+    compression = kwargs.pop('compression', None)
     # 未支持参数：显式告警而非静默丢弃（P0-8，2026-12-05）
     if kwargs.pop('pad_inches', None) is not None:
         warnings.warn("savefig: pad_inches 暂未支持（紧凑布局引擎无 pad 参数），已忽略", stacklevel=2)
@@ -3384,9 +3412,22 @@ def savefig(fname, **kwargs):
         # 支持——显式告警忽略（mpl 支持——子集记录）
         warnings.warn(f"savefig: bbox_inches={bbox_inches!r} 仅支持 'tight'/'standard'/None（数值裁剪框暂未支持），已忽略", stacklevel=2)
         bbox_inches = None
-    if quality is not None and fmt not in (None, 'jpg', 'jpeg') and not str(fname).lower().endswith(('.jpg', '.jpeg')):
-        warnings.warn("savefig: quality 仅对 JPEG 输出生效，已忽略", stacklevel=2)
+    if quality is not None and fmt not in (None, 'jpg', 'jpeg', 'webp') and not str(fname).lower().endswith(('.jpg', '.jpeg', '.webp')):
+        warnings.warn("savefig: quality 仅对 JPEG/WebP 有损输出生效，已忽略", stacklevel=2)
         quality = None
+    # compression 仅对 TIFF 生效（2026-12-30 P1.4）——非 TIFF 显式告警忽略。
+    # 判据：fmt 显式给定且非 'tiff'，或 fmt 未给定但扩展名非 .tif/.tiff。
+    # （fmt=None 时不在此排除——须落到扩展名判断；此前 None in 排除元组致
+    # 无显式 format 的 PNG 路径告警短路不触发。）
+    _is_tiff_target = fmt == 'tiff' or (
+        fmt is None and str(fname).lower().endswith(('.tif', '.tiff'))
+    )
+    if compression is not None and not _is_tiff_target:
+        warnings.warn("savefig: compression 仅对 TIFF 输出生效，已忽略", stacklevel=2)
+        compression = None
+    if compression is not None and compression not in ('lzw', 'deflate', 'none'):
+        warnings.warn(f"savefig: compression={compression!r} 仅支持 'lzw'/'deflate'/'none'，已忽略", stacklevel=2)
+        compression = None
     if kwargs:
         warnings.warn(f"savefig: 不支持的关键字参数 {sorted(kwargs)} 已忽略", stacklevel=2)
 
@@ -3396,10 +3437,10 @@ def savefig(fname, **kwargs):
         # （mpl tight 语义——裁剪到内容边界 + 12px pad；此前仅 tight_layout 不
         # 裁剪——固定 cell 边距致图四周留白 12-16% 远大于 mpl ~2%）。tight_layout
         # 调用移除——裁剪已覆盖语义且 tight_layout 会把内容外推扩大裁剪区域。
-        fig.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches)
+        fig.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches, lossy=lossy, compression=compression)
         return
     # 无 Figure 时回退到模块级
-    _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches)
+    _rsplotlib.savefig(fname, dpi, facecolor, fmt, quality, bbox_inches=bbox_inches, lossy=lossy, compression=compression)
 
 
 def show(**kwargs):
@@ -3434,6 +3475,63 @@ def gca(*args, **kwargs) -> Axes:
 def gcf(**kwargs) -> Figure:
     """获取当前 Figure。"""
     return _rsplotlib.gcf()
+
+
+def inset_axes(rect, ax=None, **kwargs):
+    """在父 Axes 内部按比例放置内嵌子图（mpl inset_axes 语义子集——P2.9）。
+
+    `rect` 为 [left, bottom, width, height]——**父 Axes 使用区分数**（0-1
+    相对父轴数据区，mpl inset_axes 同款语义）。换算到 figure 分数后经
+    Figure.add_axes 放置：
+
+        fig_rect_l = parent_l + rect_l × parent_w
+        fig_rect_b = parent_b + rect_b × parent_h
+        fig_rect_w = rect_w × parent_w
+        fig_rect_h = rect_h × parent_h
+
+    Args:
+        rect: [left, bottom, width, height]（父轴使用区分数，4 元素序列）
+        ax: 父 Axes；None（默认）→ 当前 Axes（plt.gca）
+        **kwargs: 应用到我返回的新 Axes（xlabel/title 等——plt.axes 同款）
+
+    Returns:
+        Axes: 新建的内嵌子图（已设为当前 Axes——sca 语义，后续 plt.* 作用其上）
+
+    用法:
+        fig, ax = plt.subplots()
+        ax.plot(t, s1)
+        inset = plt.inset_axes([0.6, 0.1, 0.35, 0.35])  # 轴内右下角放大镜
+        inset.plot(t[10:40], s2[10:40])
+
+    与 mpl 差异（子集记录）：① `ax.inset_axes` 方法形态未接线（用
+    plt.inset_axes(rect, ax=parent) 等价）② transform= 参数不支持（仅
+    父轴数据区分数——mpl 支持 blend 变换子集外）③ 父轴 position 须非
+    None（创建期注入恒满足——防御 None 抛 ValueError）。
+    """
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4:
+        raise ValueError(
+            "inset_axes(): rect 参数必须为 [left, bottom, width, height] 四个值"
+        )
+    rl, rb, rw, rh = (float(v) for v in rect)
+
+    parent = ax if ax is not None else gca()
+    parent_pos = parent.get_position()
+    if parent_pos is None:
+        raise ValueError(
+            "inset_axes(): 父 Axes 无 position（创建期未注入——不支持该形态）"
+        )
+    pl, pb, pw, ph = parent_pos
+
+    # 父轴使用区分数 → figure 分数（mpl inset_axes 换算语义）
+    fig = _get_figure()
+    if fig is None:
+        fig = figure()
+    new_ax = fig.add_axes([pl + rl * pw, pb + rb * ph, rw * pw, rh * ph])
+    if kwargs:
+        new_ax.set(**kwargs)
+    # sca 语义：新轴设为当前（mpl inset_axes 返回后用户常直接绘制）
+    sca(new_ax)
+    return new_ax
 
 
 def sca(ax):
@@ -4247,6 +4345,33 @@ def _patch_figure_add_subplot():
         if len(args) == 0:
             # matplotlib: add_subplot() 等价于 add_subplot(1, 1, 1)
             args = (1, 1, 1)
+        # 3D 路由（projection='3d'）：与 plt.subplot 同款——创建 Axes3D 推入
+        # axes3d_list（渲染分派靠该列表非空）。此前 add_subplot(projection='3d')
+        # 误创建 2D Axes（无 plot_surface/scatter3d/view_init 等方法）。
+        projection = kwargs.pop('projection', None)
+        if projection is not None and str(projection).lower() == '3d':
+            if len(args) == 1 and isinstance(args[0], int) and not isinstance(args[0], bool):
+                # 三位整数形式（如 131）：拆成 (nrows, ncols, index)
+                pos = args[0]
+                if 100 <= pos <= 999:
+                    args = (pos // 100, (pos // 10) % 10, pos % 10)
+                else:
+                    args = (1, 1, 1)
+            elif len(args) == 3:
+                pass  # 已是 (nrows, ncols, index)
+            else:
+                args = (1, 1, 1)
+            nrows, ncols, index = args
+            if isinstance(index, tuple):
+                index = index[0] if index else 1
+            ax = self.add_subplot_3d(nrows, ncols, index)
+            if kwargs:
+                # Axes3D 无 .set()——逐个 setattr 常用属性（title/labels/limits）
+                for k, v in kwargs.items():
+                    setter = f'set_{k}'
+                    if hasattr(ax, setter):
+                        getattr(ax, setter)(v)
+            return ax
         if len(args) == 1:
             ax = _orig_add_subplot(self, args[0])
         elif len(args) == 3:
@@ -4446,6 +4571,12 @@ def _patch_axes():
         pairs, _ = _parse_plot_args(args, kwargs)
         lines = []
         markevery = kwargs.get('markevery')
+        # 2026-12-31：clip_on 接线（mpl Artist.set_clip_on——创建后经句柄应用）。
+        # pop 避免落 Rust 层未支持键告警；None（未指定）→ 保持默认 true。
+        clip_on = kwargs.pop('clip_on', None)
+        # 2026-12-31：clip_path 接线（mpl Artist.set_clip_path——创建后经句柄应用）。
+        # None（未指定）→ 无自定义裁剪（默认）。
+        clip_path = kwargs.pop('clip_path', None)
         for x, y, fmt in pairs:
             call_kwargs = dict(kwargs)
             if fmt:
@@ -4502,6 +4633,16 @@ def _patch_axes():
                 self.set_xticks(list(range(len(x_tick_labels))), x_tick_labels)
             if y_tick_labels is not None:
                 self.set_yticks(list(range(len(y_tick_labels))), y_tick_labels)
+        # 2026-12-31：clip_on 应用到返回的 Line2D 句柄（mpl set_clip_on 语义）。
+        if clip_on is not None:
+            for line in lines:
+                if hasattr(line, "set_clip_on"):
+                    line.set_clip_on(bool(clip_on))
+        # 2026-12-31：clip_path 应用到返回的 Line2D 句柄（mpl set_clip_path 语义）。
+        if clip_path is not None:
+            for line in lines:
+                if hasattr(line, "set_clip_path"):
+                    line.set_clip_path(clip_path)
         # matplotlib: plot() 返回 Line2D 列表, 支持 `l, = ax.plot(...)` 解包。
         return lines
 
@@ -5748,6 +5889,9 @@ def _patch_axes():
         transform = kwargs.pop('transform', None)
         bbox = kwargs.pop('bbox', None)
         clip_on = kwargs.pop('clip_on', None)
+        # 2026-12-31：clip_path 接线（mpl Artist.set_clip_path——创建后经句柄应用）。
+        # None（未指定）→ 无自定义裁剪（默认）。
+        clip_path = kwargs.pop('clip_path', None)
         alpha = kwargs.pop('alpha', None)
         weight = kwargs.pop('weight', None)
         # 字体样式三参显式直通（2026-12-13——与 set_title 族统一行为；此前
@@ -5766,6 +5910,9 @@ def _patch_axes():
             variant = fontdict.get('variant')
         dx = kwargs.pop('dx', None)
         dy = kwargs.pop('dy', None)
+        # 2026-12-30 P2.9：path_effects 透传（mpl patheffects 语义子集——
+        # [withStroke(...), withShadow(...)] 字典列表或字符串简写；None = 无效果）
+        path_effects = kwargs.pop('path_effects', None)
         # 别名兼容（mpl Text 属性名 kwargs）
         if fontsize is None:
             fontsize = kwargs.pop('size', None)
@@ -5799,7 +5946,17 @@ def _patch_axes():
         if rotation is None:
             rotation = 0.0
         s_rendered = _render_mathtext(s)
-        return _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox, fontweight, fontstyle, variant)
+        handle = _orig_text(self, x, y, s_rendered, fontsize, color, c, family, horizontalalignment, verticalalignment, rotation, dx, dy, bbox, fontweight, fontstyle, variant, path_effects)
+        # 2026-12-31：clip_on 接线（mpl Artist.set_clip_on——此前 pop 忽略）。
+        # 创建后经句柄 set_clip_on 应用（Text 句柄已有该方法——避免改 Rust
+        # text 签名增参）。clip_on=None（未指定）→ 保持默认 true（不触碰）。
+        if clip_on is not None and hasattr(handle, "set_clip_on"):
+            handle.set_clip_on(bool(clip_on))
+        # 2026-12-31：clip_path 接线（mpl Artist.set_clip_path——创建后经句柄应用）。
+        # None（未指定）→ 无自定义裁剪（默认）。
+        if clip_path is not None and hasattr(handle, "set_clip_path"):
+            handle.set_clip_path(clip_path)
+        return handle
 
     _rs.Axes.text = _text
 
@@ -6145,6 +6302,7 @@ def _patch_axes():
             # 及鸭型协议对象）——Python 侧预计算顶点，Rust 侧渲染填充/描边多边形
             # 2026-12-19 item 5：linestyle 透传（此前不传——描边恒实线，
             # Circle(linestyle='--') 被忽略）
+            # 2026-12-30 P2.9：hatch 透传（mpl Patch hatch——填充图案平行线族）
             vertices, closed = patch._patch_payload()
             self.add_patch_data(
                 [(float(v[0]), float(v[1])) for v in vertices],
@@ -6155,6 +6313,7 @@ def _patch_axes():
                 1.0 if getattr(patch, "linewidth", None) is None else float(patch.linewidth),
                 1.0 if getattr(patch, "alpha", None) is None else float(patch.alpha),
                 getattr(patch, "linestyle", None),
+                getattr(patch, "hatch", None),
             )
         else:
             # 停止静默丢弃（quick win 12，2026-12-05）：未知补丁类型必须显式报错

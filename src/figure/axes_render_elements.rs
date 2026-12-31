@@ -1284,6 +1284,460 @@ where
     }
 }
 
+// ==================== P2.9 hatch 填充图案（2026-12-30） ====================
+
+/// mpl Patch hatch 图案字符 → 平行线角度（度）与是否圆点族。
+///
+/// mpl 14 基础图案子集（`patheffects`/`hatch` 扩展集外）：
+/// - '/' = 45°（/ 向右上）、'\\' = -45°（\ 向右下）
+/// - '|' = 90°（竖线）、'-' = 0°（横线）
+/// - '+' = 0°+90°（网格）、'x' = 45°+-45°（交叉）
+/// - '*' = 45°+-45°+0°+90°（米字——x 与 + 的并集）
+/// - '.' = 点阵（45° 方向的点——渲染为短划线近似）
+/// - 'o'/'O' = 圆圈族（渲染为 45° 短划线近似——真圆需逐点工程，子集记录）
+///
+/// 组合串（如 'xx//'）= 各字符图案并集。未知字符忽略（mpl 同款宽松）。
+fn parse_hatch_pattern(hatch: &str) -> Vec<(f64, bool)> {
+    // (角度, 是否点族)——点族 '.'/'o'/'O' 渲染为短划线（dash 近似）
+    let mut angles: Vec<(f64, bool)> = Vec::new();
+    for ch in hatch.chars() {
+        match ch {
+            '/' => angles.push((45.0, false)),
+            '\\' => angles.push((-45.0, false)),
+            '|' => angles.push((90.0, false)),
+            '-' => angles.push((0.0, false)),
+            '+' => {
+                angles.push((0.0, false));
+                angles.push((90.0, false));
+            }
+            'x' | 'X' => {
+                angles.push((45.0, false));
+                angles.push((-45.0, false));
+            }
+            '*' => {
+                angles.push((45.0, false));
+                angles.push((-45.0, false));
+                angles.push((0.0, false));
+                angles.push((90.0, false));
+            }
+            '.' => angles.push((45.0, true)),
+            'o' | 'O' => angles.push((45.0, true)),
+            _ => {} // 未知字符忽略（mpl 宽松语义）
+        }
+    }
+    // 去重（组合串重复字符不重复画）——f64 不可 Hash/Eq，用 bits 去重
+    let mut seen = std::collections::HashSet::new();
+    angles.retain(|a| seen.insert((a.0.to_bits(), a.1)));
+    angles
+}
+
+/// 直线裁剪到多边形：返回直线（由角度 + 偏移定义）与多边形的交线段集。
+///
+/// hatch 平行线族核心：对每个偏移 t，直线 L_t 与多边形 P 求交——
+/// 交线段 = L_t 被 P 边界截出的部分（可能多段——凹多边形）。
+///
+/// 算法：直线参数化 P(t) = O + t·D（O = 方向法向锚点，D = 平行线方向单位向量）；
+/// 逐多边形边求交（边参数化 Q(s) = V0 + s·(V1-V0)，s∈[0,1]）——解 2×2 线性
+/// 方程组得 (t, s)，s∈[0,1] 且 t 有限 → 交点。交点按 t 排序后相邻配对 =
+/// 交线段（奇偶规则——偶数交点围成的内部段）。
+fn clip_line_to_polygon(
+    polygon: &[(f64, f64)],
+    dir: (f64, f64),
+    offset: f64,
+    normal: (f64, f64),
+) -> Vec<[(f64, f64); 2]> {
+    // 直线：{ P | P·normal = offset }，方向 dir ⊥ normal。
+    // 逐边求交：边 V0→V1 参数化 Q(s) = V0 + s·(V1-V0)。
+    // Q(s)·normal = offset → s = (offset - V0·normal) / ((V1-V0)·normal)。
+    // 分母 ≈ 0（边平行于直线）→ 跳过（共线边不计——hatch 视觉无影响）。
+    let mut inters: Vec<f64> = Vec::new(); // t 值（沿 dir 的参数）
+    let n = polygon.len();
+    for i in 0..n {
+        let v0 = polygon[i];
+        let v1 = polygon[(i + 1) % n];
+        let edge = (v1.0 - v0.0, v1.1 - v0.1);
+        let denom = edge.0 * normal.0 + edge.1 * normal.1;
+        if denom.abs() < 1e-12 {
+            continue; // 边平行于 hatch 线——无交点
+        }
+        let v0n = v0.0 * normal.0 + v0.1 * normal.1;
+        let s = (offset - v0n) / denom;
+        if (0.0..=1.0).contains(&s) {
+            // 交点 = v0 + s·edge；t = 交点·dir（沿 dir 的参数——排序用）
+            let px = v0.0 + s * edge.0;
+            let py = v0.1 + s * edge.1;
+            let t = px * dir.0 + py * dir.1;
+            inters.push(t);
+        }
+    }
+    if inters.len() < 2 {
+        return Vec::new(); // 无交点/单交点（切线——忽略）
+    }
+    inters.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    // 相邻配对（奇偶规则：[t0,t1], [t2,t3], ... = 内部交线段）
+    let mut segments = Vec::new();
+    let mut wi = 0;
+    while wi + 1 < inters.len() {
+        let t0 = inters[wi];
+        let t1 = inters[wi + 1];
+        if (t1 - t0).abs() > 1e-9 {
+            // t → 2D 点：P = t·dir + offset·normal（dir⊥normal 单位正交基）
+            let p0 = (
+                t0 * dir.0 + offset * normal.0,
+                t0 * dir.1 + offset * normal.1,
+            );
+            let p1 = (
+                t1 * dir.0 + offset * normal.0,
+                t1 * dir.1 + offset * normal.1,
+            );
+            segments.push([p0, p1]);
+        }
+        wi += 2;
+    }
+    segments
+}
+
+// ==================== clip_path 自定义路径裁剪（2026-12-31） ====================
+
+/// Sutherland-Hodgman 多边形裁剪：把 `subject` 多边形裁剪到 `clip` 凸多边形
+/// 内，返回裁剪后的多边形顶点序列（空 = subject 完全在 clip 外）。
+///
+/// 算法：逐 clip 边（半平面）裁剪 subject——保留内侧顶点、跨界边求交点。
+/// clip 为凸多边形时正确（mpl clip_path 常见矩形/圆形逼近）；凹 clip 为
+/// 近似（子集记录——完整凹裁剪需路径布尔运算，后续工程）。
+///
+/// 数据坐标空间应用（渲染臂在 tx/ty 尺度映射前调用——与 mpl clip_path
+/// 数据坐标语义一致）。顶点序：subject/clip 均按顺时针或逆时针一致即可
+/// （S-H 对方向不敏感——内侧判定用叉积符号自适应）。
+fn sutherland_hodgman_clip(subject: &[(f64, f64)], clip: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    if subject.len() < 3 || clip.len() < 3 {
+        // 退化：顶点不足——不裁剪（返回原 subject 副本，渲染臂自行处理）
+        return subject.to_vec();
+    }
+    // clip 边方向（自适应内侧：计算 clip 有向面积确定逆/顺时针）
+    let mut area2 = 0.0;
+    let n = clip.len();
+    for i in 0..n {
+        let (x1, y1) = clip[i];
+        let (x2, y2) = clip[(i + 1) % n];
+        area2 += x1 * y2 - x2 * y1;
+    }
+    let positive = area2 >= 0.0; // clip 逆时针（面积正）→ 内侧 = 叉积 ≥ 0
+
+    let mut output: Vec<(f64, f64)> = subject.to_vec();
+    let m = clip.len();
+    for i in 0..m {
+        if output.is_empty() {
+            break;
+        }
+        let (cx1, cy1) = clip[i];
+        let (cx2, cy2) = clip[(i + 1) % m];
+        let dx = cx2 - cx1;
+        let dy = cy2 - cy1;
+        // 内侧判定叉积：cross = dx·(py-cy1) - dy·(px-cx1)
+        // positive clip：内侧 cross ≥ 0；negative clip：内侧 cross ≤ 0
+        let input = std::mem::take(&mut output);
+        output.clear();
+        let inp_len = input.len();
+        for j in 0..inp_len {
+            let (px, py) = input[j];
+            let (qx, qy) = input[(j + 1) % inp_len];
+            let cross_p = dx * (py - cy1) - dy * (px - cx1);
+            let cross_q = dx * (qy - cy1) - dy * (qx - cx1);
+            let p_inside = if positive {
+                cross_p >= -1e-12
+            } else {
+                cross_p <= 1e-12
+            };
+            let q_inside = if positive {
+                cross_q >= -1e-12
+            } else {
+                cross_q <= 1e-12
+            };
+            if p_inside {
+                output.push((px, py)); // P 在内侧——保留 P
+            }
+            if p_inside != q_inside {
+                // P/Q 一内一外——求交点（线段 PQ 与 clip 边所在直线）
+                // 参数 t：P + t·(Q-P) 在直线上 → cross = 0
+                // dx·(py + t·(qy-py) - cy1) - dy·(px + t·(qx-px) - cx1) = 0
+                let dpy = qy - py;
+                let dpx = qx - px;
+                let denom = dx * dpy - dy * dpx;
+                if denom.abs() > 1e-12 {
+                    let t = (dx * (cy1 - py) - dy * (cx1 - px)) / denom;
+                    let t = t.clamp(0.0, 1.0); // clamp 防数值溢出（切线情形）
+                    output.push((px + t * dpx, py + t * dpy));
+                }
+            }
+        }
+    }
+    output
+}
+
+/// 点-in-多边形判定（ray casting 奇偶规则）：点是否在多边形内。
+/// Text clip_path 门控用——文本位置在路径外 → 不绘制。
+fn point_in_polygon(pt: (f64, f64), polygon: &[(f64, f64)]) -> bool {
+    if polygon.len() < 3 {
+        return true; // 退化多边形——不裁剪（保守：视为在内）
+    }
+    let (px, py) = pt;
+    let n = polygon.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (x1, y1) = polygon[i];
+        let (x2, y2) = polygon[(i + 1) % n];
+        // 射线从 P 向右水平延伸——计数与边的交点
+        if ((y1 > py) != (y2 > py)) && (px < (x2 - x1) * (py - y1) / (y2 - y1) + x1) {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// 线段裁剪到凸多边形（Cyrus-Beck 算法）：返回线段在多边形内的部分
+/// （参数区间 [t_enter, t_exit] ⊆ [0, 1]）；None = 线段完全在外。
+///
+/// clip_path 对 Line/polyline 的正确裁剪原语——逐段应用（折线是开放
+/// 路径，非闭合多边形——Sutherland-Hodgman 不适用，会引入假闭合边）。
+/// 每条线段 P(t) = A + t·(B-A)，t∈[0,1]，对凸多边形每边（外法向 N、
+/// 边上点 C）解约束 N·(P(t) - C) ≤ 0 的 t 区间，取交集。
+fn clip_segment_to_convex_polygon(
+    a: (f64, f64),
+    b: (f64, f64),
+    polygon: &[(f64, f64)],
+) -> Option<((f64, f64), (f64, f64))> {
+    if polygon.len() < 3 {
+        return Some((a, b)); // 退化多边形——不裁剪
+    }
+    // 凸多边形定向（有向面积符号）——确定外法向方向
+    let mut area2 = 0.0;
+    let n = polygon.len();
+    for i in 0..n {
+        let (x1, y1) = polygon[i];
+        let (x2, y2) = polygon[(i + 1) % n];
+        area2 += x1 * y2 - x2 * y1;
+    }
+    let positive = area2 >= 0.0; // CCW → 外法向 = 边方向右旋 (ey, -ex)
+
+    let (ax, ay) = a;
+    let (bx, by) = b;
+    let dx = bx - ax;
+    let dy = by - ay;
+
+    let mut t_enter = 0.0f64;
+    let mut t_exit = 1.0f64;
+
+    for i in 0..n {
+        let (cx, cy) = polygon[i];
+        let (nx2, ny2) = polygon[(i + 1) % n];
+        // 边方向 (ex, ey) = C_{i+1} - C_i；外法向 N = (ey, -ex)（CCW）或反向（CW）
+        let ex = nx2 - cx;
+        let ey = ny2 - cy;
+        let (nox, noy) = if positive { (ey, -ex) } else { (-ey, ex) };
+        // 约束：N·(P(t) - C) ≤ 0 → N·(A - C) + t·N·D ≤ 0
+        let f = nox * (ax - cx) + noy * (ay - cy);
+        let g = nox * dx + noy * dy;
+        if g.abs() < 1e-12 {
+            // 线段平行于边——若 f > 0 则完全在外（无解）
+            if f > 1e-12 {
+                return None;
+            }
+            continue; // f ≤ 0：整段在边内侧，无约束
+        }
+        let t = -f / g;
+        if g < 0.0 {
+            t_enter = t_enter.max(t); // 进入内侧
+        } else {
+            t_exit = t_exit.min(t); // 离开内侧
+        }
+        if t_enter > t_exit {
+            return None; // 区间空——线段完全在外
+        }
+    }
+    if t_enter > t_exit || t_exit < 0.0 || t_enter > 1.0 {
+        return None;
+    }
+    let t0 = t_enter.max(0.0);
+    let t1 = t_exit.min(1.0);
+    Some(((ax + t0 * dx, ay + t0 * dy), (ax + t1 * dx, ay + t1 * dy)))
+}
+
+/// 折线（polyline）裁剪到凸多边形：逐段 Cyrus-Beck 裁剪，保留在 polygon
+/// 内的线段段（连续 in-bounds 段合并为 polyline——gap 处断开）。
+///
+/// clip_path 对 Line 元素的正确裁剪：折线是开放路径，逐段裁剪后仅保留
+/// 多边形内部分（越界段剔除——与 mpl clip_path 数据裁剪语义一致）。
+/// 返回裁剪后的线段集（每段 = 连续顶点序列；空 = 折线完全在外）。
+fn clip_polyline_to_polygon(
+    polyline: &[(f64, f64)],
+    polygon: &[(f64, f64)],
+) -> Vec<Vec<(f64, f64)>> {
+    if polyline.len() < 2 {
+        return Vec::new();
+    }
+    if polygon.len() < 3 {
+        // 退化——原样返回单段（不裁剪）
+        return vec![polyline.to_vec()];
+    }
+    let mut result: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut current: Vec<(f64, f64)> = Vec::new();
+    for i in 0..polyline.len() - 1 {
+        let (a, b) = (polyline[i], polyline[i + 1]);
+        match clip_segment_to_convex_polygon(a, b, polygon) {
+            Some((ca, cb)) => {
+                // 段在内侧——追加到当前连续段（首点衔接前段终点）
+                if current.is_empty() {
+                    current.push(ca);
+                } else {
+                    let last = *current.last().unwrap();
+                    if (last.0 - ca.0).abs() > 1e-9 || (last.1 - ca.1).abs() > 1e-9 {
+                        current.push(ca); // gap 后重新进入——插入衔接点
+                    }
+                }
+                current.push(cb);
+            }
+            None => {
+                // 段完全在外——flush 当前连续段（gap 断开）
+                if current.len() >= 2 {
+                    result.push(std::mem::take(&mut current));
+                } else {
+                    current.clear();
+                }
+            }
+        }
+    }
+    if current.len() >= 2 {
+        result.push(current);
+    }
+    result
+}
+
+/// hatch 填充图案渲染：平行线族按角度铺满多边形（clip_line_to_polygon 裁剪）。
+///
+/// 线间距 = 6px（mpl hatch 默认 ~6px @ dpi——子集固定值）；点族（'.'/'o'）
+/// 渲染为短划线（dash 2px + gap 4px 近似——真圆/点需逐点工程）。
+/// 线色 = hatch_color（调用方传入——edge 色或 face 加深色）。
+#[allow(clippy::too_many_arguments)]
+fn draw_hatch_lines<DB: DrawingBackend>(
+    chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
+    polygon: &[(f64, f64)],
+    closed: bool,
+    hatch: &str,
+    hatch_color: &plotters::style::RGBColor,
+    alpha: f64,
+    bitmap: bool,
+    x_min: f64,
+    x_max: f64,
+    y_min: f64,
+    y_max: f64,
+    font_scale: f64,
+) -> PyResult<()>
+where
+    DB::ErrorType: 'static,
+{
+    if polygon.len() < 3 || hatch.is_empty() {
+        return Ok(());
+    }
+    let pattern = parse_hatch_pattern(hatch);
+    if pattern.is_empty() {
+        return Ok(());
+    }
+
+    // 像素↔数据换算（与 Patch 臂描边段同款——绘图区像素尺寸反解每像素数据量）
+    let (pw, ph) = chart.plotting_area().dim_in_pixel();
+    let x_per_pix = if pw > 0 {
+        (x_max - x_min) / pw as f64
+    } else {
+        1.0
+    };
+    let y_per_pix = if ph > 0 {
+        (y_max - y_min) / ph as f64
+    } else {
+        1.0
+    };
+    // hatch 线间距：6px（mpl 默认子集）——数据单位
+    let spacing = 6.0 * ((x_per_pix + y_per_pix) / 2.0).max(1e-9);
+    // 点族短划线长度：2px（数据单位）
+    let dot_len = 2.0 * ((x_per_pix + y_per_pix) / 2.0).max(1e-9);
+
+    // 多边形质心（平行线族偏移基准——绕质心对称铺线保证覆盖）
+    let cx = polygon.iter().map(|p| p.0).sum::<f64>() / polygon.len() as f64;
+    let cy = polygon.iter().map(|p| p.1).sum::<f64>() / polygon.len() as f64;
+    // 多边形包围盒对角线半长（偏移范围——保证铺满）
+    let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
+    for &(px, py) in polygon {
+        min_x = min_x.min(px);
+        max_x = max_x.max(px);
+        min_y = min_y.min(py);
+        max_y = max_y.max(py);
+    }
+    let diag = ((max_x - min_x).powi(2) + (max_y - min_y).powi(2)).sqrt();
+    let half_span = (diag / 2.0 + spacing).ceil();
+
+    // 线宽：1px（hatch 线细——mpl hatch linewidth 默认 1）
+    let lw_px = (1.0 * font_scale).max(1.0);
+
+    for &(angle_deg, is_dots) in &pattern {
+        let rad = angle_deg.to_radians();
+        // 平行线方向（沿 angle）与法向（⊥ angle——偏移轴）
+        let dir = (rad.cos(), rad.sin());
+        let normal = (-rad.sin(), rad.cos()); // ⊥ dir（单位正交）
+
+        // 偏移序列：绕质心对称（-half_span..+half_span 步长 spacing）
+        let centroid_offset = cx * normal.0 + cy * normal.1;
+        let mut offset = centroid_offset - half_span;
+        while offset <= centroid_offset + half_span {
+            let segments = clip_line_to_polygon(polygon, dir, offset, normal);
+            for seg in &segments {
+                if is_dots {
+                    // 点族：线段中点附近短划线（dash 近似——真圆逐点工程外）
+                    let mx = (seg[0].0 + seg[1].0) / 2.0;
+                    let my = (seg[0].1 + seg[1].1) / 2.0;
+                    let h = dot_len / 2.0;
+                    let dash = [
+                        (mx - dir.0 * h, my - dir.1 * h),
+                        (mx + dir.0 * h, my + dir.1 * h),
+                    ];
+                    render_polyline(
+                        chart,
+                        &dash,
+                        hatch_color,
+                        lw_px,
+                        "butt",
+                        bitmap,
+                        x_min,
+                        x_max,
+                        y_min,
+                        y_max,
+                        alpha,
+                    )?;
+                } else {
+                    render_polyline(
+                        chart,
+                        &[seg[0], seg[1]],
+                        hatch_color,
+                        lw_px,
+                        "butt",
+                        bitmap,
+                        x_min,
+                        x_max,
+                        y_min,
+                        y_max,
+                        alpha,
+                    )?;
+                }
+            }
+            // 点族：沿每段再按 dot_len 间距撒点（真点阵近似）——子集简化为
+            // 单短划线/段（视觉密度足够；精确点阵需逐点工程）
+            offset += spacing;
+        }
+    }
+    let _ = closed; // 闭合性由 polygon 顶点序保证（clip 按环处理）
+    Ok(())
+}
+
 /// 网格分层。
 ///
 /// matplotlib 默认 `axes.axisbelow = 'line'`：网格线（zorder≈1.5）绘制在填充
@@ -1677,11 +2131,14 @@ where
 pub fn render_elements<DB: DrawingBackend>(
     chart: &mut ChartContext<DB, Cartesian2d<RangedCoordf64, RangedCoordf64>>,
     elements: &[PlotElement],
+    z_orders: &[i32],
     layer: GridLayer,
     font_scale: f64,
     marker_scale: f64,
     xscale: crate::figure::scale::AxisScale,
     yscale: crate::figure::scale::AxisScale,
+    x_broken: Option<&crate::figure::broken_axis::BrokenAxis>,
+    y_broken: Option<&crate::figure::broken_axis::BrokenAxis>,
     x_min: f64,
     x_max: f64,
     y_min: f64,
@@ -1691,16 +2148,45 @@ pub fn render_elements<DB: DrawingBackend>(
 where
     DB::ErrorType: 'static,
 {
+    // P1.3 zorder（2026-12-30）：渲染前按 (zorder, 原序) 稳定排序——同 z
+    // 保持插入序（mpl 语义），跨 z 低→高（后绘制者在上）。z_orders 为空/
+    // 短于 elements 时回退原序（防御：旧调用路径零行为变化）。
+    let order: Vec<usize> = if z_orders.len() >= elements.len() && !z_orders.is_empty() {
+        let mut idx: Vec<usize> = (0..elements.len()).collect();
+        idx.sort_by(|&a, &b| {
+            z_orders[a].cmp(&z_orders[b]).then(a.cmp(&b)) // 稳定：同 z 保持原序
+        });
+        idx
+    } else {
+        (0..elements.len()).collect()
+    };
+
     // P0-14：统一尺度变换（linear 恒等/log10/symlog 分段连续——AxisScale::forward；
     // symlog 天然处理 0/负值，log 仍对非正值给 -inf 由下游跳过）
-    let tx = |v: f64| xscale.forward(v);
-    let ty = |v: f64| yscale.forward(v);
+    // P2.9 brokenaxes（2026-12-31）：断裂轴组合——数据坐标先经 BrokenAxis::forward
+    // （区间压缩/移除）再经 AxisScale::forward（log/linear）。None/空 = 恒等
+    // （零开销——既有路径行为不变）。
+    let tx = |v: f64| {
+        let v = match x_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(v),
+            _ => v,
+        };
+        xscale.forward(v)
+    };
+    let ty = |v: f64| {
+        let v = match y_broken {
+            Some(ba) if !ba.is_empty() => ba.forward(v),
+            _ => v,
+        };
+        yscale.forward(v)
+    };
 
     // 相邻 fill-only Patch 的填充聚合缓冲：一次 draw_series 绘制全部
     // （hexbin/quiver 场景——消除逐多边形的 draw_series per-call 开销）。
     // flush 时机：非 Patch 元素前（保持 z 序）；带 edge 的 Patch 走原路径。
     let mut pending: Vec<Polygon<(f64, f64)>> = Vec::new();
-    for el in elements {
+    for &ei in &order {
+        let el = &elements[ei];
         if !pending.is_empty() && !matches!(el, PlotElement::Patch { .. }) {
             chart
                 .draw_series(pending.drain(..))
@@ -1738,9 +2224,39 @@ where
                 markevery,
                 label: _,
                 visible: _, // 循环顶部预检已跳过不可见 Line，臂内无需消费
+                clip_on: _, // Line 臂 clip_on 门控预留（plotters 天然裁剪——子集记录）
+                clip_path,
             } => {
                 let col = parse_color(color, *color_idx).unwrap_or(default_color(*color_idx));
                 let rgb = to_plotters_color(col);
+                // 2026-12-31：clip_path 自定义路径裁剪（mpl Artist.set_clip_path
+                // 语义子集）——数据坐标空间逐段 Cyrus-Beck 裁剪到 clip 凸多边形
+                // 内（越界段剔除）。折线是开放路径——clip_polyline_to_polygon 逐段
+                // 裁剪（非 Sutherland-Hodgman 多边形裁剪——后者会引入假闭合边）。
+                // None = 无裁剪（既有路径零变化）。数据空间应用（tx/ty 前——与
+                // mpl clip_path 数据坐标语义一致）。
+                // 裁剪结果 = 多段 polyline（in-bounds 连续段）；无裁剪 = 单段原折线。
+                let clipped_segments: Option<Vec<Vec<(f64, f64)>>> =
+                    clip_path.as_ref().filter(|cp| cp.len() >= 3).map(|cp| {
+                        let pts: Vec<(f64, f64)> = x
+                            .iter()
+                            .zip(y.iter())
+                            .map(|(&xv, &yv)| (xv, yv))
+                            .filter(|&(px, py)| px.is_finite() && py.is_finite())
+                            .collect();
+                        clip_polyline_to_polygon(&pts, cp)
+                    });
+                // 无裁剪：保留原 x/y 引用路径（既有快/慢路径零变化）。
+                // 有裁剪：走下方专用分段渲染分支（clipped_segments 多段）。
+                let use_clip = clipped_segments.is_some();
+                let (x_data, y_data) = if use_clip {
+                    // 占位——裁剪分支不消费 x/y_data（走 clipped_segments）
+                    (x.clone(), y.clone())
+                } else {
+                    (x.clone(), y.clone())
+                };
+                let x = &x_data;
+                let y = &y_data;
                 // plotters 的坐标映射对屏幕像素取 floor，会让点整体偏高约 0.5 像素。
                 // 向下偏移半个像素，等效为四舍五入，使线/marker 的中心落在坐标点上。
                 let y_half_px = {
@@ -1752,6 +2268,33 @@ where
                         0.0
                     }
                 };
+                // 2026-12-31：clip_path 专用分支——裁剪结果为多段 in-bounds polyline，
+                // 直接逐段渲染（tx/ty 映射 + render_polyline），绕过 decimation（其假设
+                // 单连续折线）。无裁剪（use_clip=false）走既有快/慢路径（零变化）。
+                if use_clip {
+                    if let Some(segs) = clipped_segments.as_ref() {
+                        let lw_px = ((*linewidth) * font_scale).max(1.0).round() as u32;
+                        let width_px = (lw_px as i32 - 1).max(1) as f64;
+                        for seg in segs {
+                            if seg.len() < 2 {
+                                continue;
+                            }
+                            // tx/ty 映射 + y 半像素偏移（与慢路径同款——中心落坐标点）
+                            let mapped: Vec<(f64, f64)> = seg
+                                .iter()
+                                .map(|&(sx, sy)| (tx(sx), ty(sy) - y_half_px))
+                                .filter(|&(mx, my)| mx.is_finite() && my.is_finite())
+                                .collect();
+                            if mapped.len() >= 2 && linestyle != " " {
+                                render_polyline(
+                                    chart, &mapped, &rgb, width_px, "round", bitmap, x_min, x_max,
+                                    y_min, y_max, *alpha,
+                                )?;
+                            }
+                        }
+                    }
+                    continue; // clip 分支完成——跳过既有路径与 marker（marker 裁剪子集外）
+                }
                 if !x.is_empty() && x.len() == y.len() {
                     let plot_w_px = chart.plotting_area().dim_in_pixel().0 as f64;
                     // 大数据折线线段简化：点数远多于横向像素列时，按像素列 min/max 抽稀，
@@ -2785,12 +3328,23 @@ where
                 linewidth,
                 alpha,
                 linestyle,
+                hatch,
+                clip_on: _, // Patch 臂 clip_on 门控预留（plotters 天然裁剪——子集记录）
+                clip_path,
             } => {
                 if vertices.len() < 2 {
                     continue;
                 }
+                // 2026-12-31：clip_path 自定义路径裁剪（mpl Artist.set_clip_path
+                // 语义子集）——数据坐标空间 Sutherland-Hodgman 裁剪到 clip 多边形
+                // 内（越界部分剔除）。None = 无裁剪（既有路径零变化）。数据空间
+                // 应用（tx/ty 前——与 mpl clip_path 数据坐标语义一致）。
+                let clipped_vertices: Vec<(f64, f64)> = match clip_path.as_ref() {
+                    Some(cp) if cp.len() >= 3 => sutherland_hodgman_clip(vertices, cp),
+                    _ => vertices.clone(),
+                };
                 // 对数轴变换与其他元素一致；非有限顶点（如负数取 log）跳过
-                let pts: Vec<(f64, f64)> = vertices
+                let pts: Vec<(f64, f64)> = clipped_vertices
                     .iter()
                     .map(|(vx, vy)| (tx(*vx), ty(*vy)))
                     .filter(|(px, py)| px.is_finite() && py.is_finite())
@@ -2801,9 +3355,12 @@ where
                 // 填充：plotters Polygon（与 pie 扇区填充同原语）；alpha 混合。
                 // fill-only（无 edge）时聚合到批量缓冲，一次 draw_series 绘制；
                 // 带 edge 时先 flush 缓冲再走原路径（保持填充/描边的绘制顺序）。
+                // P2.9 hatch：hatch 存在时填充走逐元素路径（聚合缓冲不兼容
+                // hatch 线——填充色 + hatch 线需同一元素连续绘制）。
+                let has_hatch = !hatch.is_empty();
                 if let Some(f) = face {
                     let rgb = to_plotters_color(*f);
-                    if edge.is_none() {
+                    if edge.is_none() && !has_hatch {
                         pending.push(Polygon::new(pts.clone(), rgb.mix(*alpha).filled()));
                         continue;
                     }
@@ -2815,6 +3372,41 @@ where
                         .map_err(|e| {
                             PyRuntimeError::new_err(format!("Failed to draw patch fill: {}", e))
                         })?;
+                }
+                // P2.9 hatch 填充图案（2026-12-30）：mpl Patch hatch 语义子集——
+                // 平行线族按角度铺满多边形（Sutherland-Hodgman 裁剪）。填充色
+                // 之下/之上绘制 hatch 线（mpl 默认 hatch 色随 facecolor 加深——
+                // 子集：hatch 线色 = edge 色，无 edge 时 face 色加深 30%）。
+                // mpl 语义：hatch 属填充图案——fill=False（face=None）时不绘制
+                //（此前 has_hatch 未查 face——fill=False 仍画 hatch 覆盖未填充区）。
+                if has_hatch && face.is_some() {
+                    let hatch_color = if let Some(e) = edge {
+                        to_plotters_color(*e)
+                    } else if let Some(f) = face {
+                        // mpl 默认：hatch 色 = facecolor 加深（_hatch_color 语义子集）
+                        let rgb = to_plotters_color(*f);
+                        plotters::style::RGBColor(
+                            (rgb.0 as f32 * 0.7) as u8,
+                            (rgb.1 as f32 * 0.7) as u8,
+                            (rgb.2 as f32 * 0.7) as u8,
+                        )
+                    } else {
+                        plotters::style::RGBColor(0, 0, 0)
+                    };
+                    draw_hatch_lines(
+                        chart,
+                        &pts,
+                        *closed,
+                        hatch,
+                        &hatch_color,
+                        *alpha,
+                        bitmap,
+                        x_min,
+                        x_max,
+                        y_min,
+                        y_max,
+                        font_scale,
+                    )?;
                 }
                 // 描边：2026-12-19 item 4+5 重写——此前逐边 draw_single_line
                 // （plotters 原生粗线，短边 Z 形/星形/粗细不均——Circle 100 段
@@ -4009,11 +4601,30 @@ where
                 let (anchor_x, anchor_y) = to_chart(*xy, xycoords);
 
                 // 文本放置点：无 xytext 时与 anchor 重合；offset points/pixels 按像素偏移
-                // (+x 右, +y 上) 换算成数据增量；其余坐标系直接解析 xytext。
+                // (+x 右, +y 上) 换算成数据增量；锚点语法（mpl OffsetFrom——'left top
+                // center center 5 10'）按命名锚点对齐；其余坐标系直接解析 xytext。
                 let (text_x, text_y) = match xytext {
                     None => (anchor_x, anchor_y),
                     Some(off) => {
-                        if textcoords == "offset points" || textcoords == "offset pixels" {
+                        // P2.9 anchored artistry：锚点语法优先解析（'ref_h ref_v
+                        // [text_h text_v] [dx dy]'——命名锚点对齐 + 点偏移）。
+                        if let Some(ao) = crate::utils::anchored::AnchoredOffset::parse(textcoords)
+                        {
+                            // 文本框尺寸（mathtext 度量——chart 数据单位）。
+                            let fs_ann = scale_font(*fontsize, font_scale);
+                            let (tw, th) = mathtext::measure_plain(text, family.as_deref(), fs_ann);
+                            // 点 → chart 数据单位换算（font_scale × 每像素数据跨度）。
+                            let pts_x = font_scale * x_per_pix;
+                            let pts_y = font_scale * y_per_pix;
+                            // 参考点包围盒：xycoords 为 axes 分数系时用轴范围，
+                            // 数据点参考时零尺寸（锚点退化为点本身）。
+                            let (ref_w, ref_h) = match xycoords.as_str() {
+                                "axes fraction" | "axes" | "yaxis_transform"
+                                | "xaxis_transform" => (x_max - x_min, y_max - y_min),
+                                _ => (0.0, 0.0),
+                            };
+                            ao.place((anchor_x, anchor_y), ref_w, ref_h, tw, th, pts_x, pts_y)
+                        } else if textcoords == "offset points" || textcoords == "offset pixels" {
                             // points → pixels 换算因子恰为 font_scale(=dpi/72)。
                             let scale = if textcoords == "offset points" {
                                 font_scale
@@ -4090,7 +4701,16 @@ where
     }
 
     if layer == GridLayer::AboveGrid {
-        for el in elements {
+        // P1.3 zorder：Text pass 同样按 (zorder, 原序) 稳定排序——文本默认
+        // z=3（最高层），用户显式 zorder= 可调整文本相对其他元素的层级。
+        let mut text_order: Vec<usize> = (0..elements.len())
+            .filter(|&i| matches!(elements[i], PlotElement::Text { .. }))
+            .collect();
+        if z_orders.len() >= elements.len() && !z_orders.is_empty() {
+            text_order.sort_by(|&a, &b| z_orders[a].cmp(&z_orders[b]).then(a.cmp(&b)));
+        }
+        for &ei in &text_order {
+            let el = &elements[ei];
             if !matches!(el, PlotElement::Text { .. }) {
                 continue;
             }
@@ -4109,15 +4729,41 @@ where
                 dy,
                 bbox,
                 visible,
+                effects,
+                transform,
+                clip_on,
+                clip_path,
             } = el
             {
                 // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
                 if !*visible {
                     continue;
                 }
-                let txv = tx(*x);
-                let tyv = ty(*y);
-                if !txv.is_finite() || !tyv.is_finite() {
+                // P1.3 transform（2026-12-31）：通用变换应用——文本数据坐标
+                // 先经 TransformNode 变换（mpl Artist.set_transform 语义），
+                // 再经 tx/ty 尺度映射。None = 恒等（零开销——既有路径不变）。
+                let (x_t, y_t) = match transform {
+                    Some(tn) => tn.transform_point(*x, *y),
+                    None => (*x, *y),
+                };
+                let txv = tx(x_t);
+                let tyv = ty(y_t);
+                // 2026-12-31：clip_on 门控实际生效——clip_on=true（默认）时
+                // 非有限坐标（log 轴负值等）culled；clip_on=false 时跳过此
+                // cull（让越界/非有限文本进入下游绘制—— mpl set_clip_on(False)
+                // 语义子集：不主动剔除艺术家）。注：plotters build_cartesian_2d
+                // 仍裁剪到 chart 范围——完整越界绘制需绕过 chart 范围（后续）。
+                if *clip_on && (!txv.is_finite() || !tyv.is_finite()) {
+                    continue;
+                }
+                // 2026-12-31：clip_path 自定义路径裁剪（mpl Artist.set_clip_path
+                // 语义子集）——文本位置经 point-in-polygon（ray casting）判定，
+                // 在 clip 路径外 → 不绘制。数据坐标空间应用（x_t/y_t——tx/ty 前）。
+                // None = 无裁剪（既有路径零变化）。
+                if let Some(cp) = clip_path.as_ref()
+                    && cp.len() >= 3
+                    && !point_in_polygon((x_t, y_t), cp)
+                {
                     continue;
                 }
                 let fs = scale_font(*fontsize, font_scale);
@@ -4137,6 +4783,42 @@ where
                     let ec = b.edge_color.as_deref().unwrap_or("");
                     (fc, ec, b.pad, b.alpha)
                 });
+
+                // 2026-12-30 P2.9 patheffects：文本效果层（withStroke 描边光晕/
+                // withShadow 投影阴影——mpl patheffects 语义子集）。空 effects
+                // 零开销跳过；非空时按 (ha, va) 锚点构造包围盒，under 效果在
+                // 主体前、over 效果在主体后绘制。包围盒用 measure_plain 度量
+                // （像素→数据单位经 x_per_pix/y_per_pix 换算——与渲染臂同款）。
+                let effect_bbox = effects.as_ref().map(|_e| {
+                    let (w_px, h_px) = mathtext::measure_plain(text, font_family.as_deref(), fs);
+                    let (pw_e, ph_e) = chart.plotting_area().dim_in_pixel();
+                    let xpp = if pw_e > 0 {
+                        (x_max - x_min) / pw_e as f64
+                    } else {
+                        1.0
+                    };
+                    let ypp = if ph_e > 0 {
+                        (y_max - y_min) / ph_e as f64
+                    } else {
+                        1.0
+                    };
+                    let w_data = w_px * xpp;
+                    let h_data = h_px * ypp;
+                    // ha/va 锚点 → 包围盒（chart 坐标 y-up：va 'top' = 锚点在上）
+                    crate::utils::patheffects::TextBBox::from_anchor(
+                        txv,
+                        tyv,
+                        w_data,
+                        h_data,
+                        ha.as_str(),
+                        va.as_str(),
+                    )
+                });
+                if let (Some(eff), Some(bb)) = (effects.as_ref(), effect_bbox.as_ref()) {
+                    crate::utils::patheffects::draw_effects_under(
+                        chart, bb, eff, x_min, x_max, y_min, y_max, bitmap, font_scale,
+                    )?;
+                }
 
                 mathtext::draw_math_chart(
                     chart,
@@ -4158,6 +4840,12 @@ where
                     y_max,
                     mathtext::is_bold_weight(font_weight.as_deref()),
                 )?;
+
+                if let (Some(eff), Some(bb)) = (effects.as_ref(), effect_bbox.as_ref()) {
+                    crate::utils::patheffects::draw_effects_over(
+                        chart, bb, eff, x_min, x_max, y_min, y_max, bitmap, font_scale,
+                    )?;
+                }
             }
         }
     }
@@ -4355,4 +5043,279 @@ where
         .draw_series(std::iter::once(circle_elem))
         .map_err(|e| PyRuntimeError::new_err(format!("Cap round circle: {}", e)))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod hatch_tests {
+    use super::*;
+
+    #[test]
+    fn test_clip_line_to_polygon_square() {
+        // 单位正方形 [0,1]×[0,1]，水平线 y=0.5（dir=(1,0), normal=(0,1), offset=0.5）
+        // 预期：1 条交线段 (0,0.5)→(1,0.5)
+        let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let segs = clip_line_to_polygon(&poly, (1.0, 0.0), 0.5, (0.0, 1.0));
+        assert_eq!(segs.len(), 1, "水平线应交正方形 1 段，got {}", segs.len());
+        // 线段两端点 y 应均为 0.5
+        assert!((segs[0][0].1 - 0.5).abs() < 1e-9);
+        assert!((segs[0][1].1 - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_clip_line_to_polygon_outside() {
+        // 水平线 y=2.0 在正方形外——无交点
+        let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let segs = clip_line_to_polygon(&poly, (1.0, 0.0), 2.0, (0.0, 1.0));
+        assert_eq!(segs.len(), 0, "外部线应无交点，got {}", segs.len());
+    }
+
+    #[test]
+    fn test_clip_line_to_polygon_diagonal() {
+        // 45° 线（dir=(cos45,sin45), normal=(-sin45,cos45)）偏移 0.5——
+        // 穿过正方形上半（非对角退化：过原点的 45° 线沿边共线 denom≈0 跳过，
+        // 仅余两顶点 t 相等被 >1e-9 过滤——退化几何）。偏移 0.5 交上两邻边 1 段。
+        let r = std::f64::consts::FRAC_1_SQRT_2;
+        let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let segs = clip_line_to_polygon(&poly, (r, r), 0.5, (-r, r));
+        assert!(!segs.is_empty(), "45° 偏移线应有交点");
+        // 交线段应位于正方形内（端点坐标 ∈ [0,1]）
+        for seg in &segs {
+            for &(px, py) in seg.iter() {
+                assert!((-1e-9..=1.0 + 1e-9).contains(&px), "交点 x 越界: {}", px);
+                assert!((-1e-9..=1.0 + 1e-9).contains(&py), "交点 y 越界: {}", py);
+            }
+        }
+    }
+
+    #[test]
+    fn test_parse_hatch_pattern() {
+        assert_eq!(parse_hatch_pattern("/"), vec![(45.0, false)]);
+        assert_eq!(parse_hatch_pattern("\\"), vec![(-45.0, false)]);
+        assert_eq!(parse_hatch_pattern("|"), vec![(90.0, false)]);
+        assert_eq!(parse_hatch_pattern("-"), vec![(0.0, false)]);
+        // '+' = 0°+90° 两角度
+        let plus = parse_hatch_pattern("+");
+        assert_eq!(plus.len(), 2);
+        // 'x' = 45°+-45°
+        let x = parse_hatch_pattern("x");
+        assert_eq!(x.len(), 2);
+        // '.' = 点族（is_dots=true）
+        let dots = parse_hatch_pattern(".");
+        assert_eq!(dots.len(), 1);
+        assert!(dots[0].1);
+        // 组合去重 'xx' → 2 角度（x 的两个）
+        let xx = parse_hatch_pattern("xx");
+        assert_eq!(xx.len(), 2, "'xx' 应去重为 x 的 2 角度");
+        // 空串 → 空
+        assert!(parse_hatch_pattern("").is_empty());
+        // 未知字符忽略
+        assert!(parse_hatch_pattern("z").is_empty());
+    }
+
+    // ==================== clip_path 原语测试（2026-12-31） ====================
+
+    #[test]
+    fn test_sutherland_hodgman_fully_inside() {
+        // subject 完全在 clip 内 → 原样返回
+        let subject = [(2.0, 2.0), (4.0, 2.0), (4.0, 4.0), (2.0, 4.0)];
+        let clip = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let out = sutherland_hodgman_clip(&subject, &clip);
+        assert_eq!(out.len(), 4);
+        assert!((out[0].0 - 2.0).abs() < 1e-9);
+        assert!((out[0].1 - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_sutherland_hodgman_fully_outside() {
+        // subject 完全在 clip 外 → 空
+        let subject = [(20.0, 20.0), (30.0, 20.0), (30.0, 30.0), (20.0, 30.0)];
+        let clip = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let out = sutherland_hodgman_clip(&subject, &clip);
+        assert!(out.is_empty(), "完全在外应裁剪为空: {:?}", out);
+    }
+
+    #[test]
+    fn test_sutherland_hodgman_partial_overlap() {
+        // subject 部分在 clip 内（左半 x<5 在 clip [0,10] 内，右半 x>10 在外）
+        // subject: [(5,0),(15,0),(15,10),(5,10)]，clip: [0,10]×[0,10]
+        // 裁剪结果应为 [0,10]×[0,10] 的左半：x∈[5,10]
+        let subject = [(5.0, 0.0), (15.0, 0.0), (15.0, 10.0), (5.0, 10.0)];
+        let clip = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let out = sutherland_hodgman_clip(&subject, &clip);
+        assert!(!out.is_empty(), "部分重叠应有裁剪结果");
+        // 所有输出顶点 x ≤ 10（clip 右界）
+        for &(px, _) in &out {
+            assert!(px <= 10.0 + 1e-9, "裁剪后 x 越界: {}", px);
+            assert!(px >= -1e-9, "裁剪后 x 负越界: {}", px);
+        }
+    }
+
+    #[test]
+    fn test_sutherland_hodgman_triangle_clip() {
+        // 三角形 clip 裁剪方形 subject
+        let subject = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let clip = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0)]; // 左下三角形
+        let out = sutherland_hodgman_clip(&subject, &clip);
+        assert!(!out.is_empty());
+        // 裁剪结果应在三角形内（x + y ≤ 10 近似）
+        for &(px, py) in &out {
+            assert!(
+                px + py <= 10.0 + 1e-6,
+                "裁剪顶点在三角形外: ({}, {})",
+                px,
+                py
+            );
+        }
+    }
+
+    #[test]
+    fn test_sutherland_hodgman_degenerate() {
+        // 顶点不足 → 原样返回（不裁剪）
+        let subject = [(0.0, 0.0), (1.0, 1.0)]; // < 3 顶点
+        let clip = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let out = sutherland_hodgman_clip(&subject, &clip);
+        assert_eq!(out.len(), 2, "退化 subject 应原样返回");
+    }
+
+    #[test]
+    fn test_point_in_polygon_inside() {
+        // 点在方形内
+        let poly = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        assert!(point_in_polygon((5.0, 5.0), &poly));
+        assert!(point_in_polygon((0.1, 0.1), &poly)); // 近角内侧
+    }
+
+    #[test]
+    fn test_point_in_polygon_outside() {
+        let poly = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        assert!(!point_in_polygon((15.0, 5.0), &poly)); // 右外
+        assert!(!point_in_polygon((5.0, 15.0), &poly)); // 上外
+        assert!(!point_in_polygon((-1.0, -1.0), &poly)); // 左下外
+    }
+
+    #[test]
+    fn test_point_in_polygon_triangle() {
+        // 三角形内/外判定
+        let poly = [(0.0, 0.0), (10.0, 0.0), (5.0, 10.0)];
+        assert!(point_in_polygon((5.0, 3.0), &poly)); // 内
+        assert!(!point_in_polygon((5.0, 12.0), &poly)); // 上外
+        assert!(!point_in_polygon((9.0, 9.0), &poly)); // 右上外（斜边外）
+    }
+
+    #[test]
+    fn test_point_in_polygon_degenerate() {
+        // 顶点不足 → 保守视为在内（不裁剪）
+        let poly = [(0.0, 0.0), (1.0, 1.0)];
+        assert!(point_in_polygon((100.0, 100.0), &poly));
+    }
+
+    // ==================== Cyrus-Beck / polyline clipper 测试（2026-12-31） ====================
+
+    #[test]
+    fn test_clip_segment_fully_inside() {
+        // 线段完全在方形内 → 原样返回
+        let poly = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let out = clip_segment_to_convex_polygon((2.0, 2.0), (4.0, 4.0), &poly);
+        assert!(out.is_some());
+        let (a, b) = out.unwrap();
+        assert!((a.0 - 2.0).abs() < 1e-9 && (a.1 - 2.0).abs() < 1e-9);
+        assert!((b.0 - 4.0).abs() < 1e-9 && (b.1 - 4.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_clip_segment_fully_outside() {
+        // 线段完全在方形外 → None
+        let poly = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        assert!(clip_segment_to_convex_polygon((20.0, 20.0), (30.0, 30.0), &poly).is_none());
+    }
+
+    #[test]
+    fn test_clip_segment_partial_crossing() {
+        // 线段跨越方形右边界（x=10）：A=(5,5) 内，B=(15,5) 外 → 裁剪到 (10,5)
+        let poly = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let out = clip_segment_to_convex_polygon((5.0, 5.0), (15.0, 5.0), &poly);
+        assert!(out.is_some());
+        let (a, b) = out.unwrap();
+        assert!((a.0 - 5.0).abs() < 1e-9, "起点应在内: {:?}", a);
+        assert!((b.0 - 10.0).abs() < 1e-9, "终点应裁到边界 x=10: {:?}", b);
+        assert!((b.1 - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_clip_segment_triangle() {
+        // 三角形 clip：线段从内穿到斜边外
+        let poly = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0)]; // 左下三角形（x+y≤10）
+        // A=(2,2) 内（2+2=4≤10），B=(8,8) 外（8+8=16>10）→ 裁到斜边 x+y=10
+        let out = clip_segment_to_convex_polygon((2.0, 2.0), (8.0, 8.0), &poly);
+        assert!(out.is_some());
+        let (_, b) = out.unwrap();
+        assert!(
+            (b.0 + b.1 - 10.0).abs() < 1e-6,
+            "终点应在斜边 x+y=10: {:?}",
+            b
+        );
+    }
+
+    #[test]
+    fn test_clip_polyline_partial() {
+        // 折线部分在 clip 内：水平线 y=5 从 x=0 到 x=10，clip 左半 x∈[0,5]
+        // → 仅 [0,5] 段保留
+        let poly = [(0.0, 0.0), (5.0, 0.0), (5.0, 10.0), (0.0, 10.0)];
+        let polyline = [(0.0, 5.0), (10.0, 5.0)];
+        let segs = clip_polyline_to_polygon(&polyline, &poly);
+        assert_eq!(segs.len(), 1, "应保留 1 段: {:?}", segs);
+        let seg = &segs[0];
+        assert!((seg[0].0 - 0.0).abs() < 1e-9);
+        assert!(
+            (seg.last().unwrap().0 - 5.0).abs() < 1e-9,
+            "右端应裁到 x=5: {:?}",
+            seg
+        );
+    }
+
+    #[test]
+    fn test_clip_polyline_fully_outside() {
+        // 折线完全在 clip 外 → 空结果
+        let poly = [(0.0, 0.0), (5.0, 0.0), (5.0, 10.0), (0.0, 10.0)];
+        let polyline = [(20.0, 5.0), (30.0, 5.0)];
+        let segs = clip_polyline_to_polygon(&polyline, &poly);
+        assert!(segs.is_empty(), "完全在外应空: {:?}", segs);
+    }
+
+    #[test]
+    fn test_clip_polyline_gap_segmentation() {
+        // 折线穿越 clip 两次（进-出-进）→ 2 段（gap 断开）
+        // clip 方形 [0,10]×[0,10]；折线 y=5：x 从 -5 → 15（穿入-穿出-再穿入不可能，
+        // 用 V 形：(-5,5)→(5,5)→(15,5) 实际是单段穿入穿出=1 段。改用 U 形测试 gap）
+        let poly = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        // 折线：(-5,5)→(5,5)→(5,15)→(15,15)：第一段穿入方形（保留 [0,5]），
+        // 第二段 (5,5)→(5,15) 穿过上边界（保留 [5,10]），第三段 (5,15)→(15,15) 全外
+        let polyline = [(-5.0, 5.0), (5.0, 5.0), (5.0, 15.0), (15.0, 15.0)];
+        let segs = clip_polyline_to_polygon(&polyline, &poly);
+        // 连续 in-bounds：(-5,5)→(5,5) 裁为 (0,5)→(5,5)；(5,5)→(5,15) 裁为 (5,5)→(5,10)
+        // 这两段连续（(5,5) 衔接）→ 合并 1 段；(5,15)→(15,15) 全外 → 断开
+        assert!(!segs.is_empty());
+        // 所有保留顶点在方形内（含边界容差）
+        for seg in &segs {
+            for &(px, py) in seg {
+                assert!((-1e-9..=10.0 + 1e-9).contains(&px), "x 越界: {}", px);
+                assert!((-1e-9..=10.0 + 1e-9).contains(&py), "y 越界: {}", py);
+            }
+        }
+    }
+
+    #[test]
+    fn test_clip_polyline_degenerate() {
+        // 顶点不足 / clip 退化 → 原样返回
+        let poly = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        // 单点折线 → 空
+        assert!(clip_polyline_to_polygon(&[(5.0, 5.0)], &poly).is_empty());
+        // clip 退化（2 顶点）→ 原样返回单段
+        let segs = clip_polyline_to_polygon(
+            &[(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)],
+            &[(0.0, 0.0), (1.0, 1.0)],
+        );
+        assert_eq!(segs.len(), 1);
+        assert_eq!(segs[0].len(), 3);
+    }
 }
