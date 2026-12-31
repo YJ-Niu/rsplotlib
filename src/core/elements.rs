@@ -211,6 +211,11 @@ pub enum PlotElement {
         /// withShadow 投影阴影）。空 = 无效果（渲染臂零开销跳过）；非空 =
         /// 主体绘制前后叠加效果层（under/over 分组）。
         effects: Option<crate::utils::patheffects::PathEffects>,
+        /// 2026-12-31 P1.3：通用变换（mpl Artist.set_transform 语义子集）。
+        /// None = 恒等（渲染臂零开销跳过）；Some = 文本位置经 TransformNode
+        /// 变换（数据坐标 → 变换后坐标——渲染臂在 tx/ty 前应用）。Python 侧
+        /// 经 set_transform(matrix) 传入 2×3 仿射矩阵（[[a,b,d],[c,e,f]]）。
+        transform: Option<crate::transforms::TransformNode>,
     },
     HLine {
         y: f64,

@@ -479,6 +479,7 @@ fn rsplotlib(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(utils::pyfuncs::axhspan, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::axvspan, m)?)?;
     m.add_function(wrap_pyfunction!(utils::pyfuncs::axline, m)?)?;
+    m.add_function(wrap_pyfunction!(utils::pyfuncs::offsetbox_resolve, m)?)?;
     m.add_function(wrap_pyfunction!(
         utils::pyfuncs::register_sans_serif_font,
         m

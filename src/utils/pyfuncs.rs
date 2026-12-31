@@ -1910,3 +1910,44 @@ pub fn axline(
         .axline(xy1, xy2, slope, color, linestyle, linewidth)?;
     Ok(())
 }
+
+/// P2.9 offsetbox：通用定位规格解析（mpl OffsetBox loc/bbox_to_anchor 语义）。
+///
+/// 把定位规格（loc 九宫格字符串 / bbox_to_anchor axes-fraction 锚点 +
+/// box_anchor 框角）解析为框体数据坐标矩形 (x1, y1, x2, y2)。Python 侧
+/// `AnchoredText`/`OffsetBox` 类消费——框体矩形经 add_patch_data 渲染、
+/// 文本经 text 渲染。
+///
+/// 参数：
+/// - `loc`: 九宫格位置字符串（'upper right' 等；bbox_to_anchor=None 时消费）
+/// - `bbox_to_anchor`: axes-fraction 锚点 (fx, fy)（Some = 显式锚点定位——优先 loc）
+/// - `box_anchor`: 框体对齐到锚点的角 ('left'/'center'/'right', 'bottom'/'center'/'top')
+/// - `x_min/x_max/y_min/y_max`: 轴范围（数据坐标）
+/// - `box_w/box_h`: 框体尺寸（数据坐标——调用方从像素度量换算）
+/// - `pad_frac`: 内边距比例（默认 0.02——轴范围 2%）
+///
+/// 返回：(x1, y1, x2, y2) 框体左下角 + 右上角（数据坐标，越界 clamp 到轴内）。
+#[pyfunction]
+#[pyo3(signature = (loc=None, bbox_to_anchor=None, box_anchor=("left", "bottom"), x_min=0.0, x_max=1.0, y_min=0.0, y_max=1.0, box_w=0.1, box_h=0.1, pad_frac=0.02))]
+pub fn offsetbox_resolve(
+    loc: Option<&str>,
+    bbox_to_anchor: Option<(f64, f64)>,
+    box_anchor: (&str, &str),
+    x_min: f64,
+    x_max: f64,
+    y_min: f64,
+    y_max: f64,
+    box_w: f64,
+    box_h: f64,
+    pad_frac: f64,
+) -> (f64, f64, f64, f64) {
+    use crate::utils::anchored::{HAnchor, OffsetBoxSpec, VAnchor};
+    let bh = HAnchor::parse(box_anchor.0).unwrap_or(HAnchor::Left);
+    let bv = VAnchor::parse(box_anchor.1).unwrap_or(VAnchor::Bottom);
+    let spec = OffsetBoxSpec {
+        bbox_to_anchor,
+        box_anchor: (bh, bv),
+        loc: loc.map(|s| s.to_string()),
+    };
+    spec.resolve(x_min, x_max, y_min, y_max, box_w, box_h, pad_frac)
+}

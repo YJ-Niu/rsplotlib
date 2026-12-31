@@ -4447,14 +4447,22 @@ where
                 bbox,
                 visible,
                 effects,
+                transform,
             } = el
             {
                 // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
                 if !*visible {
                     continue;
                 }
-                let txv = tx(*x);
-                let tyv = ty(*y);
+                // P1.3 transform（2026-12-31）：通用变换应用——文本数据坐标
+                // 先经 TransformNode 变换（mpl Artist.set_transform 语义），
+                // 再经 tx/ty 尺度映射。None = 恒等（零开销——既有路径不变）。
+                let (x_t, y_t) = match transform {
+                    Some(tn) => tn.transform_point(*x, *y),
+                    None => (*x, *y),
+                };
+                let txv = tx(x_t);
+                let tyv = ty(y_t);
                 if !txv.is_finite() || !tyv.is_finite() {
                     continue;
                 }

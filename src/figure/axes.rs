@@ -2399,6 +2399,75 @@ impl Text {
         });
     }
 
+    /// mpl Artist.set_transform（P1.3，2026-12-31——通用变换接线语义子集）：
+    /// 设置文本的坐标变换。接受 2×3 仿射矩阵 `[[a, b, d], [c, e, f]]`
+    /// （list/tuple 嵌套序列——x' = a·x + b·y + d, y' = c·x + e·y + f）。
+    /// None 参数 = 清除变换（恢复恒等）。渲染臂在 tx/ty 尺度映射前应用
+    /// transform_point（数据坐标 → 变换后坐标）。
+    ///
+    /// 非法矩阵（非 2×3 / 非数值）→ ValueError（显式——不静默丢弃）。
+    #[pyo3(signature = (matrix))]
+    fn set_transform(&self, py: Python<'_>, matrix: &Bound<'_, PyAny>) -> PyResult<()> {
+        // None → 清除变换
+        if matrix.is_none() {
+            self.with_text(py, |elem| {
+                if let PlotElement::Text { transform, .. } = elem {
+                    *transform = None;
+                }
+            });
+            return Ok(());
+        }
+        // 解析 2×3 矩阵：[[a,b,d],[c,e,f]]（嵌套序列）
+        let rows: Vec<Bound<'_, PyAny>> = matrix.extract().map_err(|_| {
+            PyValueError::new_err("set_transform() expects [[a,b,d],[c,e,f]] 2×3 matrix")
+        })?;
+        if rows.len() != 2 {
+            return Err(PyValueError::new_err(format!(
+                "set_transform() matrix must have 2 rows, got {}",
+                rows.len()
+            )));
+        }
+        let mut mat = [[0.0f64; 3]; 2];
+        for (r, row) in rows.iter().enumerate() {
+            let cols: Vec<f64> = row.extract().map_err(|_| {
+                PyValueError::new_err("set_transform() matrix rows must be 3 numbers")
+            })?;
+            if cols.len() != 3 {
+                return Err(PyValueError::new_err(format!(
+                    "set_transform() matrix row {} must have 3 elements, got {}",
+                    r,
+                    cols.len()
+                )));
+            }
+            mat[r] = [cols[0], cols[1], cols[2]];
+        }
+        let tn = crate::transforms::TransformNode::Affine { matrix: mat };
+        self.with_text(py, |elem| {
+            if let PlotElement::Text { transform, .. } = elem {
+                *transform = Some(tn.clone());
+            }
+        });
+        Ok(())
+    }
+
+    /// mpl Artist.get_transform（P1.3）：返回当前变换的 2×3 仿射矩阵
+    /// `[[a,b,d],[c,e,f]]`；None（恒等/未设置/句柄失效）→ py None。
+    fn get_transform(&self, py: Python<'_>) -> Option<((f64, f64, f64), (f64, f64, f64))> {
+        let mut out = None;
+        self.read_text(py, |elem| {
+            if let PlotElement::Text { transform, .. } = elem
+                && let Some(tn) = transform
+                && let Some(mat) = tn.to_affine()
+            {
+                out = Some((
+                    (mat[0][0], mat[0][1], mat[0][2]),
+                    (mat[1][0], mat[1][1], mat[1][2]),
+                ));
+            }
+        });
+        out
+    }
+
     /// mpl Text.set_fontweight（2026-12-19——fontweight='bold' 显式加粗链路）：
     /// 校验后存储（'normal'/'bold'/数值 [0,1000]——validate_font_style_kwargs
     /// 同款语义）；渲染消费 is_bold_weight 判定。
@@ -5165,6 +5234,8 @@ impl Axes {
             bbox: bbox_val,
             visible: true,
             effects: effects_val,
+            // P1.3：transform 默认 None（set_transform 后置设置——创建期无变换）
+            transform: None,
         });
         // P0-3（2026-12-05）：返回 Text 句柄（mpl ax.text 兼容；parent+index 模式同 Line2D）
         let index = self.elements.len() - 1;
@@ -7793,7 +7864,8 @@ impl Axes {
                     dy: _,
                     bbox: _,
                     visible,
-                    effects: _, // 极坐标臂不消费 patheffects（子集——记录）
+                    effects: _,   // 极坐标臂不消费 patheffects（子集——记录）
+                    transform: _, // 极坐标臂不消费 transform（子集——记录）
                 } => {
                     // P0-3 子集：不可见文本不绘制（mpl Artist.set_visible）
                     if !*visible {

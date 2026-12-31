@@ -7,6 +7,7 @@ from . import pyplot, pylab  # noqa: F401
 from .utils import _font_resolver, style  # noqa: F401
 from .layout import gridspec  # noqa: F401
 from .ticks import ticker  # noqa: F401
+from . import offsetbox  # noqa: F401
 import rsplotlib.text as text
 
 GridSpec = gridspec.GridSpec
@@ -90,7 +91,7 @@ _patch_rsarray_repr()
 
 
 __all__ = list(_api_all) + [
-    'pyplot', 'style', 'gridspec', 'ticker', 'text',
+    'pyplot', 'style', 'gridspec', 'ticker', 'text', 'offsetbox',
     'GridSpec', 'MaxNLocator', 'MultipleLocator',
     'AutoMinorLocator', 'register_sans_serif_font',
 ]
