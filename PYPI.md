@@ -12,7 +12,7 @@ A high-performance Python plotting library powered by Rust, with a Matplotlib-co
 - **Colormaps & Colorbar**: 50+ built-in colormaps with `LogNorm` support
 - **Image I/O**: `imshow`, `imread`, `imsave` with RGB/RGBA support
 - **Cross-Platform Font Resolution**: Automatic system font detection with CJK support
-- **High-Quality Output**: PNG and SVG with customizable DPI
+- **High-Quality Output**: PNG, SVG, PDF, WebP, TIFF, PS/EPS with customizable DPI
 
 ## Installation
 
@@ -38,16 +38,28 @@ ax.legend()
 fig.savefig('plot.png', dpi=300)
 ```
 
-## Version v0.3.5
+## Version v0.3.8
 
-### Improvements
+### New Features
 
-- Increased default text font size by 10% for better readability
-- Fixed text alignment default values and Python interface parameter mismatch
-- Code cleanup and dependency optimization
+- **PDF output**: `savefig(format='pdf')` with TrueType font subsetting (composite glyph support, KB-level files)
+- **More output formats**: WebP, TIFF, PS/EPS
+- **zorder rendering order** and **inset_axes** embedded child axes
+- **Hatch patterns** with `fill=False` gating
+- **Transform tree** (`TransformNode`) + **path effects** (`patheffects`)
+- **Broken axes** (`brokenaxes`) and complete **OffsetBox** system with `Artist.set_transform`
+- **Clipping control**: `clip_on` switch + `clip_path` custom path clipping
+
+### Fixed
+
+- PDF composite glyph subsetting failures that caused whole-font (~23 MB) embedding and corrupted subset fonts
+- PDF text vertical mirroring/offset caused by transform matrix double-flipping
 
 ### Previous Versions
 
+- v0.3.7: Matplotlib core feature alignment and multi-dimension compatibility fixes
+- v0.3.6: 3D subplot fixes and tutorial updates
+- v0.3.5: Default font size and text alignment improvements
 - v0.3.4: Legend ellipsis and layout improvements
 - v0.3.3: Subplot layout fixes, dependency refactoring (removed rsnumpy)
 - v0.3.2: Scipy interpolation simulation

@@ -15,7 +15,7 @@ MaxNLocator = ticker.MaxNLocator
 MultipleLocator = ticker.MultipleLocator
 AutoMinorLocator = ticker.AutoMinorLocator
 
-__version__ = "0.3.7"
+__version__ = "0.3.8"
 
 
 def _round_float_for_display(value):
