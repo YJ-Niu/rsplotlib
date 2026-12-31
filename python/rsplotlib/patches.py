@@ -461,3 +461,80 @@ class ConnectionPatch(_PatchStyleMixin):
     def get_coords(self):
         """获取连接坐标。"""
         return (self.xyA, self.xyB, self.coordsA, self.coordsB)
+
+# ==================== Patch 基类与 BoxStyle（mpl patches 兼容，2026-12-31） ====================
+# colored-hist.py 实证：mpatches.Patch(color=..., label=...)——图例句柄；
+# axes-adjustment.py 实证：mpatches.BoxStyle("Round", pad=0, rounding_size=2)
+# —— FancyBboxPatch 样式字符串的等价对象形态。
+
+
+class Patch(_PatchStyleMixin):
+    """mpl Patch 兼容基类：通用 Patch（无几何——仅样式载体，图例用）。
+
+    用法：
+        mpatches.Patch(color="#468499", label="2018")
+        mpatches.Patch(fc="red", ec="black", lw=2, label="A")
+
+    子集：无 _patch_payload 几何（add_patch 时按空多边形处理）；label
+    直通（图例消费）。
+    """
+
+    def __init__(self, **kwargs):
+        self._init_style(kwargs)
+        self.label = kwargs.get('label')
+
+    def _patch_payload(self):
+        # 空几何（图例句柄语义——渲染无形状；add_patch 消费方跳过空顶点）
+        return [], True
+
+    def get_label(self):
+        return getattr(self, 'label', None)
+
+    def set_label(self, label):
+        self.label = label
+
+
+class BoxStyle:
+    """mpl patches.BoxStyle 兼容（FancyBboxPatch 样式对象形态）。
+
+    用法：
+        mpatches.BoxStyle("Round", pad=0, rounding_size=2)
+        mpatches.BoxStyle("Round", pad=0.3, rounding_size=None,
+                          mutation_aspect=1, mutation_scale=1)
+
+    样式名：Round/Square/Fancy（子集：记录——FancyBboxPatch._parse_boxstyle
+    消费字符串形态，此对象形态直通存储）。
+    """
+
+    STYLES = ('round', 'square', 'fancy', 'Round', 'Square', 'Fancy')
+
+    def __init__(self, style='round', pad=0.0, rounding_size=None,
+                 gap=0.0, mutation_aspect=1.0, mutation_scale=1.0,
+                 start=0.0, connectionstyle='angle3,angleA=0,angleB=90'):
+        self.style = str(style)
+        self.pad = float(pad)
+        self.rounding_size = (float(rounding_size) if rounding_size is not None else None)
+        self.gap = float(gap)
+        self.mutation_aspect = float(mutation_aspect)
+        self.mutation_scale = float(mutation_scale)
+        self.start = float(start)
+        self.connectionstyle = connectionstyle
+
+    def __repr__(self):
+        return (f"BoxStyle({self.style!r}, pad={self.pad}, "
+                f"rounding_size={self.rounding_size})")
+
+    def _as_string(self):
+        """转 FancyBboxPatch boxstyle 字符串（供 _parse_boxstyle 消费）。"""
+        s = self.style.lower() if self.style else 'round'
+        parts = [s, f'pad={self.pad}']
+        if self.rounding_size is not None:
+            parts.append(f'rounding_size={self.rounding_size}')
+        if self.gap:
+            parts.append(f'gap={self.gap}')
+        return ','.join(parts)
+
+    def __call__(self, posA, posB):
+        """mpl BoxStyle 可调用语义（连接路径生成——子集：直线）。"""
+        from .path import Path as _Path
+        return _Path([tuple(posA), tuple(posB)], None)

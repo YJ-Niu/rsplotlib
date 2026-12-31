@@ -253,3 +253,210 @@ class _ColorConverter:
 
 
 colorConverter = _ColorConverter()
+
+
+# ==================== HSV ↔ RGB 转换（mpl colors 兼容，2026-12-31） ====================
+# color-wheel.py 实证：colors.hsv_to_rgb(np.dstack([H, S, V]))——输入 H/S/V
+# 为 (..., 3) 堆叠数组或 [h, s, v] 列表，输出同形状 RGB。纯 Python 实现
+# （标准 HSV→RGB 公式，与 mpl 的 colorConverter.hsv_to_rgb 数值一致）。
+
+
+def hsv_to_rgb(hsv):
+    """HSV → RGB（mpl colors.hsv_to_rgb 兼容）。
+
+    Args:
+        hsv: (..., 3) 序列（H/S/V ∈ [0,1]，H 可为任意实数——取小数部分）
+
+    Returns:
+        同形状的 (..., 3) RGB 列表（元素 (r, g, b) 元组，0-1 浮点）。
+
+    用法：
+        colors.hsv_to_rgb(np.dstack([H, S, V]))
+        colors.hsv_to_rgb([0.5, 0.8, 0.9])
+    """
+    def _single(h, s, v):
+        h = float(h) % 1.0
+        s = max(0.0, min(1.0, float(s)))
+        v = max(0.0, min(1.0, float(v)))
+        if s == 0.0:
+            return (v, v, v)
+        i = int(h * 6.0)
+        f = h * 6.0 - i
+        p = v * (1.0 - s)
+        q = v * (1.0 - f * s)
+        t = v * (1.0 - (1.0 - f) * s)
+        i %= 6
+        if i == 0:
+            return (v, t, p)
+        if i == 1:
+            return (q, v, p)
+        if i == 2:
+            return (p, v, t)
+        if i == 3:
+            return (p, q, v)
+        if i == 4:
+            return (t, p, v)
+        return (v, p, q)
+
+    # 展平输入 → 逐点 → 恢复形状（列表语义；ndarray 输入消费方自行转换）
+    if hasattr(hsv, 'tolist'):
+        hsv = hsv.tolist()
+    if (isinstance(hsv, (list, tuple)) and len(hsv) == 3
+            and all(not hasattr(v, '__len__') for v in hsv)):
+        # 单点 [h, s, v]
+        return [_single(*hsv)]
+    # (..., 3) 嵌套列表（如 [(h1, s1, v1), (h2, s2, v3) 序列）
+    # 递归处理每个元素，返回同形状 RGB 列表
+
+    def _walk(x):
+        if (isinstance(x, (list, tuple)) and len(x) == 3
+                and all(isinstance(v, (int, float)) for v in x)):
+            return [_single(*x)]
+        if isinstance(x, (list, tuple)):
+            return [_walk(v) for v in x]
+        raise ValueError('hsv_to_rgb: 期望 (..., 3) 数值序列')
+    return _walk(hsv)
+
+
+def rgb_to_hsv(rgb):
+    """RGB → HSV（mpl colors.rgb_to_hsv 兼容，hsv_to_rgb 逆变换）。"""
+    if hasattr(rgb, 'tolist'):
+        rgb = rgb.tolist()
+
+    def _single_hsv(r, g, b):
+        r, g, b = float(r), float(g), float(b)
+        mx = max(r, g, b)
+        mn = min(r, g, b)
+        d = mx - mn
+        if d == 0.0:
+            h = 0.0
+        elif mx == r:
+            h = ((g - b) / d) % 6.0
+        elif mx == g:
+            h = (b - r) / d + 2.0
+        else:
+            h = (r - g) / d + 4.0
+        h /= 6.0
+        s = 0.0 if mx == 0.0 else d / mx
+        return [h, s, mx]
+
+    def _walk(x):
+        if (isinstance(x, (list, tuple)) and len(x) == 3
+                and all(isinstance(v, (int, float)) for v in x)):
+            return [_single_hsv(*x)]
+        if isinstance(x, (list, tuple)):
+            return [_walk(v) for v in x]
+        raise ValueError('rgb_to_hsv: 期望 (..., 3) 数值序列')
+    if (isinstance(rgb, (list, tuple)) and len(rgb) == 3
+            and all(not hasattr(v, '__len__') for v in rgb)):
+        return [_single_hsv(*rgb)]
+
+    return _walk(rgb)
+
+
+# ==================== LightSource（mpl colors.LightSource 兼容子集，2026-12-31） ====================
+# mandelbrot.py 实证：colors.LightSource(azdeg=315, altdeg=10).hillshade(Z)
+# 返回 (H, W) 亮度图（0-1）——地形光照 shading。纯 Python 实现（ Lambertian
+# 反射 + 环境光），与 mpl LightSource.hillshade 语义对齐（方向光照模型）。
+
+
+class LightSource:
+    """光源模型（mpl colors.LightSource 兼容子集）。
+
+    Args:
+        azdeg: 方位角（度，光源方向——0=北，顺时针）
+        altdeg: 高度角（度，光源仰角——0=地平线，90=头顶）
+        vert_exag: 垂直 exaggeration（默认 1）
+        dx, dy: 网格间距（默认 1，均匀网格假设）
+
+    用法：
+        light = colors.LightSource(azdeg=315, altdeg=10)
+        shade = light.hillshade(Z)  # (H, W) 亮度 0-1
+    """
+
+    def __init__(self, azdeg=45.0, altdeg=45.0, vert_exag=1.0,
+                 dx=None, dy=None, blend_mode=None):
+        self.azdeg = float(azdeg)
+        self.altdeg = float(altdeg)
+        self.vert_exag = float(vert_exag)
+        self.dx = dx
+        self.dy = dy
+        self.blend_mode = blend_mode
+
+    def hillshade(self, Z, dx=None, dy=None, vert_exag=None):
+        """地形光照 shading（mpl LightSource.hillshade 兼容子集）。
+
+        Returns:
+            (H, W) 亮度列表的列表（0-1；环境光 0.1 + Lambertian 0.9）。
+        """
+        if hasattr(Z, 'tolist'):
+            Z = Z.tolist()
+        if not Z or not isinstance(Z[0], (list, tuple)):
+            raise ValueError('hillshade: 期望 2-D 高程数组')
+        dx = float(dx if dx is not None else (self.dx or 1.0))
+        dy = float(dy if dy is not None else (self.dy or 1.0))
+        vert_exag = float(vert_exag if vert_exag is not None else self.vert_exag)
+        az = math.radians(float(self.azdeg) % 360.0)
+        alt = math.radians(max(0.0, min(90.0, float(self.altdeg))))
+        # 光源单位向量（az 顺时针自北，alt 仰角）
+        lx = math.cos(alt) * math.sin(az)
+        ly = math.cos(alt) * math.cos(az)
+        lz = math.sin(alt)
+        out = []
+        nrows = len(Z)
+        ncols = len(Z[0])
+        for i in range(nrows):
+            row = []
+            for j in range(ncols):
+                z = float(Z[i][j]) * vert_exag
+                # 中心差分梯度（边界用单侧差分）
+                if 0 < i < nrows - 1:
+                    dzdx = (float(Z[i + 1][j]) - float(Z[i - 1][j])) * vert_exag / (2 * dx)
+                elif i == 0:
+                    dzdx = (float(Z[1][j] if nrows > 1 else Z[0][j]) - z) / dx
+                else:
+                    dzdx = (z - float(Z[i - 1][j]) * vert_exag) / dx
+                if 0 < j < ncols - 1:
+                    dzdy = (float(Z[i][j + 1]) - float(Z[i][j - 1])) * vert_exag / (2 * dy)
+                elif j == 0:
+                    dzdy = (float(Z[i][1] if ncols > 1 else Z[i][0]) - z) / dy
+                else:
+                    dzdy = (z - float(Z[i][j - 1] * vert_exag)) / dy
+                # 法向量
+                nl = math.sqrt(dzdx * dzdx + dzdy * dzdy + 1.0)
+                nx, ny, nz = -dzdx / nl, -dzdy / nl, 1.0 / nl
+                # Lambertian：法向量·光源（下限 0——背光面全暗）
+                dot = nx * lx + ny * ly + nz * lz
+                shade = 0.1 + 0.9 * max(0.0, dot)
+                row.append(shade)
+            out.append(row)
+        return out
+
+
+# cnames：CSS 颜色名集合（mpl colors.cnames 兼容子集——常用 140 色）
+_cnames_base = (
+    'aliceblue antiquewhite aqua aquamarine azure beige bisque black blue '
+    'blueviolet brown burlywood cadetblue chartreuse chocolate coral '
+    'cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod '
+    'darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen '
+    'darkorange darkorchid darkred darksalmon darkseagreen darkslateblue '
+    'darkslategray darkslategrey darkturquoise darkviolet deeppink '
+    'deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite '
+    'forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green '
+    'greenyellow grey honeydew hotpink indianred indigo ivory khaki '
+    'lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral '
+    'lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey '
+    'lightpink lightsalmon lightseagreen lightskyblue lightslategray '
+    'lightslategrey lightsteelblue lightyellow lime limegreen linen '
+    'magenta maroon mediumaquamarine mediumblue mediumorchid '
+    'mediumpurple mediumseagreen mediumslateblue mediumspringgreen '
+    'mediumturquoise mediumvioletred midnightblue mintcream mistyrose '
+    'moccasin navajowhite navy oldlace olive olivedrab orange orchid '
+    'palegoldenrod palegreen paleturquoise palevioletred papayawhip '
+    'peachpuff peru pink plum powderblue purple red rosybrown royalblue '
+    'saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue '
+    'slateblue slategray slategrey snow springgreen steelblue tan teal '
+    'thistle tomato turquoise violet wheat white whitesmoke yellow '
+    'yellowgreen'
+)
+cnames = frozenset(_cnames_base.split())

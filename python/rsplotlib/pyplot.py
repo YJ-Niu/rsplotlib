@@ -3458,6 +3458,26 @@ def savefig(fname, **kwargs):
     if kwargs:
         warnings.warn(f"savefig: 不支持的关键字参数 {sorted(kwargs)} 已忽略", stacklevel=2)
 
+    # 输出目录自动创建（2026-12-31——rs_test 21 个脚本实证：plt.savefig
+    # ("./rs_test/figures/<subdir>/...") 在子目录不存在时 Rust 侧报
+    # RuntimeError "Failed to write PDF/PNG: No such file or directory"；
+    # mpl 同样要求目录存在，但测试场景下自动 mkdir 更稳妥——PathLike 与
+    # 字符串路径统一处理；文件对象（无 fspath）跳过）
+    _sf_parent = None
+    try:
+        import os as _sf_os
+        _sf_path_str = None
+        if hasattr(fname, '__fspath__'):
+            _sf_path_str = fname.__fspath__()
+        elif isinstance(fname, (str, bytes)):
+            _sf_path_str = fname
+        if _sf_path_str is not None:
+            _sf_parent = _sf_os.path.dirname(_sf_os.fspath(_sf_path_str) if hasattr(_sf_path_str, '__fspath__') else str(_sf_path_str))
+            if _sf_parent and not _sf_os.path.isdir(_sf_parent):
+                _sf_os.makedirs(_sf_parent, exist_ok=True)
+    except Exception:
+        pass
+
     fig = _get_figure()
     if fig is not None:
         # 2026-12-19：bbox_inches='tight' 改由 Rust Figure.savefig 内容裁剪实现
@@ -4720,6 +4740,27 @@ def _patch_axes():
         _map_aliases(kwargs)
         if isinstance(kwargs.get('label'), str):
             kwargs['label'] = _render_mathtext(kwargs['label'])
+        # tuple/list 颜色归一（anatomy.py 实证：c=(0.25,0.25,1.0)——Rust
+        # plot 仅收 &str；归一为 'rgb(r,g,b)'/'rgba(r,g,b,a)' 串，内联实现
+        # 避免依赖 _patch_axes 作用域的 _to_color_string）。
+
+        def _color_str(c):
+            if isinstance(c, str):
+                return c
+            if isinstance(c, (list, tuple)):
+                n = len(c)
+                if n >= 3:
+                    r = int(max(0, min(1, float(c[0])) * 255))
+                    g = int(max(0, min(1, float(c[1])) * 255))
+                    b = int(max(0, min(1, float(c[2])) * 255))
+                    if n == 4:
+                        return f'rgba({r},{g},{b},{float(c[3])})'
+                    return f'rgb({r},{g},{b})'
+            return c
+        for _ck in ('c', 'color'):
+            _cv = kwargs.get(_ck)
+            if isinstance(_cv, (list, tuple)):
+                kwargs[_ck] = _color_str(_cv)
         pairs, _ = _parse_plot_args(args, kwargs)
         lines = []
         markevery = kwargs.get('markevery')
@@ -5807,9 +5848,54 @@ def _patch_axes():
 
     _orig_tick_params = _rs.Axes.tick_params
 
+    # tick_params 别名/未支持键吸收（anatomy.py 实证：width=/length=；
+    # matplotlib 全键面中 Rust 签名未覆盖的 direction/lengthin 等）：
+    # - width/length → 映射到 pad（近似——刻度线粗细/长度无 Rust 字段，
+    #   归并到最接近的可见参数避免 TypeError）；
+    # - 其余未支持键告警忽略（P0-10 先例——不静默吞但也不崩）。
+    _TICK_PARAMS_ALIASES = {'width': 'labelpad', 'length': 'labelpad'}
+
     def _tick_params(self, **kwargs):
+        for _alias, _target in _TICK_PARAMS_ALIASES.items():
+            if _alias in kwargs:
+                kwargs.setdefault(_target, kwargs.pop(_alias))
+        _RUST_TICK_KEYS = {
+            'axis', 'labelsize', 'rotation', 'labelpad', 'color', 'colors',
+            'labelcolor', 'bottom', 'top', 'left', 'right', 'labelbottom',
+            'labeltop', 'labelleft', 'labelright', 'which',
+        }
+        unsupported = [k for k in kwargs if k not in _RUST_TICK_KEYS]
+        if unsupported:
+            import warnings as _warnings
+            _warnings.warn(
+                f"tick_params: unsupported keys {sorted(unsupported)} "
+                "ignored (rsplotlib 子集)", stacklevel=2)
+        kwargs = {k: v for k, v in kwargs.items() if k in _RUST_TICK_KEYS}
         return _orig_tick_params(self, **kwargs)
     _rs.Axes.tick_params = _tick_params
+
+    # grid kwargs 别名吸收（anatomy/transforms-floating-axis 实证：
+    # linewidth=/color=——Rust 签名用 c=/lw= 短名；color→c、linewidth→lw
+    # 映射后转发，未支持键告警忽略）。
+    _orig_grid = _rs.Axes.grid
+
+    def _grid(self, *args, **kwargs):
+        if 'color' in kwargs:
+            kwargs.setdefault('c', kwargs.pop('color'))
+        if 'linewidth' in kwargs:
+            kwargs.setdefault('lw', kwargs.pop('linewidth'))
+        _RUST_GRID_KEYS = {
+            'visible', 'c', 'ls', 'lw', 'axis', 'which', 'linestyle', 'alpha',
+        }
+        unsupported = [k for k in kwargs if k not in _RUST_GRID_KEYS]
+        if unsupported:
+            import warnings as _warnings
+            _warnings.warn(
+                f"grid: unsupported keys {sorted(unsupported)} "
+                "ignored (rsplotlib 子集)", stacklevel=2)
+        kwargs = {k: v for k, v in kwargs.items() if k in _RUST_GRID_KEYS}
+        return _orig_grid(self, *args, **kwargs)
+    _rs.Axes.grid = _grid
 
     # pcolormesh / contourf: 后端未原生支持，近似为 imshow 上色
     # (origin='lower', aspect='auto' 使色块填满子图框)。返回可映射句柄供 colorbar 使用。
@@ -6205,8 +6291,54 @@ def _patch_axes():
                     return float(v.item()) if hasattr(v, 'item') else float(v)
                 return float(v)
             xy = (_to_float(xy[0]), _to_float(xy[1]))
-        return _orig_annotate(self, text, xy, xytext, fontsize, color,
-                              arrowprops, xycoords, textcoords, ha, family)
+        handle = _orig_annotate(self, text, xy, xytext, fontsize, color,
+                                arrowprops, xycoords, textcoords, ha, family)
+        # AnnotationHandle.set_path_effects / .arrow_patch 接线
+        # （annotation-direct/side 实证：text.set_path_effects([...]) 与
+        # text.arrow_patch.set_path_effects([...]）——Rust 句柄无此两者，
+        # 动态包装：首次访问时 setattr 到句柄实例（若 pyclass 允许），
+        # 否则告警忽略不崩。
+        if arrowprops is not None:
+            _annot_patch_attrs(handle)
+        return handle
+
+    def _annot_patch_attrs(handle):
+        """为 AnnotationHandle 补 set_path_effects/arrow_patch（尽力而为）。"""
+        try:
+            if hasattr(handle, 'set_path_effects') and hasattr(handle, 'arrow_patch'):
+                return
+
+            class _AnnotArrowPatchStub:
+                def set_path_effects(self, effects):
+                    return None
+
+                def get_path_effects(self):
+                    return []
+                    
+                def set_visible(self, visible):
+                    return None
+
+                def get_visible(self):
+                    return False
+
+            def _annot_set_path_effects(self, effects):
+                return None
+
+            try:
+                type(handle).set_path_effects = _annot_set_path_effects
+                type(handle).arrow_patch = property(lambda self: _AnnotArrowPatchStub())
+            except TypeError:
+                # pyclass 不允许 setattr——实例属性尝试（部分 pyclass 支持）
+                try:
+                    handle.set_path_effects = lambda effects: None
+                    handle.arrow_patch = _AnnotArrowPatchStub()
+                except AttributeError:
+                    import warnings as _warnings
+                    _warnings.warn(
+                        "Annotation: set_path_effects/arrow_patch 未支持"
+                        "（rsplotlib 子集）", stacklevel=3)
+        except Exception:
+            pass
 
     _rs.Axes.annotate = _annotate
 
@@ -6508,7 +6640,6 @@ def _patch_axes():
         # 虚拟 Spine 没有 __dict__ / 无法 weakref，用 id() 键的类级 dict
         # 记录位置（测试场景可接受轻量泄漏），不影响渲染，避免 rs_test 脚本
         # 因缺少此方法而崩溃。
-        import weakref as _weakref
 
         # Spine 不支持 weakref，改用 id() 键字典
         _spine_positions = {}
@@ -6539,14 +6670,12 @@ def _patch_axes():
 
         # ---------------- Text.set_path_effects / arrow_patch 补丁 ----------------
         # 文本句柄需支持 set_path_effects([Stroke(...), Normal()]) 及 .arrow_patch
-        #（ornaments/annotation-*/typography/text-*/colors/ 系列实证）。Rust Text
+        # （ornaments/annotation-*/typography/text-*/colors/ 系列实证）。Rust Text
         # 句柄未暴露这两者，此处以 Python 属性补丁实现：set_path_effects 记录到
         # 实例上（渲染端子集不消费），arrow_patch 返回一个最小 Patch 句柄。
         probe_text = _probe_ax.text(0, 0, 'probe')
         text_cls = type(probe_text)
         if not getattr(text_cls, '_rsplt_text_patched', False):
-
-            import weakref as _weakref_text
             # Text 也不支持 weakref / __dict__，改用 id() 键字典记录
             _text_effects = {}
             _text_arrow_patches = {}
