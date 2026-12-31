@@ -8,6 +8,29 @@
 
 ---
 
+## v0.3.8 — 2026-12-31
+
+新增输出格式、Artist 层特性对齐，以及 PDF 后端修复。
+
+### 新增
+
+- **PDF 输出**：`savefig(format='pdf')`，内置 TrueType 字体子集化——支持复合字形闭包，文件为 KB 级而非整份字体嵌入。
+- **更多输出格式**：WebP、TIFF、PS/EPS（`savefig(format='webp'/'tiff'/'ps'/'eps')`）。
+- **zorder 渲染顺序**：并行 z 向量方案，按 Artist 绘制顺序渲染。
+- **inset_axes**：内嵌子图支持（`plt.inset_axes`）。
+- **Hatch 填充图案**：支持填充图案与 `fill=False` 门控。
+- **变换树与路径效果**：`TransformNode` 变换树 + `patheffects` 路径效果。
+- **轴断裂**：`brokenaxes` 轴断裂 + 锚定 Artist 定位。
+- **OffsetBox 体系**：完整 offsetbox 支持 + `Artist.set_transform` 通用变换接线。
+- **裁剪控制**：`clip_on` 裁剪开关 + `clip_path` 自定义路径裁剪。
+
+### 修复
+
+- **PDF 复合字形子集化**：修复组件遍历/闭包收集缺陷导致的整份字体（约 23 MB）回退嵌入与子集字体损坏（文字渲染为点阵）问题；现在文本以 KB 级体积正确渲染且字距正常。
+- **PDF 文本镜像**：修复文本变换矩阵双重翻转造成的文字上下镜像/位置错乱。
+
+---
+
 ## v0.3.5 — 2026-07-25
 
 字体渲染和文本布局改进。

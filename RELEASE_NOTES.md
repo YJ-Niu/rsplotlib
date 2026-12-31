@@ -8,6 +8,29 @@ based on [Keep a Changelog](https://keepachangelog.com/), and the project follow
 
 ---
 
+## v0.3.8 — 2026-12-31
+
+New output formats, artist-level feature alignment, and PDF backend fixes.
+
+### Added
+
+- **PDF output**: `savefig(format='pdf')` with TrueType font subsetting — composite glyph closure support, KB-level files instead of full-font embedding.
+- **More output formats**: WebP, TIFF, PS/EPS via `savefig(format='webp'/'tiff'/'ps'/'eps')`.
+- **zorder rendering order**: parallel z-vector scheme for artist draw ordering.
+- **inset_axes**: embedded child axes (`plt.inset_axes`).
+- **Hatch patterns**: fill pattern support with `fill=False` gating.
+- **Transform tree & path effects**: `TransformNode` transform tree + `patheffects`.
+- **Broken axes**: `brokenaxes` axis-breaking support with anchored artists.
+- **OffsetBox system**: complete offsetbox support + `Artist.set_transform` generic transform wiring.
+- **Clipping**: `clip_on` switch + `clip_path` custom path clipping.
+
+### Fixed
+
+- **PDF composite glyph subsetting**: component iteration/closure bugs that caused whole-font (~23 MB) embedding fallback and corrupted subset fonts (glyphs rendered as dots); text now renders correctly at KB-level sizes with correct letter widths.
+- **PDF text mirroring**: fixed vertical mirroring/offset caused by the transform matrix double-flipping text outlines.
+
+---
+
 ## v0.3.5 — 2026-07-25
 
 Font rendering and text layout improvements.
