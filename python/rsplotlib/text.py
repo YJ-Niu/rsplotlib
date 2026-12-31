@@ -16,4 +16,9 @@ get_rotation/set_rotation、remove()——修改直接作用于渲染元素，�
 
 from .rsplotlib import Text
 
-__all__ = ["Text"]
+# 脚本兼容：`from rsplotlib.text import TextPath`（4 个 rs_test 脚本实证）
+# 与 mpl 的 matplotlib.text.TextPath 导入路径对齐（mpl 真身在 textpath，
+# text 命名空间再导出——此处同款）。
+from .textpath import TextPath
+
+__all__ = ["Text", "TextPath"]

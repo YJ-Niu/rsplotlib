@@ -248,3 +248,216 @@ class Polygon(_PatchStyleMixin):
 
     def _patch_payload(self):
         return self._vertices(), self.closed
+
+
+class PathPatch(_PatchStyleMixin):
+    """mpl PathPatch 兼容：将 Path 对象转换为 Patch。
+
+    参数：
+        path: Path 对象（含 vertices 和 codes）
+        **kwargs: 样式参数（color, facecolor, edgecolor, linewidth 等）
+
+    用法：
+        from rsplotlib.path import Path
+        p = Path([(0,0), (1,0), (1,1)], [1, 2, 2])
+        patch = PathPatch(p, facecolor='red')
+        ax.add_patch(patch)
+    """
+
+    def __init__(self, path, **kwargs):
+        self.path = path
+        self._init_style(kwargs)
+
+    def _vertices(self):
+        """从 Path 提取顶点（简化：仅处理 vertices）。"""
+        if hasattr(self.path, 'vertices'):
+            return list(self.path.vertices)
+        return []
+
+    def _patch_payload(self):
+        return self._vertices(), True
+
+    def set_path(self, path):
+        """设置路径。"""
+        self.path = path
+
+    def get_path(self):
+        """获取路径。"""
+        return self.path
+
+
+class FancyBboxPatch(_PatchStyleMixin):
+    """mpl FancyBboxPatch 兼容：带圆角的矩形 Patch。
+
+    参数：
+        xy: 左下角坐标 (x, y)
+        width: 宽度
+        height: 高度
+        boxstyle: 圆角样式字符串（如 "round", "square", "fancy"）
+        rounding_size: 圆角半径（当 boxstyle 含具体数值时使用）
+        **kwargs: 样式参数
+
+    用法：
+        patch = FancyBboxPatch((0.1, 0.1), 0.8, 0.8,
+                              boxstyle="round,pad=0.02", facecolor='lightblue')
+        ax.add_patch(patch)
+    """
+
+    def __init__(self, xy, width, height, boxstyle="round",
+                 rounding_size=None, pad=0.0, mutation_aspect=1.0,
+                 mutation_scale=1.0, **kwargs):
+        self.x, self.y = float(xy[0]), float(xy[1])
+        self.width = float(width)
+        self.height = float(height)
+        self.boxstyle = boxstyle
+        self.rounding_size = rounding_size if rounding_size is not None else 0.1
+        self.pad = pad
+        self.mutation_aspect = mutation_aspect
+        self.mutation_scale = mutation_scale
+        self._init_style(kwargs)
+
+    def _parse_boxstyle(self):
+        """解析 boxstyle 字符串，提取圆角半径和 padding。"""
+        if not isinstance(self.boxstyle, str):
+            return self.rounding_size, self.pad
+
+        parts = self.boxstyle.split(",")
+        style_name = parts[0].strip()
+
+        rounding = self.rounding_size
+        pad = self.pad
+
+        for part in parts[1:]:
+            part = part.strip()
+            if part.startswith("pad="):
+                pad = float(part[4:])
+            elif part.startswith("rounding_size="):
+                rounding = float(part[13:])
+
+        # 根据 style_name 调整默认值
+        if style_name == "square":
+            rounding = 0.0
+        elif style_name == "round":
+            if rounding == 0.1:  # 使用默认
+                rounding = min(self.width, self.height) * 0.1
+
+        return rounding, pad
+
+    def _vertices(self):
+        """生成带圆角的矩形顶点（简化：使用多边形逼近）。"""
+        rounding, pad = self._parse_boxstyle()
+
+        x0, y0 = self.x - pad, self.y - pad
+        x1, y1 = self.x + self.width + pad, self.y + self.height + pad
+
+        # 如果圆角为 0，返回简单矩形
+        if rounding <= 0:
+            return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+        # 圆角矩形：用 4 段圆弧连接
+        # 简化：使用 8 点多边形逼近（每角 2 点）
+        r = min(rounding, self.width / 2, self.height / 2)
+        vertices = []
+
+        # 左下角圆弧
+        for i in range(3):
+            angle = math.pi + (math.pi / 2) * i / 2
+            vertices.append((x0 + r + r * math.cos(angle),
+                            y0 + r + r * math.sin(angle)))
+
+        # 右下角圆弧
+        for i in range(3):
+            angle = 1.5 * math.pi + (math.pi / 2) * i / 2
+            vertices.append((x1 - r + r * math.cos(angle),
+                            y0 + r + r * math.sin(angle)))
+
+        # 右上角圆弧
+        for i in range(3):
+            angle = (math.pi / 2) * i / 2
+            vertices.append((x1 - r + r * math.cos(angle),
+                            y1 - r + r * math.sin(angle)))
+
+        # 左上角圆弧
+        for i in range(3):
+            angle = 0.5 * math.pi + (math.pi / 2) * i / 2
+            vertices.append((x0 + r + r * math.cos(angle),
+                            y1 - r + r * math.sin(angle)))
+
+        return vertices
+
+    def _patch_payload(self):
+        return self._vertices(), True
+
+    def set_boxstyle(self, boxstyle):
+        """设置圆角样式。"""
+        self.boxstyle = boxstyle
+
+    def get_boxstyle(self):
+        """获取圆角样式。"""
+        return self.boxstyle
+
+
+class ConnectionPatch(_PatchStyleMixin):
+    """mpl ConnectionPatch 兼容：连接两个点或两个 axes 的 Patch。
+
+    参数：
+        xyA: 起点坐标或 (axes, point) 元组
+        xyB: 终点坐标或 (axes, point) 元组
+        coordsA: 坐标系（"data", "axes", "figure"）
+        coordsB: 坐标系
+        connectionstyle: 连接样式（"arc3", "angle", "bar" 等）
+        arrowstyle: 箭头样式
+        **kwargs: 样式参数
+
+    用法：
+        patch = ConnectionPatch(xyA=(0, 0), xyB=(1, 1),
+                              coordsA="data", coordsB="data",
+                              arrowstyle="<->", color="blue")
+        ax.add_patch(patch)
+    """
+
+    def __init__(self, xyA, xyB, coordsA="data", coordsB="data",
+                 connectionstyle="arc3", arrowstyle="-",
+                 shrinkA=0.0, shrinkB=0.0, **kwargs):
+        self.xyA = xyA
+        self.xyB = xyB
+        self.coordsA = coordsA
+        self.coordsB = coordsB
+        self.connectionstyle = connectionstyle
+        self.arrowstyle = arrowstyle
+        self.shrinkA = shrinkA
+        self.shrinkB = shrinkB
+        self._init_style(kwargs)
+
+    def _vertices(self):
+        """返回连接线顶点（简化：直线）。"""
+        # 处理 (axes, point) 形式
+        if isinstance(self.xyA, tuple) and len(self.xyA) == 2 and hasattr(self.xyA[0], 'transData'):
+            ptA = self.xyA[1]
+        else:
+            ptA = self.xyA
+
+        if isinstance(self.xyB, tuple) and len(self.xyB) == 2 and hasattr(self.xyB[0], 'transData'):
+            ptB = self.xyB[1]
+        else:
+            ptB = self.xyB
+
+        return [tuple(ptA), tuple(ptB)]
+
+    def _patch_payload(self):
+        return self._vertices(), False  # 不闭合
+
+    def set_coords(self, xyA=None, xyB=None, coordsA=None, coordsB=None):
+        """设置连接坐标。"""
+        if xyA is not None:
+            self.xyA = xyA
+        if xyB is not None:
+            self.xyB = xyB
+        if coordsA is not None:
+            self.coordsA = coordsA
+        if coordsB is not None:
+            self.coordsB = coordsB
+
+    def get_coords(self):
+        """获取连接坐标。"""
+        return (self.xyA, self.xyB, self.coordsA, self.coordsB)

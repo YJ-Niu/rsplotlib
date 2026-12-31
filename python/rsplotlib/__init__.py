@@ -9,6 +9,32 @@ from .layout import gridspec  # noqa: F401
 from .ticks import ticker  # noqa: F401
 from . import offsetbox  # noqa: F401
 import rsplotlib.text as text
+from .utils._rcparams import rcParams  # noqa: F401
+
+# 新增模块导出
+from . import transforms  # noqa: F401
+from . import patheffects  # noqa: F401
+from . import animation  # noqa: F401
+from . import textpath  # noqa: F401
+from . import font_manager  # noqa: F401
+from . import image  # noqa: F401
+from . import cm as _cm_module  # noqa: F401
+
+# rs_test 实证用法：`import rsplotlib as mpl` 后 `mpl.cm.get_cmap("Spectral")`
+# （zorder-plots.py）——cm 命名空间挂到顶层（Rust 侧无此属性，Python 赋值即可）。
+# get_cmap 从 pyplot 延迟解析（避免 __init__ ↔ pyplot 循环导入）。
+
+
+def _cm_get_cmap(name=None, lut=None):
+    from .pyplot import get_cmap
+    return get_cmap(name, lut)
+
+
+_cm_module.get_cmap = _cm_get_cmap
+cm = _cm_module
+
+# rs_test 实证用法：`mpl.rcParams["font.serif"] = ...`（inch-cm.py）——与
+# pyplot.rcParams 同一 _rcparams 单例（pylab 链路同源——避免双实例失步）。
 
 GridSpec = gridspec.GridSpec
 MaxNLocator = ticker.MaxNLocator
@@ -94,4 +120,5 @@ __all__ = list(_api_all) + [
     'pyplot', 'style', 'gridspec', 'ticker', 'text', 'offsetbox',
     'GridSpec', 'MaxNLocator', 'MultipleLocator',
     'AutoMinorLocator', 'register_sans_serif_font',
+    'transforms', 'patheffects', 'animation', 'textpath', 'font_manager', 'image',
 ]

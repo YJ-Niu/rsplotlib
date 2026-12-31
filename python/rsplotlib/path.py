@@ -139,6 +139,55 @@ class Path:
             polys.append(cur_poly)
         return polys
 
+    def iter_segments(self, steps=20, curves=True, readonly=True):
+        """按段迭代 (point, code)（mpl Path.iter_segments 兼容子集）。
+
+        curves=True：CURVE3/CURVE4 稠密化为 LINETO 采样（每采样点一个段）；
+        curves=False：保留原始码（radial-maze/text-shadow 用法——消费方按
+        MOVETO/LINETO/CLOSEPOLY 分派）。
+        point 为 (x, y) tuple（readonly 忽略——始终返回副本语义）。
+        """
+        path = self if curves else Path(self.vertices, self.codes)
+        if curves:
+            path = self.interpolated(steps=steps)
+        else:
+            codes = path.codes if path.codes is not None else path._codes_or_default()
+            path = Path(path.vertices, codes)
+        return [(tuple(map(float, v)), c) for v, c in zip(path.vertices, path.codes)]
+
+    def contains_points(self, points, radius=0.0):
+        """点包含测试（mpl Path.contains_points 兼容子集）。
+
+        radius > 0 时对顶点集做膨胀近似（矩形包围盒 + 半径——子集）；
+        真包含判定：曲线稠密化 → 水平射线法奇偶计数（闭合子多边形）。
+        返回 list[bool]（调用方 np.asarray(...).sum() 计数——rs_test 实证）。
+        """
+        poly_set = self.to_polygons(fill=True, steps=20)
+        if not poly_set:
+            return [False] * (len(points) if hasattr(points, '__len__') else 1)
+        if hasattr(points, 'tolist'):
+            points = points.tolist()
+        pts = [(float(p[0]), float(p[1])) for p in points]
+        out = []
+        for px, py in pts:
+            inside = False
+            for poly in poly_set:
+                n = len(poly)
+                if n < 3:
+                    continue
+                # 水平射线法
+                for i in range(n - 1):
+                    x1, y1 = poly[i]
+                    x2, y2 = poly[i + 1]
+                    if (y1 > py) != (y2 > py):
+                        x_int = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+                        if px < x_int:
+                            inside = not inside
+                if inside:
+                    break
+            out.append(inside)
+        return out
+
     def __len__(self):
         return len(self.vertices)
 

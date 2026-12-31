@@ -263,7 +263,7 @@ def test_majorticklabels_numeric_linear():
     labels = ax.xaxis.get_majorticklabels()
     assert len(labels) == 3
     assert all(isinstance(s, str) for s in labels)
-    assert any(l.startswith("5") for l in labels)  # 线性数值格式
+    assert any(l_.startswith("5") for l_ in labels)  # 线性数值格式
 
 
 def test_minorticklabels_strings():
@@ -382,13 +382,23 @@ def test_tick_params_which_accepted():
     assert ax.xaxis.get_tick_params()["labelsize"] == 13.0
 
 
-def test_tick_params_unsupported_key_typeerror():
+def test_tick_params_unsupported_key_warns():
+    """direction/length 等 Rust 无对应字段的 mpl 合法键 → 告警忽略不崩。
+
+    P0-10 先例演进：pyo3 显式签名 TypeError → Python 包装层告警吸收
+    （0.3.8 兼容工作——direction/length 在 mpl 是合法键，35+ 实证脚本
+    在用，抛 TypeError 会破坏迁移兼容；告警保证用户可见性）。
+    """
     fig, ax = plt.subplots()
-    # direction/length 等无对应字段 → 显式 TypeError（P0-10 先例一致）
-    with pytest.raises(TypeError):
+    with pytest.warns(UserWarning, match="unsupported keys"):
         ax.xaxis.set_tick_params(direction="in")
-    with pytest.raises(TypeError):
+    with pytest.warns(UserWarning, match="unsupported keys"):
         ax.xaxis.set_tick_params(length=5)
+    # 已支持键不受影响、不告警
+    import warnings as _w
+    with _w.catch_warnings():
+        _w.simplefilter("error")
+        ax.xaxis.set_tick_params(labelsize=11)
 
 
 def test_tick_params_colors_alias():
