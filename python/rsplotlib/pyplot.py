@@ -8148,11 +8148,18 @@ def _patch_axes():
         kwargs.pop('verticalalignment', None)
         kwargs.pop('ha', None)
         kwargs.pop('horizontalalignment', None)
-        if kwargs:
+        # Rust set_xlabel/set_ylabel 具名支持 fontsize/color/family
+        # （axes.rs:4611/4653）——直通应用不计入告警（此前 fontsize 解析后
+        # 回填 kwargs 又被无条件告警——test_smoke fontsize=20 误报实证）；
+        # 其余键告警并丢弃（防 pyo3 未知 kwargs TypeError）
+        _rust_keys = {'fontsize', 'color', 'family'}
+        unsupported = [k for k in kwargs if k not in _rust_keys]
+        if unsupported:
             import warnings as _warnings
             _warnings.warn(
-                f"set_xlabel: unsupported keys {sorted(kwargs)} ignored "
+                f"set_xlabel: unsupported keys {sorted(unsupported)} ignored "
                 "(rsplotlib 子集)", stacklevel=2)
+        kwargs = {k: v for k, v in kwargs.items() if k in _rust_keys}
         # labelpad 为 mpl 签名占位（Rust 层无对应参数——接受不生效，子集记录）
         # 字体样式三参显式直通（2026-12-13——**kwargs 隐式转发对 pyo3 签名
         # 参数名脆弱，显式形参与 Rust 签名一一对应——extent 遮蔽教训同款）
@@ -8178,11 +8185,15 @@ def _patch_axes():
         kwargs.pop('verticalalignment', None)
         kwargs.pop('ha', None)
         kwargs.pop('horizontalalignment', None)
-        if kwargs:
+        # set_ylabel 同款：Rust 具名支持 fontsize/color/family（axes.rs:4653）
+        _rust_keys = {'fontsize', 'color', 'family'}
+        unsupported = [k for k in kwargs if k not in _rust_keys]
+        if unsupported:
             import warnings as _warnings
             _warnings.warn(
-                f"set_ylabel: unsupported keys {sorted(kwargs)} ignored "
+                f"set_ylabel: unsupported keys {sorted(unsupported)} ignored "
                 "(rsplotlib 子集)", stacklevel=2)
+        kwargs = {k: v for k, v in kwargs.items() if k in _rust_keys}
         # labelpad 为 mpl 签名占位（Rust 层无对应参数——接受不生效，子集记录）
         return _orig_set_ylabel(self, _render_mathtext(text), *args, loc=loc,
                                 fontweight=fontweight, fontstyle=fontstyle,
@@ -8239,11 +8250,17 @@ def _patch_axes():
         # ——Rust set_title 无此参致 TypeError；标题坐标变换子集记录不接线
         # 渲染——Rust 标题渲染管线无 transform 通道）。
         kwargs.pop('transform', None)
-        if kwargs:
+        # Rust set_title 具名支持 fontsize/color/family（axes.rs:4702-4712）
+        # ——直通应用不计入告警（color/fontsize 误报——test_smoke 同款实证）；
+        # 其余键告警并丢弃（防 pyo3 未知 kwargs TypeError）
+        _rust_keys = {'fontsize', 'color', 'family'}
+        unsupported = [k for k in kwargs if k not in _rust_keys]
+        if unsupported:
             import warnings as _warnings
             _warnings.warn(
-                f"set_title: unsupported keys {sorted(kwargs)} ignored "
+                f"set_title: unsupported keys {sorted(unsupported)} ignored "
                 "(rsplotlib 子集)", stacklevel=2)
+        kwargs = {k: v for k, v in kwargs.items() if k in _rust_keys}
         # labelpad → Rust pad（mpl 命名对齐）；None 不传避免覆盖 Rust 默认
         if labelpad is not None:
             kwargs.setdefault("pad", labelpad)
@@ -8254,6 +8271,10 @@ def _patch_axes():
         # 应用样式。子集近似：双文本元素（Rust 标题 + 补充句柄）——视觉
         # 重叠风险记录（渲染端去重未实现），执行不崩即子集目标。
         _title_text = _render_mathtext(str(text))
+        # fontsize 直通 Rust（axes.rs:4707 支持——此前仅用于句柄文本，
+        # Rust 标题本体未应用字号）
+        if fontsize is not None:
+            kwargs['fontsize'] = fontsize
         _orig_set_title(self, _title_text, *args, loc=loc, y=y,
                         fontdict=fontdict, fontweight=fontweight,
                         fontstyle=fontstyle, variant=variant, **kwargs)

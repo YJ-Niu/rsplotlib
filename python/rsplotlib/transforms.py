@@ -49,8 +49,20 @@ try:
                 pts = [points]
             else:
                 pts = [tuple(p) for p in points]
-            out = [[m[0][0] * x + m[0][1] * y + m[0][2],
-                    m[1][0] * x + m[1][1] * y + m[1][2]] for x, y in pts]
+            # 矩阵元素 float 归一（transforms-hist 实证：get_matrix() 返回的
+            # 元素为 rsarray 标量——m[i][j] * x 中 rsarray 标量 __mul__ 对
+            # float 操作数返回 NotImplemented（"operand type(s) all returned
+            # NotImplemented from __array_ufunc__"）。显式 float() 转换保证
+            # 纯 Python 乘法路径；points 的 x/y 同步归一（rsarray 标量点）。
+            def _fv(v):
+                try:
+                    return float(v)
+                except (TypeError, ValueError):
+                    return v
+            m00, m01, m02 = (_fv(m[0][0]), _fv(m[0][1]), _fv(m[0][2]))
+            m10, m11, m12 = (_fv(m[1][0]), _fv(m[1][1]), _fv(m[1][2]))
+            out = [[m00 * _fv(x) + m01 * _fv(y) + m02,
+                    m10 * _fv(x) + m11 * _fv(y) + m12] for x, y in pts]
             import rsarray as _rsarray
             try:
                 return _rsarray.asarray(out)
