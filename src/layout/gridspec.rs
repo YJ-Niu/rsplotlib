@@ -198,16 +198,38 @@ impl SubplotSpec {
             let total_h: f64 = row_heights.iter().sum();
             let total_w: f64 = col_widths.iter().sum();
 
-            let x: f64 = col_widths[..self.col_start as usize].iter().sum::<f64>() / total_w;
-            let y: f64 = 1.0 - row_heights[..self.row_end as usize].iter().sum::<f64>() / total_h;
-            let w: f64 = col_widths[self.col_start as usize..self.col_end as usize]
-                .iter()
-                .sum::<f64>()
-                / total_w;
-            let h: f64 = row_heights[self.row_start as usize..self.row_end as usize]
-                .iter()
-                .sum::<f64>()
-                / total_h;
+            // 越界 clamp（transforms-hist 系列实证：mpl_toolkits shim 创建的
+            // 占位/subfigure SubplotSpec 的 row_end/col_end 可能超出
+            // height_ratios/width_ratios 长度——row_heights[..row_end] 切片
+            // 越界触发 "range end index 2 out of range for slice of length 1"
+            // panic abort 整进程）。clamp 到合法上界保证切片安全。
+            let n_rows = row_heights.len();
+            let n_cols = col_widths.len();
+            let row_start = (self.row_start as usize).min(n_rows);
+            let row_end = (self.row_end as usize).clamp(row_start, n_rows);
+            let col_start = (self.col_start as usize).min(n_cols);
+            let col_end = (self.col_end as usize).clamp(col_start, n_cols);
+
+            let x: f64 = if total_w > 0.0 {
+                col_widths[..col_start].iter().sum::<f64>() / total_w
+            } else {
+                0.0
+            };
+            let y: f64 = if total_h > 0.0 {
+                1.0 - row_heights[..row_end].iter().sum::<f64>() / total_h
+            } else {
+                1.0
+            };
+            let w: f64 = if total_w > 0.0 {
+                col_widths[col_start..col_end].iter().sum::<f64>() / total_w
+            } else {
+                0.0
+            };
+            let h: f64 = if total_h > 0.0 {
+                row_heights[row_start..row_end].iter().sum::<f64>() / total_h
+            } else {
+                0.0
+            };
 
             (x, y, w, h)
         } else {

@@ -1160,6 +1160,26 @@ def _render_mathtext(s):
         _convert_math(seg) if is_math else seg for is_math, seg in segments)
 
 
+_NUM_STYLE_KEYS = ('markeredgewidth', 'markersize', 'linewidth', 'lw',
+                   'alpha', 'mew', 'ms')
+
+
+def _normalize_style_numbers(kwargs):
+    """Line2D/plot 样式 kwargs 字符串数值归一（marker.py:259-260 实证
+    mew="1"/mec="black"——Rust plot markeredgewidth 形参 Option<f64> 收
+    字符串数值致 "must be real number, not str"）。数值类键的字符串
+    （"1"/"0.5"）转 float；color 类键（mec/mfc 等）保持字符串语义；
+    解析失败原样直通（Rust 报错语义不变）。"""
+    for _k in _NUM_STYLE_KEYS:
+        _v = kwargs.get(_k)
+        if isinstance(_v, str):
+            try:
+                kwargs[_k] = float(_v)
+            except ValueError:
+                pass
+    return kwargs
+
+
 def _parse_fmt(fmt):
     """解析 matplotlib 风格的格式字符串 '[marker][line][color]'。
 
@@ -1354,6 +1374,9 @@ def plot(*args, **kwargs):
                 _fmt_parsed = {}
             for key, value in _fmt_parsed.items():
                 call_kwargs.setdefault(key, value)
+            # 样式数值字符串归一（marker.py:259-260 实证——fmt 合并后统一
+            # 处理显式 kwargs 与 fmt 解析值两来源）
+            _normalize_style_numbers(call_kwargs)
         # 分类坐标：字符串 x/y 映射到 0,1,2,... 位置，字符串作为刻度标签。
         x, x_tick_labels = _categorical(x)
         y, y_tick_labels = _categorical(y)
@@ -4972,6 +4995,15 @@ def _patch_figure_extras():
     if not hasattr(_rs.Figure, 'patch'):
         _rs.Figure.patch = property(lambda self: _FigurePatchStub(self))
 
+    # ---- Figure.transSubfigure（transforms-hist 系列实证：真 mpl 3.11.2 的
+    # axes/_base.py:897 set_figure 读 fig.transSubfigure——rsplotytest Figure
+    # 此前无此属性致 AttributeError，mpl_toolkits.axisartist/floating_axes
+    # 链全断。语义对齐真 mpl：subfigure 变换（无嵌套 subfigure 时恒等，
+    # 等同 transFigure）。
+    if not hasattr(_rs.Figure, 'transSubfigure'):
+        _rs.Figure.transSubfigure = property(
+            lambda self: getattr(self, 'transFigure', None))
+
     # ---- Figure.get_facecolor ----
     if not hasattr(_rs.Figure, 'get_facecolor'):
         _orig_get_facecolor = None
@@ -5555,6 +5587,13 @@ def _patch_axes():
                     _fmt_parsed = {}
                 for key, value in _fmt_parsed.items():
                     call_kwargs.setdefault(key, value)
+            # 样式数值字符串归一（marker.py:259-260 实证 mew="1"/mec="black"
+            # ——Rust plot markeredgewidth 形参 Option<f64> 收字符串致
+            # "must be real number, not str"）。**必须在 if fmt 块外**：
+            # marker.py 的 plot 调用无 fmt 位置参（仅显式 kwargs），此前
+            # 归一在块内致无 fmt 路径未覆盖（复测实证仍失败）。每循环
+            # call_kwargs 独立——无条件归一。
+            _normalize_style_numbers(call_kwargs)
             # 日期坐标：datetime/date 序列的 x 转为自 1970-01-01 起天数的 float。
             xnum = _maybe_dates_to_num(x)
             if xnum is not None:
@@ -5631,7 +5670,7 @@ def _patch_axes():
                             indices = list(range(_bi_mod.len(x_list) - 1,
                                             _sp, _sp))[-abs(_sp):] if False else \
                                 [_bi_mod.len(x_list) - 1 + _sp * k
-                                 for k in _bi_mod.range(builtins.max(0, _bi_mod.ceil(
+                                 for k in _bi_mod.range(_bi_mod.max(0, math.ceil(
                                      _bi_mod.len(x_list) / abs(_sp))))]
                         else:
                             indices = []
@@ -7131,8 +7170,8 @@ def _patch_axes():
             return [float(v) for v in a]
         xs = _as_1d(x)
         ys = _as_1d(y)
-        n = builtins.len(xs)
-        if n != builtins.len(ys):
+        n = _bi_mod.len(xs)
+        if n != _bi_mod.len(ys):
             raise ValueError("x and y must have the same length")
         # bins 解析：int → [n, n]；序列/tuple → 各轴 bins 数或显式边缘
         # （bool 排除——True/False 为 int 子类但非合法 bins 语义）
@@ -7143,9 +7182,9 @@ def _patch_axes():
             nbins = [_bi_mod.int(bins), _bi_mod.int(bins)]
             bin_edges = None
         elif isinstance(bins, (list, tuple)):
-            if builtins.len(bins) == 2 and all(isinstance(b, (list, tuple)) for b in bins):
+            if _bi_mod.len(bins) == 2 and all(isinstance(b, (list, tuple)) for b in bins):
                 bin_edges = [list(bins[0]), list(bins[1])]
-                nbins = [builtins.len(bin_edges[0]) - 1, builtins.len(bin_edges[1]) - 1]
+                nbins = [_bi_mod.len(bin_edges[0]) - 1, _bi_mod.len(bin_edges[1]) - 1]
             else:
                 nbins = [_bi_mod.int(bins[0]), _bi_mod.int(bins[1])]
                 bin_edges = None
@@ -7154,10 +7193,10 @@ def _patch_axes():
         # range 解析：None → 数据范围；(xrange, yrange) 或 4 元组显式
         if range is not None:
             r = list(range)
-            if builtins.len(r) == 4:
+            if _bi_mod.len(r) == 4:
                 xr = (float(r[0], ), float(r[1]))
                 yr = (float(r[2], ), float(r[3]))
-            elif builtins.len(r) == 2:
+            elif _bi_mod.len(r) == 2:
                 # (xrange, yrange) 嵌套形式
                 xr_t, yr_t = r[0], r[1]
                 xr = (float(xr_t[0]) if hasattr(xr_t, '__len__') else float(xr_t),
@@ -7193,14 +7232,14 @@ def _patch_axes():
                     weights[i] if hasattr(weights, '__getitem__') else weights)
                 grid[ii][ji] += w
         if density:
-            total = builtins.sum(grid[ii][ji] for ii in _bi_mod.range(ny)
+            total = _bi_mod.sum(grid[ii][ji] for ii in _bi_mod.range(ny)
                     for ji in _bi_mod.range(nx)) or 1.0
             grid = [[v / total for v in row] for row in grid]
         # cmin/cmax 裁剪（imshow 通道经 norm 不直接支持——子集：clip 数据）
         if cmin is not None or cmax is not None:
             lo = float(cmin) if cmin is not None else None
             hi = float(cmax) if cmax is not None else None
-            grid = [[builtins.max(lo, builtins.min(hi, v)) if (lo is not None or hi is not None) else v
+            grid = [[_bi_mod.max(lo, _bi_mod.min(hi, v)) if (lo is not None or hi is not None) else v
                      for v in row] for row in grid]
         # imshow 渲染（cmap 名直通；extent 映射数据范围）
         extent = [bin_edges[0][0], bin_edges[0][-1],
