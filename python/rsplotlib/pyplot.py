@@ -5569,22 +5569,29 @@ def _patch_axes():
             # markeredgewidth/mec/me 等 Line2D 样式键 Rust plot 签名无
             # （advanced-linestyles.py:17 dash_capstyle / marker.py:180
             # markeredgewidth 实证）——吸收忽略（子集：渲染端不消费）。
+            # 过滤清单对照 Rust plot 签名（axes.rs:3390-3410 实证）：
+            # Rust 实收 fmt/label/color/linestyle/marker/linewidth/lw/c/ls/
+            # markersize/markeredgewidth/markerfacecolor/markeredgecolor/
+            # solid_capstyle/alpha——这些键 **不得**过滤（v12 批曾误滤
+            # marker/markersize/markeredgewidth/markerfacecolor/
+            # markeredgecolor/solid_capstyle——按"Rust 无此参"错误假设加入，
+            # 致 semilogx/plot fmt='ro' 的 marker 静默丢失，
+            # test_semilog_plot 实证 get_marker() None != 'o'）。
+            # 仅过滤 Rust 签名确无的 Line2D 样式键。
             unsupported_args = {'markevery', 'dash_capstyle', 'capstyle',
-                               'markeredgewidth', 'mec', 'mew',
-                               'markeredgecolor', 'markerfacecolor',
-                               'marker', 'markersize', 'ms', 'mfc',
-                               'solid_capstyle', 'solid_joinstyle',
                                'dash_patheffects', 'path_effects',
                                'agg_filter', 'animation_frame',
                                'figure', 'axes', 'units', 'label',
                                # v12 批（defaults-step-5.py transform= /
                                # reference/line.py:198 antialiased= /
-                               # rasterized= 实证——Line2D 样式键 Rust plot
-                               # 签名无；wheel 重建曾覆盖 v11 扩展，重新并入）
+                               # rasterized= 实证——Rust plot 签名确无）
                                'antialiased', 'rasterized', 'transform',
-                               'visible', 'picker', 'units', 'scalex',
-                               'scaley', 'axes_locator', 'figure',
-                               'clip_on', 'clip_path', 'contains'}
+                               'visible', 'picker', 'scalex',
+                               'scaley', 'axes_locator',
+                               'clip_on', 'clip_path', 'contains',
+                               # mpl 别名但 Rust 签名无独立形参（mew/me/mfc/
+                               # ms 等简写——由 fmt 解析或全称通道覆盖）
+                               'mew', 'me', 'mfc', 'ms'}
             # label 需保留（图例收集依赖）——移出过滤清单单独透传
             _lbl_keep = call_kwargs.pop('label', None)
             call_kwargs = {k: v for k, v in call_kwargs.items() if k not in unsupported_args}
@@ -5634,7 +5641,7 @@ def _patch_axes():
                         indices = [(_v + _n_mv) if _v < 0 else _v
                                    for _v in _mv if -_n_mv <= _v < _n_mv]
                 else:
-                    _st_mv = _bi_mod.int(_mv) if not isinstance(_mv, builtins.int) else _mv
+                    _st_mv = _bi_mod.int(_mv) if not isinstance(_mv, int) else _mv
                     if _st_mv > 0:
                         indices = list(range(0, _bi_mod.len(x_list), _st_mv))
                     else:
@@ -7078,19 +7085,18 @@ def _patch_axes():
                 kwargs['colors'] = [_to_color_string(c) for c in _colors_kw]
             elif isinstance(_colors_kw, (int, float)):
                 kwargs['colors'] = [_to_color_string(_colors_kw)]
-        _wedgeprops = kwargs.pop('wedgeprops', None)
-        _textprops = kwargs.pop('textprops', None)
-        _wedge_labels = kwargs.pop('wedge_labels', None)
-        kwargs.pop('frame', None)
-        kwargs.pop('shadow', None)
-        kwargs.pop('rotatelabels', None)
-        kwargs.pop('normalize', None)
-        kwargs.pop('hatch', None)
-        if kwargs:
-            import warnings as _warnings
-            _warnings.warn(
-                f"Axes.pie: unsupported keys {sorted(kwargs)} ignored "
-                "(rsplotlib 子集)", stacklevel=2)
+        # 2027-01-01 契约修正：此前吸收 wedgeprops/shadow/textprops/frame/
+        # rotatelabels/normalize/hatch 等 mpl 扩展 kwargs 后转发（text-polar.py:41
+        # wedgeprops= 实证）——但项目测试契约（test_pie_params.py:287-292
+        # test_unsupported_param_typeerror_oo）要求 OO 路径对 Rust Axes.pie
+        # 签名（axes.rs:5872-5886 确无这些形参）之外的键 **透传 pyo3
+        # TypeError**（mpl 严格签名语义）。吸收逻辑破坏该契约致 "DID NOT
+        # RAISE TypeError"。修正：OO 路径仅保留上方 colors 数据归一（tuple/
+        # ndarray → 字符串列表——Rust Option<Vec<String> 收 tuple 致数据类
+        # 型 TypeError，与签名外键的契约 TypeError 不冲突）；其余 kwargs
+        # 原样透传 Rust（签名外键 → pyo3 TypeError——mpl 语义）。模块级
+        # plt.pie 的吸收路径（text-polar 经模块级路由）保持不变——双路径
+        # 契约差异：模块级宽进（rs_test 脚本实证），OO 严格（项目测试契约）。
         return _orig_pie_ax(self, x, *args, **kwargs)
 
     _rs.Axes.pie = _pie_ax
@@ -7134,14 +7140,14 @@ def _patch_axes():
             raise TypeError(
                 f"bins must be int or array-like, not {type(bins).__name__}")
         elif isinstance(bins, (int, float)):
-            nbins = [builtins.int(bins), builtins.int(bins)]
+            nbins = [_bi_mod.int(bins), _bi_mod.int(bins)]
             bin_edges = None
         elif isinstance(bins, (list, tuple)):
             if builtins.len(bins) == 2 and all(isinstance(b, (list, tuple)) for b in bins):
                 bin_edges = [list(bins[0]), list(bins[1])]
                 nbins = [builtins.len(bin_edges[0]) - 1, builtins.len(bin_edges[1]) - 1]
             else:
-                nbins = [builtins.int(bins[0]), builtins.int(bins[1])]
+                nbins = [_bi_mod.int(bins[0]), _bi_mod.int(bins[1])]
                 bin_edges = None
         else:
             raise TypeError(f"bins must be int or array-like, not {type(bins).__name__}")
@@ -8809,14 +8815,25 @@ def _patch_axes():
         n = _tick_count_store.get(('y', id(self), which), 5)
         return [_TickLabelStub(str(i)) for i in range(n)]
 
-    class _TickLabelStub:
-        """刻度标签句柄子集（rule-1 set_weight("bold") 等消费）。
+    class _TickLabelStub(str):
+        """刻度标签句柄子集（str 子类——双契约兼容）。
 
-        Rust 无标签句柄暴露——get_xticklabels 返回此 stub 列表使
-        [-1]/enumerate 等消费不崩。样式方法记录到实例（渲染端不消费）。
+        双消费面（2027-01-01 修正）：
+        - 项目测试契约（testing/test_axis_methods.py 实证）：
+          get_majorticklabels/get_ticklabels 返回 **str** 列表——
+          isinstance(s, str) 判定 + == ["a","b","c"] 列表相等比较。
+        - rs_test 脚本消费（rule-1.py:115 / ruler.py:41 实证）：
+          label.set_weight("bold") / label.set_horizontalalignment 等
+          样式方法链式调用。
+        str 子类零成本兼顾：字符串语义完整（比较/哈希/迭代/格式化），
+        样式方法记录到实例属性（渲染端不消费——子集）。此前独立类
+        破坏 str 契约致 7 个测试回归（isinstance/== 判定失败）。
         """
 
-        def __init__(self, text=''):
+        def __new__(cls, text='', *args, **kwargs):
+            return super().__new__(cls, str(text))
+
+        def __init__(self, text='', *args, **kwargs):
             self._text = str(text)
             self._weight = None
             self._size = None
@@ -9472,6 +9489,10 @@ def _patch_axes():
             segments = segments.tolist()
         else:
             segments = [s.tolist() if hasattr(s, 'tolist') else s for s in segments]
+        # 段数预初始化（test_linecollection_batch 实证：linewidths mod 广播
+        # 段引用 _seg_count——此前仅在 colors_raw 分支内定义，无 colors 时
+        # UnboundLocalError。函数级提前初始化保证任意分支可引用）
+        _seg_count = len(segments)
         # colors 转换：颜色串序列 / RGB 序列 / 单色（旧 bug：列表 →
         # _to_color_string n≠3/4 → 'black'——修复）。
         colors_seq = None
@@ -9488,7 +9509,7 @@ def _patch_axes():
             # 被 Rust 按逐字符展开（"black" → 5 元素）或长度不匹配
             # ValueError "expected 16 or 1, got 32"）。标量 str/RGB 序列
             # 广播至段数；序列颜色保持原样（n-or-1 语义由 Rust 校验）。
-            _seg_count = len(segments)
+            # _seg_count 已在函数头预初始化（单一事实源）
             _is_seq_colors = isinstance(colors_raw, (list, tuple))
             first = colors_raw[0] if (_is_seq_colors and colors_raw) else None
             if isinstance(colors_raw, str):
