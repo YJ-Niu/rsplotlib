@@ -390,7 +390,14 @@ where
         // （字节一致守卫）。
         let w = (spec.width * font_scale).max(1.0);
         let hwid = (spec.head_width * font_scale).max(w);
-        let hlen = (spec.head_length * font_scale).max(1.0).min(rem * 0.98);
+        // clamp 上限保底 >= 下限（短箭头 rem < 1.02/font_scale 时
+        // rem*0.98 < 1.0——此前 .max(1.0).min(rem*0.98) 收 min>max 触发
+        // half-crate "min > max, or either was NaN" panic abort 整进程；
+        // rule-1/axes-adjustment annotate 短箭头实证）。max(下限) 置于
+        // 末位保证结果恒 >= 下限（短箭头头部退化至最小可见尺寸）。
+        let hlen = (spec.head_length * font_scale)
+            .min((rem * 0.98).max(1.0))
+            .max(1.0);
         let (hw2, hh2) = (w / 2.0, hwid / 2.0);
         let fill_style = to_plotters_color(fill_rgb).mix(spec.alpha).filled();
         if let Some(samples) = &curve_samples {
@@ -466,7 +473,11 @@ where
     }
 
     // 「花式」箭头：杆（直线/arc3 曲线采样）+ 端点头（切线）。
-    let head_len = (spec.mutation_scale * font_scale * 0.5).clamp(4.0, rem * 0.6);
+    // clamp 上限保底 >= 下限（短箭头 rem < 6.67/font_scale 时 rem*0.6 < 4.0
+    // ——此前 .clamp(4.0, rem*0.6) 收 min>max 触发 half-crate "min > max,
+    // or either was NaN" panic abort 整进程；rule-1/axes-adjustment annotate
+    // 短箭头实证 min=4.0）。上限先 max(4.0) 保底再 clamp 保证 min<=max。
+    let head_len = (spec.mutation_scale * font_scale * 0.5).clamp(4.0, (rem * 0.6).max(4.0));
     let head_half = head_len * 0.5;
     let start_open = style == "<-" || style == "<->";
     let end_open = style == "->" || style == "<->";
@@ -1970,8 +1981,15 @@ where
         // extent 映射：目标网格在像素索引空间均分采样，矩形坐标逆映射回数据空间
         //（None → 索引=数据恒等，零变化）。
         const CAP: usize = 200;
-        let target_cols = (pw as usize).clamp(n_cols, CAP);
-        let target_rows = (ph as usize).clamp(n_rows, CAP);
+        // clamp 上限保底 >= 下限（domain-coloring 实证：2048×2048 图像经
+        // PDF/SVG 管线时 n_cols=2048 > CAP=200 → clamp(2048, 200) 收
+        // min>max 触发 "min > max. min = 2048, max = 200" panic abort 整
+        // 进程）。pw（目标像素宽）通常 <= CAP；> CAP 时取 CAP（下采样
+        // 语义不变），< n_cols 时保底 n_cols（不升采样超出源分辨率）。
+        let cap_cols = CAP.max(n_cols);
+        let cap_rows = CAP.max(n_rows);
+        let target_cols = (pw as usize).clamp(n_cols, cap_cols);
+        let target_rows = (ph as usize).clamp(n_rows, cap_rows);
         let (max_r, max_c) = ((n_rows - 1) as f64, (n_cols - 1) as f64);
         let inv_col = |v: f64| ex0 + v / n_cols as f64 * ex_span;
         let inv_row = |v: f64| ey0 + v / n_rows as f64 * ey_span;

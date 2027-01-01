@@ -58,6 +58,23 @@ class _RgbaRows(list):
         try:
             import rsarray as _ra
             view = _ra.array(list(self))
+            # bool ndarray 掩码 key 先转 Python bool list（sphere.py:255 实证
+            # facecolor[front]——front 为 glm.frontback 的 Z<0 比较结果
+            # (8192,) bool ndarray：rsarray fancy 路径对 bool ndarray 在
+            # (8192,4) 视图上触发 __index__ 劫持 TypeError。隔离复现
+            # arr[front] 通过——差异在 _RgbaRows 视图路径。bool list 走
+            # rsarray 既有 _bool_key Python 逐元素选择路径（已验证可用））
+            # dtype 检测用 str()（sphere 实证：front.dtype 为 DType 对象，
+            # 其 __name__ 为 'DType' 且非 str——getattr(__name__) 取不到
+            # 'bool'；str(DType) 正确返回 'bool'）。bool 掩码转 Python
+            # bool list 走 rsarray 既有 _bool_key 逐元素选择路径。
+            _kd = getattr(key, 'dtype', None)
+            try:
+                _kd_s = str(_kd) if _kd is not None else ''
+            except Exception:
+                _kd_s = ''
+            if _kd_s in ('bool', 'bool_') and hasattr(key, 'tolist'):
+                key = [bool(b) for b in key.tolist()]
             return view[key]
         except Exception:
             return list.__getitem__(self, key)

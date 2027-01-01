@@ -2463,8 +2463,11 @@ impl Figure {
             let chart_h = sub_h + x_label_actual as f64;
 
             // 防止超出 figure 右/下边界
-            let chart_w = chart_w.min(total_w - chart_x0).max(1.0);
-            let chart_h = chart_h.min(total_h - chart_y0).max(1.0);
+            // clamp 上限保底 >= 下限（total_w - chart_x0 可能 < 1.0——
+            // .min(b).max(1.0) 顺序在 b<1 时结果被 max 抬回 1 安全；但
+            // 为与 render_elements 同款防御，显式保底）
+            let chart_w = chart_w.min((total_w - chart_x0).max(1.0)).max(1.0);
+            let chart_h = chart_h.min((total_h - chart_y0).max(1.0)).max(1.0);
 
             let chart_area = root.clone().shrink(
                 (chart_x0 as i32, chart_y0 as i32),

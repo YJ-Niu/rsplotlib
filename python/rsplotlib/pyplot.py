@@ -6109,6 +6109,24 @@ def _patch_axes():
                 self.vertices = verts
             self.codes = None
 
+        def __len__(self):
+            # mpl Path 支持 len()（顶点数）——unsorted/3d/plot.py:526 实证
+            # np.c_[V[:, 0], level * np.ones(len(path), V[:, 1] 消费
+            # len(path)；此前无 __len__ 致 "object of type '_ContourPathStub'
+            # has no len()" TypeError）。vertices 为 (N,2) → N = len。
+            try:
+                return int(len(self.vertices))
+            except Exception:
+                return 0
+
+        def __getitem__(self, idx):
+            # mpl Path 支持索引/切片（path[0] 取首顶点）——子集：经
+            # vertices 转发（rsarray ndarray 索引语义）。
+            try:
+                return self.vertices[idx]
+            except Exception:
+                raise IndexError(f"contour path index {idx!r} out of range")
+
         def get_path(self):
             return self
 
@@ -6136,6 +6154,18 @@ def _patch_axes():
 
         def get_paths_extent(self):
             return None
+
+        def remove(self):
+            # mpl QuadContourSet collection.remove()（unsorted/3d/plot.py 实证
+            # collection.remove() 消费——清理已渲染的等值线集合）。子集：
+            # no-op（渲染端无独立 collection 生命周期——执行不崩即目标）。
+            return None
+
+        def set_visible(self, visible):
+            return None
+
+        def get_visible(self):
+            return True
 
     class _ContourSet:
         """轻量 ContourSet（mpl QuadContourSet 子集——clabel 的数据源 +
@@ -6225,7 +6255,37 @@ def _patch_axes():
         levels = kwargs.pop('levels', None)
         cmap = kwargs.pop('cmap', None)
         extent = kwargs.pop('extent', None)
-        if len(args) == 3:
+        if len(args) == 4:
+            # plot.py:498 实证 ax.contour(X, Z, Y, n_levels)——第 4 位置参
+            # 为 levels（标量级数）；levels= 显式优先
+            X, Y, Z, _lvl_pos = args
+            if levels is None:
+                levels = _lvl_pos
+        elif len(args) == 2 and isinstance(args[1], (int, float)) and \
+                not isinstance(args[1], bool) and not hasattr(args[1], 'tolist'):
+            # domain-coloring.py:35 实证 ax.contour(Z2d, 1, colors=...)
+            # ——Z+levels 标量 2 参数形态（第 2 位置参为数值 level 而非 Y
+            # 坐标序列；isinstance 数值 + 非 bool + 无 tolist 排除 ndarray/
+            # 序列数据误判。此前分支条件误写 len(args)==3 致 2 参数仍落
+            # else TypeError）
+            Z, _lvl_pos = args
+            if levels is None:
+                levels = _lvl_pos
+            # 合成整数网格（1-arg 单数组形态同款——domain-coloring 2-arg
+            # 亦需 X/Y；此前仅设 Z 未设 X/Y 致 UnboundLocalError）
+            _zrows = [_to_list(r) for r in _to_list(Z)]
+            _ny = len(_zrows)
+            _nx = len(_zrows[0]) if _ny else 0
+            if extent is not None:
+                _e = [float(v) for v in _to_list(extent)]
+                X = [_e[0] + (_e[1] - _e[0]) * j / max(1, _nx - 1)
+                     for j in range(_nx)]
+                Y = [_e[2] + (_e[3] - _e[2]) * i / max(1, _ny - 1)
+                     for i in range(_ny)]
+            else:
+                X = [float(j) for j in range(_nx)]
+                Y = [float(i) for i in range(_ny)]
+        elif len(args) == 3:
             X, Y, Z = args
         elif len(args) == 1:
             Z = args[0]
@@ -7767,7 +7827,102 @@ def _patch_axes():
             _axes3d_cls.add_patch = _axes3d_add_patch
             _axes3d_cls.plot = _axes3d_noop
             _axes3d_cls.annotate = _axes3d_noop
-            _axes3d_cls.text = _axes3d_noop
+
+            # Axes3D.text 返回 Text 句柄（projection-3d-frame.py:60-63 实证
+            # text = ax.text(0,0,0,"O",...); text.set_path_effects([...])
+            # ——此前 no-op 返回 None 致 NoneType.set_path_effects
+            # AttributeError）。3D 渲染经 plot3d 独立通道，2D text 方法名
+            # no-op 避免崩溃——但消费方常链式 set_path_effects/set_* 样式
+            # 方法，故返回轻量 stub（样式方法记录 no-op，渲染端不消费——
+            # 执行不崩即子集目标）。
+            class _Axes3DTextStub:
+                """Axes3D.text 返回句柄子集（样式方法记录 no-op）。"""
+
+                def __init__(self):
+                    self._path_effects = None
+                    self._text = ''
+
+                def set_path_effects(self, effects):
+                    self._path_effects = effects
+                    return None
+
+                def get_path_effects(self):
+                    return self._path_effects
+
+                def set_text(self, t):
+                    self._text = str(t)
+                    return None
+
+                def get_text(self):
+                    return self._text
+
+                def set_visible(self, v):
+                    return None
+
+                def get_visible(self):
+                    return True
+
+                def set_color(self, c):
+                    return None
+
+                def get_color(self):
+                    return 'black'
+
+                def set_fontsize(self, s):
+                    return None
+
+                def get_fontsize(self):
+                    return 10.0
+
+                def set_weight(self, w):
+                    return None
+
+                def get_weight(self):
+                    return 'normal'
+
+                def set_horizontalalignment(self, ha):
+                    return None
+
+                def get_horizontalalignment(self):
+                    return 'left'
+
+                def set_verticalalignment(self, va):
+                    return None
+
+                def get_verticalalignment(self):
+                    return 'baseline'
+
+                def set_zorder(self, z):
+                    return None
+
+                def get_zorder(self):
+                    return 0
+
+                def __str__(self):
+                    return self._text
+
+            def _axes3d_text(self, *args, **kwargs):
+                return _Axes3DTextStub()
+
+            # Axes3D.scatter 2D 风格别名（projection-3d-frame.py:124 实证
+            # ax.scatter([7],[5],[6], s=50, facecolor=..., edgecolor=...,
+            # linewidth=1.5)——3 坐标序列但调用 2D 方法名；Rust Axes3D 仅有
+            # scatter3d。子集：3 坐标直通 scatter3d（x/y/z 语义天然对应）；
+            # 2 坐标时第三参补零。s=/facecolor=/edgecolor=/linewidth= 等
+            # 样式键吸收（scatter3d 通道消费子集）。
+            def _axes3d_scatter(self, x, y, z=None, **kwargs):
+                if z is None:
+                    z = [0.0] * (len(x) if hasattr(x, '__len__') else 1)
+                _s3 = getattr(self, 'scatter3d', None)
+                if _s3 is not None and callable(_s3):
+                    try:
+                        return _s3(self, x, y, z, **kwargs)
+                    except Exception:
+                        return None
+                return None
+
+            _axes3d_cls.text = _axes3d_text
+            _axes3d_cls.scatter = _axes3d_scatter
             _axes3d_cls.add_artist = _axes3d_noop
             _axes3d_cls.grid = _axes3d_noop
             _axes3d_cls.tick_params = _axes3d_noop
@@ -8949,7 +9104,43 @@ def _patch_axes():
                     return None
                 def get_zorder(self):
                     return getattr(self, '_zorder', 0)
-            return [_TLStub() for _ in range(_n)]
+
+            # mpl Tick 包装（zorder-plots.py:78-80 实证 tick.label.set_fontsize(6)
+            # /tick.label.set_verticalalignment("bottom")——tick 元素需 .label
+            # 属性（Text 句柄）。label 复用 _TickLabelStub（样式方法已齐备——
+            # set_fontsize/set_verticalalignment/set_weight 等）。
+            class _TickStub:
+                def __init__(self, label_stub=None):
+                    self.label = label_stub if label_stub is not None else _TickLabelStub('')
+                    self._tickline = _TLStub()
+                    self._location = 0.0
+                    self._majornumber = 0
+                # Tick 自身样式直通 _TLStub（get_ticklines 消费面不变）
+                def set_markeredgewidth(self, w):
+                    return self._tickline.set_markeredgewidth(w)
+                def get_markeredgewidth(self):
+                    return self._tickline.get_markeredgewidth()
+                def set_markersize(self, s):
+                    return self._tickline.set_markersize(s)
+                def get_markersize(self):
+                    return self._tickline.get_markersize()
+                def set_color(self, c):
+                    return self._tickline.set_color(c)
+                def get_color(self):
+                    return self._tickline.get_color()
+                def set_visible(self, v):
+                    self._visible = bool(v)
+                    return None
+                def get_visible(self):
+                    return getattr(self, '_visible', True)
+                def set_location(self, loc):
+                    self._location = float(loc)
+                    return None
+                def get_location(self):
+                    return self._location
+
+            return [_TickStub(_TickLabelStub(str(i)) if _n <= 64 else _TickLabelStub(''))
+                    for i in range(_n)]
 
         _MISSING_METHODS = {
             'set_ticks_position': _noop,      # 刻度线位置（Rust 恒默认）

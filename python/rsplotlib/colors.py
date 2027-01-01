@@ -282,6 +282,30 @@ class _RgbaRows(list):
     性检测通过——colorspec 的 .reshape 链路不崩）。
     """
 
+    def __getitem__(self, key):
+        # bool ndarray 掩码/花式索引经惰性 rsarray 视图（sphere.py:255 实证
+        # facecolor[front]——front 为 glm.frontback 的 Z<0 比较结果 (N,) bool
+        # ndarray：list.__getitem__ 不识别 ndarray key → __index__ 强制转换
+        # 抛 "only integer scalar arrays can be converted to a scalar index"）。
+        # int/slice 走 list 语义（既有消费面）；bool ndarray 掩码先转 Python
+        # bool list（dtype 经 str() 判定——DType 对象 __name__ 为 'DType' 非
+        # 'bool'，str() 正确返回 'bool'）走 rsarray _bool_key 逐元素选择路径。
+        if isinstance(key, (int, slice)):
+            return list.__getitem__(self, key)
+        try:
+            import rsarray as _ra
+            view = _ra.array(list(self))
+            _kd = getattr(key, 'dtype', None)
+            try:
+                _kd_s = str(_kd) if _kd is not None else ''
+            except Exception:
+                _kd_s = ''
+            if _kd_s in ('bool', 'bool_') and hasattr(key, 'tolist'):
+                key = [bool(b) for b in key.tolist()]
+            return view[key]
+        except Exception:
+            return list.__getitem__(self, key)
+
     def __getattr__(self, name):
         if name.startswith('_'):
             raise AttributeError(name)

@@ -22,12 +22,15 @@ impl MultipleLocator {
     }
 
     fn tick_values(&self, vmin: f64, vmax: f64) -> Vec<f64> {
-        if self.base == 0.0 {
+        if self.base == 0.0 || !vmin.is_finite() || !vmax.is_finite() || vmin > vmax {
+            // 反转/NaN 轴限防护（scales-log-log 实证 capacity overflow：
+            // 共享轴限 log 变换后 vmin>vmax → n 负值 as usize 回绕巨数
+            // → raw_vec capacity overflow panic abort 整进程）
             return vec![];
         }
         let vmin = (vmin / self.base).floor() * self.base;
         let vmax = (vmax / self.base).ceil() * self.base;
-        let n = ((vmax + self.base * 0.5 - vmin) / self.base).ceil() as usize;
+        let n = (((vmax + self.base * 0.5 - vmin) / self.base).ceil()).clamp(0.0, 1.0e6) as usize;
         let mut ticks = Vec::with_capacity(n);
         let mut v = vmin;
         while v <= vmax + self.base * 0.5 {
@@ -132,11 +135,11 @@ impl AutoMinorLocator {
 
     fn tick_values(&self, vmin: f64, vmax: f64) -> Vec<f64> {
         let major_step = (vmax - vmin) / 10.0;
-        if major_step <= 0.0 {
+        if major_step <= 0.0 || !vmin.is_finite() || !vmax.is_finite() || vmin > vmax {
             return vec![];
         }
         let minor_step = major_step / self.n as f64;
-        let n = ((vmax + minor_step * 0.5 - vmin) / minor_step).ceil() as usize;
+        let n = (((vmax + minor_step * 0.5 - vmin) / minor_step).ceil()).clamp(0.0, 1.0e6) as usize;
         let mut ticks = Vec::with_capacity(n);
         let mut v = vmin;
         while v <= vmax + minor_step * 0.5 {

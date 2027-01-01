@@ -73,7 +73,34 @@ def _maybe_darken_gray(c):
 class FancyArrowPatch:
     def __init__(self, posA, posB, arrowstyle=None, connectionstyle=None,
                  color=None, linestyle=None, linewidth=None, mutation_scale=None,
-                 shrinkA=None, shrinkB=None, zorder=None):
+                 shrinkA=None, shrinkB=None, zorder=None, **kwargs):
+        # mpl 别名/扩展 kwargs 吸收（projection-3d-frame.py:105 实证
+        # FancyArrowPatch.__init__(self, ..., lw=1.5, mutation_scale=10,
+        # arrowstyle=..., color=...)——Arrow3D 子类直通 **kwargs 含 lw/ec/
+        # fc/alpha 等简写；Rust/Python 签名仅收 linewidth/color 全称致
+        # "unexpected keyword argument 'lw'"）。lw→linewidth、ec/ecolor→color、
+        # fc/facecolor→color（FancyArrowPatch 单色通道）、mutation_aspect/
+        # capstyle/joinstyle/antialiased/rasterized/units/picker/clip_on/
+        # clip_path/figure/axes/animation_frame 记录不接线（子集）。
+        _lw_m = kwargs.pop('lw', None)
+        if _lw_m is not None and linewidth is None:
+            linewidth = _lw_m
+        _ec_m = kwargs.pop('ec', kwargs.pop('ecolor', None))
+        if _ec_m is not None and color is None:
+            color = _ec_m
+        _fc_m = kwargs.pop('fc', kwargs.pop('facecolor', None))
+        if _fc_m is not None and color is None:
+            color = _fc_m
+        for _k in ('mutation_aspect', 'capstyle', 'joinstyle',
+                   'antialiased', 'rasterized', 'units', 'picker',
+                   'clip_on', 'clip_path', 'figure', 'axes',
+                   'animation_frame', 'alpha', 'fill', 'mutation_scale'):
+            kwargs.pop(_k, None)
+        if kwargs:
+            import warnings as _warnings
+            _warnings.warn(
+                f"FancyArrowPatch: unsupported keys {sorted(kwargs)} ignored "
+                "(rsplotytest 子集)", stacklevel=2)
         self.posA = posA
         self.posB = posB
         self.arrowstyle = arrowstyle
@@ -231,6 +258,54 @@ class _PatchStyleMixin:
 
     def get_visible(self):
         return getattr(self, '_visible', True)
+
+    # ---- get_path（projection-3d-frame.py:52 实证 art3d.pathpatch_2d_to_3d
+    # 消费 pathpatch.get_path()——Rectangle/Circle/Polygon 等基类此前无
+    # get_path（仅 PathPatch 有 self.path 属性版）致 AttributeError。
+    # 通用实现：_patch_payload() 返回 (vertices, closed) → Path 构造
+    # （closed=True 补 CLOSEPOLY 码；PathPatch 子类覆盖返回 self.path）。
+    def get_path(self):
+        from .path import Path as _Path
+        verts, closed = self._patch_payload()
+        verts = list(verts)
+        if closed and len(verts) > 1:
+            # mpl 闭合路径语义：CLOSEPOLY 码需重复首顶点（vertices/codes
+            # 等长校验——projection-3d-frame.py:52 实证
+            # art3d.pathpatch_2d_to_3d → trans.transform_path(path) 消费
+            # mpl Path 的等长校验："vertices have shape (4, 2) but your
+            # codes have shape (5,)"）。补首顶点副本后 5 顶点/5 码匹配。
+            verts = verts + [verts[0]]
+            codes = ([_Path.MOVETO] + [_Path.LINETO] * (len(verts) - 2)
+                     + [_Path.CLOSEPOLY])
+        else:
+            codes = ([_Path.MOVETO] + [_Path.LINETO] * (len(verts) - 1)
+                     if len(verts) > 1 else [_Path.MOVETO])
+        return _Path(verts, codes)
+
+    # ---- mpl Patch/Artist transform 与 3D 接线方法（基类通用——此前仅
+    # PathPatch 有，projection-3d-frame.py:52 实证 art3d.pathpatch_2d_to_3d
+    # 消费 Rectangle.get_patch_transform() 致 AttributeError。子类覆盖保留
+    # （PathPatch 同款实现）。
+    def get_patch_transform(self):
+        """mpl Patch.get_patch_transform：返回 patch 变换（子集：恒等）。"""
+        from .transforms import Affine2D
+        return Affine2D()
+
+    def get_transform(self):
+        """mpl Patch.get_transform：同 get_patch_transform（默认一致）。"""
+        return self.get_patch_transform()
+
+    def set_transform(self, trans):
+        """mpl Patch.set_transform：记录变换（子集：渲染端不消费）。"""
+        self._transform = trans
+        return None
+
+    def set_3d_properties(self, path, z=0, zdir='z', axlim_clip=False):
+        """mpl Patch3D.set_3d_properties：记录 3D 属性（子集：记录不投影）。"""
+        self._path3d = path
+        self._z3d = z
+        self._zdir3d = zdir
+        return None
 
     def _patch_payload(self):
         raise NotImplementedError

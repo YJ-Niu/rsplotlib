@@ -52,7 +52,10 @@ fn nice_ticks_with_intervals(min: f64, max: f64, target_intervals: f64) -> Vec<f
     };
     let start = (min / step).ceil() * step;
     let end = (max / step).floor() * step;
-    let n = ((end + step * 0.001 - start) / step).ceil() as usize + 1;
+    // n 钳制（0..1e6）：浮点边界 end-start 微小负值/异常巨大值防 as usize
+    // 回绕巨数 → raw_vec capacity overflow（ticker.rs 同款防护——
+    // scales-log-log 链同型风险点）。
+    let n = (((end + step * 0.001 - start) / step).ceil()).clamp(0.0, 1.0e6) as usize + 1;
     let mut ticks = Vec::with_capacity(n);
     let mut t = start;
     while t <= end + step * 0.001 {
